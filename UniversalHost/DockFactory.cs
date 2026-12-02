@@ -12,11 +12,6 @@ namespace UniversalHost;
 
 public class DockFactory : Factory
 {
-    public DockFactory()
-    {
-        HideDocumentsOnClose = true;
-    }
-
     public override IRootDock CreateLayout()
     {
         var defaultTab = CreateTab();

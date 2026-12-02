@@ -6,6 +6,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Dock.Model.Controls;
 using Dock.Model.Core;
+using Dock.Model.ReactiveUI.Controls;
 using ReactiveUI;
 using ReactiveUI.Binding;
 using ReactiveUI.Primitives;
@@ -266,6 +267,14 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                         item => $"{item.Group}: {item.Name} ({item.Source})，{item.Reason}")), NotificationType.Warning);
             ProjectSaveService.ApplyProject(path, project);
             var layout = project.Layout;
+            if (layout?.HiddenDockables is { } hiddenDockables)
+            {
+                for (var i = hiddenDockables.Count - 1; i >= 0; i--)
+                {
+                    if (hiddenDockables[i] is Document)
+                        hiddenDockables.RemoveAt(i);
+                }
+            }
             _disposables.Clear();
             if (layout == null)
             {
