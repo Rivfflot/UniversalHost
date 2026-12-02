@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using ReactiveUI;
@@ -13,16 +14,20 @@ using UniversalHost.ViewModels.Windows;
 using UniversalHost.Views.Windows;
 #if DEBUG
 using Avalonia.Data;
-using Avalonia.Media;
 #endif
 
 namespace UniversalHost.Views
 {
     public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
     {
+        private static readonly Geometry MaximizeIcon = Geometry.Parse("M1,1 H11 V11 H1 Z");
+        private static readonly Geometry RestoreIcon = Geometry.Parse("M1,4 H8 V11 H1 Z M4,4 V1 H11 V8 H8");
+
         public MainWindow()
         {
             InitializeComponent();
+            UpdateMaximizeButton();
+            MainMenu.AddHandler(PointerPressedEvent, OnWindowDragPressed, RoutingStrategies.Tunnel);
             AddHandler(PointerReleasedEvent, OpenMdiContextMenu, RoutingStrategies.Tunnel);
 
 #if DEBUG
@@ -70,6 +75,45 @@ namespace UniversalHost.Views
                 }));
             });
         }
+
+        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change);
+            if (change.Property == WindowStateProperty && MaximizeGlyph is not null)
+                UpdateMaximizeButton();
+        }
+
+        private void UpdateMaximizeButton()
+        {
+            bool maximized = WindowState == WindowState.Maximized;
+            string label = maximized ? "还原" : "最大化";
+            MaximizeGlyph.Data = maximized ? RestoreIcon : MaximizeIcon;
+            ToolTip.SetTip(MaximizeButton, label);
+            Avalonia.Automation.AutomationProperties.SetName(MaximizeButton, label);
+        }
+
+        private void OnWindowDragPressed(object? sender, PointerPressedEventArgs e)
+        {
+            if (e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+                e.Source is Visual source && source.FindAncestorOfType<MenuItem>(includeSelf: true) is not null) return;
+
+            if (e.ClickCount == 2)
+                ToggleMaximized();
+            else
+                BeginMoveDrag(e);
+
+            e.Handled = true;
+        }
+
+        private void OnMinimizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        private void OnMaximizeClick(object? sender, RoutedEventArgs e) => ToggleMaximized();
+
+        private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+
+        private void ToggleMaximized() => WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
 
         private void OpenMdiContextMenu(object? sender, PointerReleasedEventArgs e)
         {

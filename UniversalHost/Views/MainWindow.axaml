@@ -4,8 +4,9 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:vm="using:UniversalHost.ViewModels"
 	xmlns:services="clr-namespace:UniversalHost.Services"
-	Title="{Binding WindowTitle}"
-	Width="1000"
+	Title="UniversalHost"
+	WindowDecorations="BorderOnly"
+	Width="1080"
 	Height="700"
 	WindowState="Maximized"
 	x:DataType="vm:MainWindowViewModel"
@@ -13,6 +14,16 @@
 
 	<Window.Resources>
 		<ResourceDictionary>
+			<ResourceDictionary.ThemeDictionaries>
+				<ResourceDictionary x:Key="Light">
+					<SolidColorBrush x:Key="WindowControlGlyphBrush">#202020</SolidColorBrush>
+					<SolidColorBrush x:Key="WindowControlHoverBrush">#E5E5E5</SolidColorBrush>
+				</ResourceDictionary>
+				<ResourceDictionary x:Key="Dark">
+					<SolidColorBrush x:Key="WindowControlGlyphBrush">#F2F2F2</SolidColorBrush>
+					<SolidColorBrush x:Key="WindowControlHoverBrush">#414141</SolidColorBrush>
+				</ResourceDictionary>
+			</ResourceDictionary.ThemeDictionaries>
 			<ContextMenu x:Key="DocumentTabStripItemContextMenu">
 				<MenuItem Header="重命名" Command="{Binding $parent[Window].DataContext.RenameTabCommand}" CommandParameter="{Binding}"/>
 				<MenuItem Header="添加标签页"  Command="{Binding $parent[Window].DataContext.CreateNewTabCommand}" IsEnabled="True"/>
@@ -57,11 +68,34 @@
 		<Style Selector="MenuItem.path-icon:disabled Viewbox">
 			<Setter Property="Opacity" Value="0.35"/>
 		</Style>
+		<Style Selector="Button.window-control">
+			<Setter Property="Width" Value="44"/>
+			<Setter Property="VerticalAlignment" Value="Stretch"/>
+			<Setter Property="Padding" Value="0"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="CornerRadius" Value="0"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="HorizontalContentAlignment" Value="Center"/>
+			<Setter Property="VerticalContentAlignment" Value="Center"/>
+		</Style>
+		<Style Selector="Button.window-control:pointerover:not(:pressed) /template/ ContentPresenter#PART_ContentPresenter">
+			<Setter Property="Background" Value="{DynamicResource WindowControlHoverBrush}"/>
+		</Style>
+		<Style Selector="Path.window-control-glyph">
+			<Setter Property="Width" Value="12"/>
+			<Setter Property="Height" Value="12"/>
+			<Setter Property="Stroke" Value="{DynamicResource WindowControlGlyphBrush}"/>
+			<Setter Property="StrokeThickness" Value="1.5"/>
+		</Style>
 	</Window.Styles>
 
-	<DockPanel>
-		<!--  顶部菜单栏  -->
-		<Menu x:Name="MainMenu" DockPanel.Dock="Top">
+	<Grid RowDefinitions="Auto,1,*" ColumnDefinitions="Auto,*,Auto">
+		<Border Grid.Column="0" Background="Transparent" Padding="4,0"
+				PointerPressed="OnWindowDragPressed">
+			<Image Source="avares://UniversalHost/Assets/main.png" Width="22" Height="22"
+				   VerticalAlignment="Center"/>
+		</Border>
+		<Menu x:Name="MainMenu" Grid.Column="1" Background="Transparent">
 			<Menu.ItemsPanel>
 				<ItemsPanelTemplate>
 					<DockPanel LastChildFill="False" HorizontalAlignment="Stretch"/>
@@ -553,13 +587,25 @@
 			</MenuItem>
 
 		</Menu>
-		<!--  分隔线  -->
-		<Border Height="1" DockPanel.Dock="Top" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
+		<Grid Grid.Column="2" ColumnDefinitions="Auto,Auto,Auto" MinHeight="32">
+			<Button Grid.Column="0" Classes="window-control" Click="OnMinimizeClick"
+					AutomationProperties.Name="最小化" ToolTip.Tip="最小化">
+				<Path Classes="window-control-glyph" Data="M1,6 H11"/>
+			</Button>
+			<Button x:Name="MaximizeButton" Grid.Column="1" Classes="window-control" Click="OnMaximizeClick">
+				<Path x:Name="MaximizeGlyph" Classes="window-control-glyph"/>
+			</Button>
+			<Button Grid.Column="2" Classes="window-control" Click="OnCloseClick"
+					AutomationProperties.Name="关闭" ToolTip.Tip="关闭">
+				<Path Classes="window-control-glyph" Data="M1,1 L11,11 M11,1 L1,11"/>
+			</Button>
+		</Grid>
+		<Border Grid.Row="1" Grid.ColumnSpan="3" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
 		<!--  主内容区域  -->
-		<DockControl
+		<DockControl Grid.Row="2" Grid.ColumnSpan="3"
 			Factory="{Binding Factory}" BorderThickness="0"
 			Layout="{Binding Layout}">
 		</DockControl>
 
-	</DockPanel>
+	</Grid>
 </Window>

@@ -66,6 +66,7 @@
 		<Compile Include="../shared/ProjectConversionResult.cs" Link="Models/ProjectConversionResult.cs" />
 	</ItemGroup>
 	<ItemGroup>
+		<AvaloniaResource Include="Assets/main.png" />
 		<DocumentationMarkdown Include="../docs/快捷键.md;../docs/使用说明.md" />
 	</ItemGroup>
 
