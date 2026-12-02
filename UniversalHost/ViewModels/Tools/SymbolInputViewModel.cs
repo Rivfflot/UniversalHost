@@ -6,7 +6,7 @@ using System.Linq;
 using UniversalHost.Models;
 using UniversalHost.Services;
 
-namespace UniversalHost.ViewModels.Windows;
+namespace UniversalHost.ViewModels.Tools;
 
 public sealed class SymbolNumberInputViewModel : ReactiveObject
 {

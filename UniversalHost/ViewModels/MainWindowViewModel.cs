@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
-using Avalonia.Threading;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.ReactiveUI.Controls;
@@ -24,6 +23,7 @@ using UniversalHost.Models;
 using UniversalHost.Services;
 using UniversalHost.Services.Communication;
 using UniversalHost.Symbols;
+using UniversalHost.ViewModels.Tools;
 using UniversalHost.ViewModels.Windows;
 using UniversalHost.Views.Windows;
 
@@ -40,8 +40,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<RxVoid, RxVoid> SaveProjectCommand { get; }
     public ReactiveCommand<RxVoid, RxVoid> ReloadSymbolsCommand { get; }
     //设置窗口
-    public ReactiveCommand<int, RxVoid> OpenSettingWindowCommand { get; }
-    private SettingWindow? _settingWindow;
+    public ReactiveCommand<int, RxVoid> OpenSettingTabCommand { get; }
     private LogViewerWindow? _logViewerWindow;
     public ReactiveCommand<RxVoid, RxVoid> StartMonitorCommand { get; }
     public ReactiveCommand<RxVoid, RxVoid> StopMonitorCommand { get; }
@@ -93,30 +92,10 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             GlobalStatus.Instance.WhenAnyValue(x => x.CanEditFirmwareSymbols)
                 .WitnessOn(RxSchedulers.MainThreadScheduler));
         #endregion
-        //开启设置窗口
-        OpenSettingWindowCommand = ReactiveCommand.Create<int>((Action<int>)(tabIndex =>
+        OpenSettingTabCommand = ReactiveCommand.Create<int>((Action<int>)(tabIndex =>
         {
-            // 等菜单点击及焦点恢复处理结束后，再显示并激活设置窗口。
-            Dispatcher.UIThread.Post(() =>
-            {
-                SettingWindowViewModel.Instance.SelectedSettingTab = tabIndex;
-                var mainWindow = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-                if (_settingWindow == null)
-                {
-                    _settingWindow = new SettingWindow
-                    {
-                        DataContext = SettingWindowViewModel.Instance
-                    };
-                    WindowScreenSizing.FitAndCenter(_settingWindow, mainWindow);
-                    _settingWindow.Closed += (_, _) => _settingWindow = null;
-                }
-
-                if (_settingWindow.WindowState == WindowState.Minimized)
-                    _settingWindow.WindowState = WindowState.Normal;
-
-                _settingWindow.Show();
-                _settingWindow.Activate();
-            }, DispatcherPriority.Background);
+            SettingViewModel.Instance.SelectedSettingTab = tabIndex;
+            Factory.ShowOrCreateTool(Layout, DockableRegistry.SettingsToolId);
         }));
         #region 监控
         StartMonitorCommand = ReactiveCommand.CreateFromTask((Func<Task>)(async () =>
@@ -479,7 +458,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     #region 新建各种窗口
     private void AddPanelToTab(IDockable panel, Point? position = null)
     {
-        var tab = Factory.FirstOrDefaultActiveTab(Layout);
+        var tab = Factory.ActivateWorkspaceTab(Layout);
         if (tab == null) return;
         DockFactory.SetMdiPosition(panel, position);
         Factory.AddDockable(tab, panel);
@@ -523,9 +502,9 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         Factory.CreateNewTab(Layout);
     }
     [ReactiveCommand]
-    private async Task RenameTab(IDock tab)
+    private async Task RenameTab(IDockable tab)
     {
-        if (tab == null) return;
+        if (tab is not DocumentDock) return;
 
         string? newName = await ShowRenameDialog.Handle(tab.Title);
 

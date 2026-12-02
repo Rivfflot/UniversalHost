@@ -1,4 +1,4 @@
-﻿using Dock.Model.Controls;
+using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.ReactiveUI.Controls;
 using System.Collections.Generic;
@@ -36,6 +36,7 @@ public static class DockableRegistry
     public static Dictionary<string, BitsMonitorViewModel> BitsMonitorDocuments { get; } = [];
     public static Dictionary<string, GridCalibrateViewModel> GridCalibrateDocuments { get; } = [];
     public static Dictionary<string, UserCommandViewModel> UserCommandDocuments { get; } = [];
+    public const string SettingsToolId = "SettingsTool";
     //IAP tool
     public const string IapToolId = "IapTool";
     public static IapViewModel IapToolViewModel { get; } = new IapViewModel();
@@ -211,6 +212,9 @@ public static class DockableRegistry
         {
             switch (tool.Id)
             {
+                case SettingsToolId:
+                    tool.Context = (object)SettingViewModel.Instance;
+                    break;
                 case IapToolId:
                     tool.Context = (object)IapToolViewModel;
                     break;

@@ -2,9 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using UniversalHost.Models;
-using UniversalHost.ViewModels.Windows;
+using UniversalHost.ViewModels.Tools;
 
-namespace UniversalHost.Views.Controls;
+namespace UniversalHost.Views.Tools;
 
 public partial class SymbolInputCell : UserControl
 {

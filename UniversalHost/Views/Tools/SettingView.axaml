@@ -1,19 +1,15 @@
-<Window
-	x:Class="UniversalHost.Views.Windows.SettingWindow"
+<UserControl
+	x:Class="UniversalHost.Views.Tools.SettingView"
 	xmlns="https://github.com/avaloniaui"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:models="using:UniversalHost.Models"
-	xmlns:vm="using:UniversalHost.ViewModels.Windows"
-	xmlns:controls="using:UniversalHost.Views.Controls"
-	xmlns:views="using:UniversalHost.Views.Windows"
-	Title="设置"
-	Width="900"
-	Height="750"
-	x:DataType="vm:SettingWindowViewModel">
+	xmlns:vm="using:UniversalHost.ViewModels.Tools"
+	xmlns:views="using:UniversalHost.Views.Tools"
+	x:DataType="vm:SettingViewModel">
 
 
 
-	<Window.Resources>
+	<UserControl.Resources>
 		<ContextMenu x:Key="SymbolTableCopyMenu" x:DataType="models:SymbolTableEntry">
 			<MenuItem Header="复制变量名" CommandParameter="{Binding Name}" Click="CopySymbolTextClick" />
 			<MenuItem Header="复制变量地址" CommandParameter="{Binding AddressHex}" Click="CopySymbolTextClick"
@@ -23,16 +19,16 @@
 			<MenuItem Header="复制变量名" CommandParameter="{Binding Name}" Click="CopySymbolTextClick" />
 			<MenuItem Header="复制变量根地址" CommandParameter="{Binding AddressHex}" Click="CopySymbolTextClick" />
 			<MenuItem Header="复制实际地址" CommandParameter="{Binding ActualAddressHex}" Click="CopySymbolTextClick"
-					  IsEnabled="{Binding ActualAddressHex, Converter={x:Static views:SettingWindow.IsHexAddress}}" />
+					  IsEnabled="{Binding ActualAddressHex, Converter={x:Static views:SettingView.IsHexAddress}}" />
 		</ContextMenu>
 		<DataTemplate x:Key="BitAliasControls" x:DataType="models:UserSymbolInfo">
 			<Button Content="清除位别名" IsEnabled="{Binding HasBitAliases}"
-					Command="{Binding $parent[Window].DataContext.ClearBitAliasesCommand}"
+					Command="{Binding $parent[views:SettingView].DataContext.ClearBitAliasesCommand}"
 					CommandParameter="{Binding}" />
 		</DataTemplate>
-	</Window.Resources>
+	</UserControl.Resources>
 
-	<Window.Styles>
+	<UserControl.Styles>
 		<Style Selector="DataGrid">
 			<Setter Property="BorderThickness" Value="0,1" />
 			<Setter Property="BorderBrush" Value="{Binding HorizontalGridLinesBrush, RelativeSource={RelativeSource Self}}" />
@@ -43,7 +39,7 @@
 		<Style Selector="DataGrid.symbol-settings.symbol-properties-open">
 			<Setter Property="Height" Value="310" />
 		</Style>
-	</Window.Styles>
+	</UserControl.Styles>
 
 	<DockPanel>
 		<TabControl SelectedIndex="{Binding SelectedSettingTab}">
@@ -130,24 +126,24 @@
 												<ContentPresenter.ContextMenu>
 													<ContextMenu>
 														<MenuItem Header="添加"
-																  Command="{Binding $parent[Window].DataContext.SelectSymbolFileCommand}"
+																  Command="{Binding $parent[views:SettingView].DataContext.SelectSymbolFileCommand}"
 																  CommandParameter="{Binding $parent[Window]}" />
 														<MenuItem Header="删除"
-																  Command="{Binding $parent[Window].DataContext.RemoveSymbolFileCommand}"
+																  Command="{Binding $parent[views:SettingView].DataContext.RemoveSymbolFileCommand}"
 																  CommandParameter="{Binding}" />
 														<MenuItem Header="更新路径"
-																  IsEnabled="{Binding $parent[Window].DataContext.GlobalStatusInstance.CanEditFirmwareSymbols}"
+																  IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditFirmwareSymbols}"
 																  Click="SymbolFileMenuItemUpdatePathClick" />
 														<MenuItem Header="信息"
-																  Command="{Binding $parent[Window].DataContext.ShowSymbolFileInformationCommand}"
+																  Command="{Binding $parent[views:SettingView].DataContext.ShowSymbolFileInformationCommand}"
 																  CommandParameter="{Binding}"/>
 														<MenuItem Header="复制路径"
 																  Click="SymbolFileMenuItemCopyPathClick"/>
 														<MenuItem Header="打开所在文件夹"
-																  Command="{Binding $parent[Window].DataContext.OpenSymbolFileFolderCommand}"
+																  Command="{Binding $parent[views:SettingView].DataContext.OpenSymbolFileFolderCommand}"
 																  CommandParameter="{Binding}"/>
 														<MenuItem Header="删除全部"
-																  Command="{Binding $parent[Window].DataContext.ClearSymbolFilePathsCommand}" />
+																  Command="{Binding $parent[views:SettingView].DataContext.ClearSymbolFilePathsCommand}" />
 													</ContextMenu>
 												</ContentPresenter.ContextMenu>
 											</ContentPresenter>
@@ -688,12 +684,12 @@
 															Padding="1"
 															Content="➕"
 															ToolTip.Tip="添加至监控变量"
-															Command="{Binding $parent[Window].DataContext.AddMonitorSymbolCommand}"
+															Command="{Binding $parent[views:SettingView].DataContext.AddMonitorSymbolCommand}"
 															CommandParameter="{Binding}">
 															<Button.IsEnabled>
 																<MultiBinding Converter="{x:Static BoolConverters.And}">
 																	<Binding Path="CanAdd" />
-																	<Binding Path="$parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
+																	<Binding Path="$parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
 																</MultiBinding>
 															</Button.IsEnabled>
 														</Button>
@@ -742,8 +738,8 @@
 															FontSize="15"
 															Content="❌"
 															ToolTip.Tip="移除所有监控变量"
-															IsEnabled="{Binding $parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
-															Command="{Binding $parent[Window].DataContext.ClearMonitorSymbolsCommand}">
+															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
+															Command="{Binding $parent[views:SettingView].DataContext.ClearMonitorSymbolsCommand}">
 														</Button>
 													</DataTemplate>
 												</DataGridTemplateColumn.HeaderTemplate>
@@ -754,8 +750,8 @@
 															Padding="1"
 															Content="❌"
 															ToolTip.Tip="移除出监控变量"
-															IsEnabled="{Binding $parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
-															Command="{Binding $parent[Window].DataContext.RemoveMonitorSymbolCommand}"
+															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
+															Command="{Binding $parent[views:SettingView].DataContext.RemoveMonitorSymbolCommand}"
 															CommandParameter="{Binding}">
 														</Button>
 													</DataTemplate>
@@ -766,9 +762,9 @@
 													<DataTemplate>
 														<CheckBox
 															Margin="-8.5,0,-14,0"
-															Command="{Binding $parent[Window].DataContext.HeaderOfIsMonitoredChangedCommand}"
-															IsChecked="{Binding $parent[Window].DataContext.SelectAllMonitorSymbolsBox, Mode=TwoWay}"
-															IsEnabled="{Binding $parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
+															Command="{Binding $parent[views:SettingView].DataContext.HeaderOfIsMonitoredChangedCommand}"
+															IsChecked="{Binding $parent[views:SettingView].DataContext.SelectAllMonitorSymbolsBox, Mode=TwoWay}"
+															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
 															IsThreeState="True"
 															Padding="0"
 															ToolTip.Tip="全选"
@@ -785,7 +781,7 @@
 															VerticalAlignment="Center"
 															HorizontalAlignment="Center"
 															IsChecked="{Binding IsMonitored}"
-															IsEnabled="{Binding $parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
+															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
 													</DataTemplate>
 												</DataGridTemplateColumn.CellTemplate>
 											</DataGridTemplateColumn>
@@ -822,19 +818,19 @@
 																IsChecked="{Binding IsDisplayingHex, Mode=TwoWay}" IsEnabled="{Binding CanDisplayHex}" />
 															<TextBlock Text="类型" VerticalAlignment="Center" />
 															<ComboBox AutomationProperties.Name="类型"
-																	  ItemsSource="{Binding $parent[Window].DataContext.AvailableDataTypes}"
+																	  ItemsSource="{Binding $parent[views:SettingView].DataContext.AvailableDataTypes}"
 																	  SelectedItem="{Binding DataType, Mode=TwoWay}">
 																<ComboBox.IsEnabled>
 																	<MultiBinding Converter="{x:Static BoolConverters.And}">
 																		<Binding Path="CanEditType" />
-																		<Binding Path="$parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
+																		<Binding Path="$parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
 																	</MultiBinding>
 																</ComboBox.IsEnabled>
 															</ComboBox>
 														<ContentControl Content="{Binding}" ContentTemplate="{StaticResource BitAliasControls}" />
 														</StackPanel>
-														<controls:SymbolInputCell Symbol="{Binding}"
-																				  IsEnabled="{Binding $parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
+														<views:SymbolInputCell Symbol="{Binding}"
+																				  IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
 													</StackPanel>
 												</Border>
 											</DataTemplate>
@@ -909,7 +905,7 @@
 															Background="Transparent"
 															Padding="1"
 															Content="➕"
-															Command="{Binding $parent[Window].DataContext.AddCalibrateSymbolCommand}"
+															Command="{Binding $parent[views:SettingView].DataContext.AddCalibrateSymbolCommand}"
 															IsEnabled="{Binding CanAdd}"
 															CommandParameter="{Binding}">
 														</Button>
@@ -959,7 +955,7 @@
 															FontSize="15"
 															Content="❌"
 															ToolTip.Tip="移除所有标定变量"
-															Command="{Binding $parent[Window].DataContext.ClearCalibrateSymbolsCommand}">
+															Command="{Binding $parent[views:SettingView].DataContext.ClearCalibrateSymbolsCommand}">
 														</Button>
 													</DataTemplate>
 												</DataGridTemplateColumn.HeaderTemplate>
@@ -969,7 +965,7 @@
 															Background="Transparent"
 															Padding="1"
 															Content="❌"
-															Command="{Binding $parent[Window].DataContext.RemoveCalibrateSymbolCommand}"
+															Command="{Binding $parent[views:SettingView].DataContext.RemoveCalibrateSymbolCommand}"
 															CommandParameter="{Binding}">
 														</Button>
 													</DataTemplate>
@@ -1013,12 +1009,12 @@
 																IsChecked="{Binding IsDisplayingHex, Mode=TwoWay}" IsEnabled="{Binding CanDisplayHex}" />
 															<TextBlock Text="类型" VerticalAlignment="Center" />
 															<ComboBox AutomationProperties.Name="类型"
-																	  ItemsSource="{Binding $parent[Window].DataContext.AvailableDataTypes}"
+																	  ItemsSource="{Binding $parent[views:SettingView].DataContext.AvailableDataTypes}"
 																	  SelectedItem="{Binding DataType, Mode=TwoWay}">
 																<ComboBox.IsEnabled>
 																	<MultiBinding Converter="{x:Static BoolConverters.And}">
 																		<Binding Path="CanEditType" />
-																		<Binding Path="$parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
+																		<Binding Path="$parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
 																	</MultiBinding>
 																</ComboBox.IsEnabled>
 															</ComboBox>
@@ -1032,8 +1028,8 @@
 															<NumericUpDown Width="120" PlaceholderText="inf" ParsingNumberStyle="Number"
 																		   ShowButtonSpinner="False" Value="{Binding MaxValue, Mode=TwoWay}" />
 														</StackPanel>
-														<controls:SymbolInputCell Symbol="{Binding}"
-																				  IsEnabled="{Binding $parent[Window].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
+														<views:SymbolInputCell Symbol="{Binding}"
+																				  IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
 													</StackPanel>
 												</Border>
 											</DataTemplate>
@@ -1052,7 +1048,7 @@
 						<Button
 							Content="清空指令"
 							ToolTip.Tip="清空指令名称及描述"
-							Command="{Binding $parent[Window].DataContext.ClearUserCommandsCommand}"/>
+							Command="{Binding $parent[views:SettingView].DataContext.ClearUserCommandsCommand}"/>
 
 						<TextBox
 							PlaceholderText="搜索 指令码/名称/描述"
@@ -1265,4 +1261,4 @@
 
 		</TabControl>
 	</DockPanel>
-</Window>
+</UserControl>

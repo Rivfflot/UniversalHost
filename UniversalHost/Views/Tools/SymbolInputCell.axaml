@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:UniversalHost.ViewModels.Windows"
-             x:Class="UniversalHost.Views.Controls.SymbolInputCell">
+             xmlns:vm="using:UniversalHost.ViewModels.Tools"
+             x:Class="UniversalHost.Views.Tools.SymbolInputCell">
   <StackPanel x:Name="EditorRoot" x:DataType="vm:SymbolInputViewModel" Spacing="6">
     <StackPanel Orientation="Horizontal" Spacing="8">
       <TextBlock Text="偏移 / 下标" VerticalAlignment="Center" />

@@ -4,32 +4,23 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
-using ReactiveUI;
-using ReactiveUI.Avalonia;
-using ReactiveUI.Primitives.Disposables;
 using System;
 using UniversalHost.Models;
 using UniversalHost.Services;
-using UniversalHost.ViewModels.Windows;
+using UniversalHost.ViewModels.Tools;
 
 
-namespace UniversalHost.Views.Windows;
+namespace UniversalHost.Views.Tools;
 
-public partial class SettingWindow : ReactiveWindow<SettingWindowViewModel>
+public partial class SettingView : UserControl
 {
     public static readonly IValueConverter IsHexAddress = new FuncValueConverter<string, bool>(
         value => value?.StartsWith("0x", StringComparison.Ordinal) == true);
 
-    public SettingWindow()
+    public SettingView()
     {
 
         InitializeComponent();
-
-        this.WhenActivated((MultipleDisposable _) =>
-        {
-            // 只需要这一行，服务会自动管理这个窗口的通知生命周期
-            NotificationService.Register(this);
-        });
     }
 
     private void ShowSymbolCopyMenu(object? sender, ContextRequestedEventArgs e)
@@ -58,7 +49,7 @@ public partial class SettingWindow : ReactiveWindow<SettingWindowViewModel>
 
         try
         {
-            var clipboard = Clipboard ?? throw new InvalidOperationException("当前窗口无法访问剪贴板。");
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException("当前窗口无法访问剪贴板。");
             await clipboard.SetTextAsync(text);
         }
         catch (Exception ex)
@@ -69,11 +60,9 @@ public partial class SettingWindow : ReactiveWindow<SettingWindowViewModel>
 
     private void SymbolFileMenuItemCopyPathClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (DataContext is SettingWindowViewModel vm)
+        if (TopLevel.GetTopLevel(this) is Window window && DataContext is SettingViewModel vm)
         {
             var path = (sender as MenuItem)?.DataContext as string;
-            // 当前窗口
-            var window = this;
             if (path != null)
             {
                 vm.CopySymbolFilePathCommand.Execute((window, path)).Subscribe();
@@ -83,7 +72,7 @@ public partial class SettingWindow : ReactiveWindow<SettingWindowViewModel>
 
     private async void SymbolFileMenuItemUpdatePathClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (DataContext is SettingWindowViewModel vm && sender is MenuItem { DataContext: string path })
-            await vm.UpdateSymbolFilePathAsync(this, path);
+        if (TopLevel.GetTopLevel(this) is Window window && DataContext is SettingViewModel vm && sender is MenuItem { DataContext: string path })
+            await vm.UpdateSymbolFilePathAsync(window, path);
     }
 }

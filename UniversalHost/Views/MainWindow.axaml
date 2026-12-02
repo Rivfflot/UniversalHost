@@ -147,7 +147,7 @@
 					InputGesture="Ctrl+L"/>
 			</MenuItem>
 			<MenuItem
-				Command="{Binding OpenSettingWindowCommand}"
+				Command="{Binding OpenSettingTabCommand}"
 				Header="设置"
 				InputGesture="Ctrl+,"
 				HotKey="Ctrl+,"
@@ -198,7 +198,7 @@
 					InputGesture="Ctrl+E"/>
 				<MenuItem
 					Header="监控设置"
-					Command="{Binding OpenSettingWindowCommand}">
+					Command="{Binding OpenSettingTabCommand}">
 					<MenuItem.CommandParameter>
 						<x:Int32>2</x:Int32>
 					</MenuItem.CommandParameter>
@@ -231,7 +231,7 @@
 					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}"
 					InputGesture="Ctrl+F"/>
 				<MenuItem
-					Command="{Binding OpenSettingWindowCommand}"
+					Command="{Binding OpenSettingTabCommand}"
 					Header="标定设置">
 					<MenuItem.CommandParameter>
 						<x:Int32>3</x:Int32>

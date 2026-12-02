@@ -1,4 +1,4 @@
-﻿using Dock.Avalonia.Controls;
+using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Avalonia;
 using Dock.Model.Core;
@@ -6,12 +6,18 @@ using Dock.Model.ReactiveUI;
 using Dock.Model.ReactiveUI.Controls;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using UniversalHost.ViewModels.Tools;
 using UniversalHost.Services;
 using UniversalHost.ViewModels.Documents;
 namespace UniversalHost;
 
 public class DockFactory : Factory
 {
+    public DockFactory()
+    {
+        HideToolsOnClose = true;
+    }
     public override IRootDock CreateLayout()
     {
         var defaultTab = CreateTab();
@@ -65,22 +71,23 @@ public class DockFactory : Factory
         tabDock.VisibleDockables!.Add(newTab);
     }
     /// <summary>
-    /// 寻找激活的或第一个TAB layout
+    /// 打开面板时切换到工作区标签页，必要时创建工作区。
     /// </summary>
     /// <param name="layout">rootdock</param>
     /// <returns>输入错误或不存在为null。激活的或第一个TAB layout。</returns>
-    public DocumentDock? FirstOrDefaultActiveTab(IRootDock layout)
+    public DocumentDock? ActivateWorkspaceTab(IRootDock layout)
     {
         if (layout.DefaultDockable is not DocumentDock tabDock) return null;
-        if (tabDock.ActiveDockable == null)
+        if (tabDock.ActiveDockable is DocumentDock activeTab) return activeTab;
+
+        var workspace = tabDock.VisibleDockables?.OfType<DocumentDock>().FirstOrDefault();
+        if (workspace is null)
         {
-            if (tabDock.VisibleDockables == null || tabDock.VisibleDockables.Count == 0)
-                return null;
-
-            return tabDock.VisibleDockables[0] as DocumentDock;
+            workspace = CreateTab();
+            AddDockable(tabDock, workspace);
         }
-
-        return tabDock.ActiveDockable as DocumentDock;
+        SetActiveDockable(workspace);
+        return workspace;
     }
 
     public Document GetOrCreateGridMonitorDocument(string id)
@@ -150,7 +157,21 @@ public class DockFactory : Factory
             Context = (object)DockableRegistry.GetOrCreateUserCommandViewModel(id)
         };
     }
-    public Tool CreateIapTool()
+    private static Tool CreateSettingsTool()
+    {
+        return new Tool
+        {
+            Id = DockableRegistry.SettingsToolId,
+            Title = "设置",
+            CanClose = true,
+            CanDrag = false,
+            CanFloat = false,
+            CanPin = false,
+            Context = (object)SettingViewModel.Instance
+        };
+    }
+
+    private static Tool CreateIapTool()
     {
         var tool = new Tool
         {
@@ -166,7 +187,7 @@ public class DockFactory : Factory
         return tool;
     }
 
-    public Tool CreateFaultRecordTool()
+    private static Tool CreateFaultRecordTool()
     {
         var tool = new Tool
         {
@@ -293,42 +314,29 @@ public class DockFactory : Factory
 
     public void ShowOrCreateTool(IRootDock layout, string id, Point? position = null)
     {
-        var tool = base.FindDockable(layout, x => x.Id == id);
+        var isSettings = id == DockableRegistry.SettingsToolId;
+        var targetDock = isSettings ? layout.DefaultDockable as DocumentDock : ActivateWorkspaceTab(layout);
+        if (targetDock is null) return;
 
-        if (tool == null)
-        {
-            if (layout.HiddenDockables != null)
-            {
-                foreach (var item in layout.HiddenDockables)
-                {
-                    if (item.Id == id)
-                    {
-                        tool = item;
-                        break;
-                    }
-                }
-            }
-        }
-        var activeTab = FirstOrDefaultActiveTab(layout);
-        if (activeTab == null) return;
+        var tool = isSettings
+            ? targetDock.VisibleDockables?.FirstOrDefault(item => item.Id == id)
+            : FindDockable(layout, item => item.Id == id);
+        tool ??= layout.HiddenDockables?.FirstOrDefault(item => item.Id == id);
 
-        if (tool == null)
+        if (tool is null)
         {
-            switch (id)
+            tool = id switch
             {
-                case DockableRegistry.IapToolId:
-                    tool = CreateIapTool();
-                    break;
-                case DockableRegistry.FaultRecordToolId:
-                    tool = CreateFaultRecordTool();
-                    break;
-                default:
-                    return;
-            }
+                DockableRegistry.SettingsToolId => CreateSettingsTool(),
+                DockableRegistry.IapToolId => CreateIapTool(),
+                DockableRegistry.FaultRecordToolId => CreateFaultRecordTool(),
+                _ => null
+            };
+            if (tool is null) return;
         }
         else if (tool.Owner is IDock parentDock && parentDock.VisibleDockables?.Contains(tool) == true)
         {
-            if (position == null)
+            if (!isSettings && position is null)
             {
                 HideDockable(tool);
                 return;
@@ -340,14 +348,17 @@ public class DockFactory : Factory
         }
 
         ApplyToolSize(tool);
-        if (position != null && tool is IMdiDocument { MdiState: not MdiWindowState.Normal } document)
-            document.MdiState = MdiWindowState.Normal;
-        SetMdiPosition(tool, position);
+        if (!isSettings && position is { } point)
+        {
+            if (tool is IMdiDocument { MdiState: not MdiWindowState.Normal } document)
+                document.MdiState = MdiWindowState.Normal;
+            SetMdiPosition(tool, point);
+        }
 
         if (tool.Owner is not IDock owner || owner.VisibleDockables?.Contains(tool) != true)
-            AddDockable(activeTab, tool);
-        else if (owner != activeTab)
-            MoveDockable(owner, activeTab, tool, null);
+            AddDockable(targetDock, tool);
+        else if (owner != targetDock)
+            MoveDockable(owner, targetDock, tool, null);
         SetActiveDockable(tool);
     }
 }

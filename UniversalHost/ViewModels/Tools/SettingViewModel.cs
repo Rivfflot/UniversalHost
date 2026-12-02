@@ -26,9 +26,9 @@ using UniversalHost.Services;
 using UniversalHost.Symbols;
 
 
-namespace UniversalHost.ViewModels.Windows;
+namespace UniversalHost.ViewModels.Tools;
 
-public partial class SettingWindowViewModel : ReactiveObject, IDisposable
+public partial class SettingViewModel : ReactiveObject, IDisposable
 {
     public FirmwareImportCoordinator ImportCoordinator => FirmwareImportCoordinator.Instance;
     private bool CanChangeLayout()
@@ -97,7 +97,7 @@ public partial class SettingWindowViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex) { NotificationService.Show("添加变量", ex.Message, NotificationType.Warning); }
     }
-    public static SettingWindowViewModel Instance { get; private set; } = new SettingWindowViewModel();
+    public static SettingViewModel Instance { get; private set; } = new SettingViewModel();
     private readonly CompositeDisposable _disposables = [];
     private readonly CompositeDisposable _projectSubscriptions = [];
 
@@ -187,7 +187,7 @@ public partial class SettingWindowViewModel : ReactiveObject, IDisposable
     public static IEnumerable<Serilog.Events.LogEventLevel> AvailableLogEventLevel => Enum.GetValues<Serilog.Events.LogEventLevel>();
 
 
-    public SettingWindowViewModel()
+    public SettingViewModel()
     {
 
         //符号表路径
@@ -359,7 +359,7 @@ public partial class SettingWindowViewModel : ReactiveObject, IDisposable
 
         // 检查UI输入的IP是否合法
         RemoteAddressTemp = settings.UdpConfig.RemoteAddress;
-        this.WhenAnyValue<SettingWindowViewModel, string?>(x => x.RemoteAddressTemp)
+        this.WhenAnyValue<SettingViewModel, string?>(x => x.RemoteAddressTemp)
         .Subscribe((Action<string?>)(ip =>
         {
             if (string.IsNullOrWhiteSpace(ip))
