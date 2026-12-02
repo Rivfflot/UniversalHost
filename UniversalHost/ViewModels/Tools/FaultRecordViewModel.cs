@@ -41,7 +41,7 @@ public partial class FaultRecordViewModel : ReactiveObject
         {
             UpdateStage("上传失败");
             NotificationService.Show("故障数据上传失败", ex.Message, NotificationType.Warning);
-            LogService.ForModule(LogModule.FaultRecord).Warning(ex, "故障数据上传失败：{Reason}", ex.Message);
+            LogService.ForModule(LogModule.FaultRecord).Error(ex, "故障数据上传失败：{Reason}", ex.Message);
         }
     }
 

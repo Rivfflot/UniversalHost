@@ -772,22 +772,25 @@ public class XcpClient : IAsyncDisposable
             }
             catch (Exception ex) when (ex is TimeoutException || ex is OperationCanceledException)
             {
-                Debug.WriteLine($"[心跳警告] GET_STATUS 响应超时，正在尝试通过 SYNCH 命令复位协议状态机... 异常详情: {ex.Message}");
+                LogService.ForModule(LogModule.Xcp).Warning(ex, "[心跳警告] GET_STATUS 响应超时，正在尝试通过 SYNCH 命令重新同步。{Reason}", ex.Message);
 
                 try
                 {
                     await Std.SyncAsync();
                     _cts.Token.ThrowIfCancellationRequested();
-                    Debug.WriteLine("[心跳成功] 协议重新同步成功，链路恢复健康。");
+                    LogService.ForModule(LogModule.Xcp).Information("[心跳恢复] SYNCH 命令重新同步成功，链路已恢复。");
                     GlobalStatus.Instance.IsConnected = true;
 
                     Interlocked.Exchange(ref _lastActivityTimestamp, Stopwatch.GetTimestamp());
                 }
+                catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+                {
+                    break;
+                }
                 catch (Exception syncEx)
                 {
                     NotificationService.Show("设备断开", $"设备连接超时, {syncEx.Message}", NotificationType.Error);
-                    Debug.WriteLine($"[心跳致命错误] SYNCH 命令复位超时。下位机失联。{syncEx.Message}");
-                    LogService.ForModule(LogModule.Xcp).Debug(syncEx, "[心跳致命错误] SYNCH 命令复位超时。下位机失联。{Reason}", syncEx.Message);
+                    LogService.ForModule(LogModule.Xcp).Error(syncEx, "[心跳错误] SYNCH 命令重新同步失败。下位机失联。{Reason}", syncEx.Message);
                     GlobalStatus.Instance.IsConnected = false;
                     break;
                 }
@@ -795,8 +798,7 @@ public class XcpClient : IAsyncDisposable
             catch (Exception unknownEx)
             {
                 NotificationService.Show("设备断开", $"[心跳未知错误] 通信组件发生异常: {unknownEx.Message}", NotificationType.Error);
-                Debug.WriteLine($"[心跳未知错误] 通信组件发生异常: {unknownEx.Message}");
-                LogService.ForModule(LogModule.Xcp).Debug(unknownEx, "[心跳未知错误] 通信组件发生异常: {Reason}", unknownEx.Message);
+                LogService.ForModule(LogModule.Xcp).Error(unknownEx, "[心跳未知错误] 通信组件发生异常: {Reason}", unknownEx.Message);
                 GlobalStatus.Instance.IsConnected = false;
                 break;
             }
