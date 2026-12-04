@@ -120,11 +120,10 @@
 									ItemsSource="{Binding SymbolFilePaths}"
 									MaxHeight="200"
 									Margin="0,1,0,0">
-									<ListBox.ItemTemplate>
-										<DataTemplate x:DataType="x:String">
-											<ContentPresenter Content="{Binding}">
-												<ContentPresenter.ContextMenu>
-													<ContextMenu>
+									<ListBox.Styles>
+										<Style Selector="ListBoxItem">
+											<Setter Property="ContextMenu">
+												<ContextMenu x:DataType="x:String">
 														<MenuItem Header="添加"
 																  Command="{Binding $parent[views:SettingView].DataContext.SelectSymbolFileCommand}"
 																  CommandParameter="{Binding $parent[Window]}" />
@@ -145,10 +144,9 @@
 														<MenuItem Header="删除全部"
 																  Command="{Binding $parent[views:SettingView].DataContext.ClearSymbolFilePathsCommand}" />
 													</ContextMenu>
-												</ContentPresenter.ContextMenu>
-											</ContentPresenter>
-										</DataTemplate>
-									</ListBox.ItemTemplate>
+											</Setter>
+										</Style>
+									</ListBox.Styles>
 								</ListBox>
 
 							</TabItem>

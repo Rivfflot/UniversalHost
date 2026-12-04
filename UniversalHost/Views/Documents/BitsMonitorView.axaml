@@ -39,10 +39,9 @@
                         <Expander.Resources>
                             <x:Double x:Key="ExpanderMinHeight">32</x:Double>
                         </Expander.Resources>
-                        <!--  Header  -->
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <StackPanel.ContextMenu>
+                        <Expander.Styles>
+                            <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+                                <Setter Property="ContextMenu">
                                     <ContextMenu>
                                         <MenuItem
                                             Header="添加变量"
@@ -61,7 +60,12 @@
                                             Header="复制变量值"
                                             Click="CopySymbolValueClickAsync"/>
                                     </ContextMenu>
-                                </StackPanel.ContextMenu>
+                                </Setter>
+                            </Style>
+                        </Expander.Styles>
+                        <!--  Header  -->
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal">
                                 <TextBlock
                                     Text="{Binding Runtime.Symbol.Name}"
                                     Padding="0,0,5,0"
