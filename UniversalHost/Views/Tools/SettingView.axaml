@@ -4,6 +4,7 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:models="using:UniversalHost.Models"
 	xmlns:vm="using:UniversalHost.ViewModels.Tools"
+	xmlns:services="using:UniversalHost.Services"
 	xmlns:views="using:UniversalHost.Views.Tools"
 	x:DataType="vm:SettingViewModel">
 
@@ -1257,6 +1258,23 @@
 				</StackPanel>
 			</TabItem>
 
+			<TabItem Header="MCP">
+				<ScrollViewer>
+					<StackPanel Margin="16" Spacing="8" MaxWidth="560" HorizontalAlignment="Left">
+						<CheckBox Content="启用 MCP 接入" Command="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=ToggleCommand}"
+								  IsChecked="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=Enabled, Mode=OneWay}" />
+						<TextBlock Text="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=Status}" TextWrapping="Wrap" />
+						<Button Content="复制接入信息" Click="CopyMcpInfo" />
+						<StackPanel Spacing="5">
+							<TextBlock Text="当前工程的设备操作权限" FontWeight="Bold" Margin="0,10,0,2" />
+							<CheckBox Content="IAP · 允许启动升级" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.StartIap, Mode=TwoWay}" />
+							<CheckBox Content="标定 · 允许下发" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.WriteCalibration, Mode=TwoWay}" />
+							<CheckBox Content="标定 · 允许修改上下限" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.EditLimits, Mode=TwoWay}" />
+							<CheckBox Content="用户指令 · 允许执行已配置的用户指令" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.RunUserCommand, Mode=TwoWay}" />
+						</StackPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
 		</TabControl>
 	</DockPanel>
 </UserControl>

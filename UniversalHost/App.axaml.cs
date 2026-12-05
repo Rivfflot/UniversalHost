@@ -29,6 +29,7 @@ namespace UniversalHost
                     DataContext = viewModel,
                 };
                 desktop.MainWindow = mainWindow;
+                desktop.Exit += (_, _) => DesktopAccess.Instance.Shutdown();
                 if (startup.ProjectPath != null || startup.Error != null)
                 {
                     mainWindow.Opened += async (_, _) =>

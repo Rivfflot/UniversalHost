@@ -431,12 +431,28 @@ public class XcpClient : IAsyncDisposable
     private readonly SemaphoreSlim _calibrationGate = new(1, 1);
     public async Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols)
     {
+        try
+        {
+            int written = await DownloadSymbols(symbols, null, null);
+            OperationContext.Ui("calibration_commit", "ok", LogModule.Calibration).Information("标定批次完成 {Written}", written);
+            return written;
+        }
+        catch (Exception ex)
+        {
+            OperationContext.Ui("calibration_commit", "failed", LogModule.Calibration).Warning("标定失败 {Reason}", ex.Message);
+            throw;
+        }
+    }
+
+    internal async Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols, IReadOnlyDictionary<Guid, string>? values,
+        Action<Guid, bool>? trackWrite)
+    {
         if (!await _calibrationGate.WaitAsync(0)) throw new InvalidOperationException("已有标定批次正在执行");
         try
         {
             // Materialize and validate the WHOLE batch before the first request.
             var batch = CalibrationPreflight.Prepare(ProjectSaveService.Instance.Settings.DeviceConfig,
-                symbols.ToArray(), CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian);
+                symbols.ToArray(), CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian, values);
             byte[] frame = new byte[16];
             foreach (var item in batch)
             {
@@ -454,12 +470,14 @@ public class XcpClient : IAsyncDisposable
             foreach (var item in batch)
             {
                 if (!item.HasChanged) continue;
+                trackWrite?.Invoke(item.Runtime.Symbol.Id, false);
                 await Cal.ShortDownloadAsync(item.Address, item.Bytes);
+                trackWrite?.Invoke(item.Runtime.Symbol.Id, true);
                 item.Runtime.UpdateValueFromBytes(item.Bytes, true);
                 item.Runtime.ValueToString();
                 written++;
-                LogService.ForModule(LogModule.Calibration)
-                    .ForContext("EventType", "CalibrationChanged")
+                new OperationContext(values == null ? OperationSource.Ui : OperationSource.Mcp, "calibration_write")
+                    .Result("confirmed", LogModule.Calibration).ForContext("EventType", "CalibrationChanged")
                     .ForContext("SymbolId", item.Runtime.Symbol.Id)
                     .ForContext("SymbolAddress", item.Address)
                     .ForContext("SymbolSourceFile", item.Runtime.Symbol.SourceFileName)

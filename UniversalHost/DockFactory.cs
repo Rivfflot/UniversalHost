@@ -312,7 +312,7 @@ public class DockFactory : Factory
         }
     }
 
-    public void ShowOrCreateTool(IRootDock layout, string id, Point? position = null)
+    public void ShowOrCreateTool(IRootDock layout, string id, Point? position = null, bool toggleVisible = true)
     {
         var isSettings = id == DockableRegistry.SettingsToolId;
         var targetDock = isSettings ? layout.DefaultDockable as DocumentDock : ActivateWorkspaceTab(layout);
@@ -336,7 +336,7 @@ public class DockFactory : Factory
         }
         else if (tool.Owner is IDock parentDock && parentDock.VisibleDockables?.Contains(tool) == true)
         {
-            if (!isSettings && position is null)
+            if (toggleVisible && !isSettings && position is null)
             {
                 HideDockable(tool);
                 return;

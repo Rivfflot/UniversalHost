@@ -146,7 +146,15 @@ public class ProjectSaveService : ReactiveObject
     public static async Task SaveProjectAsync(string path, IRootDock layout)
     {
         var settingsSnapshot = CreateSettingsSnapshot(Instance.Settings, Instance.ProjectFilePath, path);
-        await SaveArchiveAsync(path, ZipArchiveMode.Create, async archive =>
+        await WriteProjectAsync(path, settingsSnapshot, layout);
+    }
+
+    internal static Task WriteNewProjectAsync(string path, ProjectSettings settings, IRootDock layout) =>
+        WriteProjectAsync(path, CreateSettingsSnapshot(settings, path, path), layout, new DockableRegistry.ContextSaveClass());
+
+    private static Task WriteProjectAsync(string path, JsonNode settingsSnapshot, IRootDock layout,
+        DockableRegistry.ContextSaveClass? newProjectContext = null) =>
+        SaveArchiveAsync(path, ZipArchiveMode.Create, async archive =>
         {
             await ProjectMetadataService.SaveAsync(archive);
             await WriteJsonEntryAsync(archive, SettingsEntryName, settingsSnapshot);
@@ -156,10 +164,14 @@ public class ProjectSaveService : ReactiveObject
             await using (var writer = new StreamWriter(stream))
                 await writer.WriteAsync(_dockSerializer.Serialize(layout));
 
-            DockableRegistry.UpdateContextSave();
-            await WriteJsonEntryAsync(archive, ContextEntryName, DockableRegistry.ContextSave);
+            var context = newProjectContext;
+            if (context == null)
+            {
+                DockableRegistry.UpdateContextSave();
+                context = DockableRegistry.ContextSave;
+            }
+            await WriteJsonEntryAsync(archive, ContextEntryName, context);
         });
-    }
 
     private static async Task SaveArchiveAsync(string path, ZipArchiveMode mode, Func<ZipArchive, Task> writeEntries)
     {
@@ -323,6 +335,10 @@ public class ProjectSaveService : ReactiveObject
         //日志初始化
         LogService.LogServiceConfig(System.IO.Path.GetDirectoryName(Instance.ProjectFilePath)!,
                      Instance.Settings.LogConfig.LogWriteToFileEnabled, Instance._disposables);
+        currentSettings.McpPermissions.Changed.Subscribe(change =>
+            DesktopAccess.Audit(OperationSource.Ui, "project_permission", "ok")
+                .Information("工程权限变更 {Permission} {Project}", change.PropertyName, path))
+            .DisposeWith(Instance._disposables);
         //订阅日志设置更新
         var isInitialLogConfiguration = true;
         currentSettings.LogConfig.WhenAnyValue(

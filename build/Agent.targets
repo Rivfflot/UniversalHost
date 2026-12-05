@@ -1,0 +1,31 @@
+<Project>
+  <PropertyGroup>
+    <AgentProject>$(MSBuildThisFileDirectory)../UniversalHost.Agent/UniversalHost.Agent.csproj</AgentProject>
+  </PropertyGroup>
+  <Target Name="CopyDesktopAgent" AfterTargets="Build">
+    <MSBuild Projects="$(AgentProject)" Targets="GetAgentFiles" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AgentFiles" />
+    </MSBuild>
+    <Copy SourceFiles="@(_AgentFiles)" DestinationFolder="$(TargetDir)dependencies/agent/" SkipUnchangedFiles="true" />
+    <Exec Condition="!$(SymbolWorkerRid.StartsWith('win-')) and !$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="chmod 755 &quot;$(TargetDir)dependencies/agent/UniversalHost.Agent&quot;" />
+  </Target>
+  <Target Name="PublishDesktopAgent" BeforeTargets="ComputeFilesToPublish">
+    <PropertyGroup>
+      <_AgentPublishDir>$(MSBuildProjectDirectory)/obj/agent/$(Configuration)/$(RuntimeIdentifier)/</_AgentPublishDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(AgentProject)" Targets="Publish" RemoveProperties="PublishProfile;PublishProfileFullPath"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishSingleFile=true;PublishDir=$(_AgentPublishDir)" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(_AgentPublishDir)UniversalHost.Agent$(_NativeExecutableExtension)">
+        <RelativePath>dependencies/agent/UniversalHost.Agent$(_NativeExecutableExtension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+  <Target Name="SetPublishedAgentExecutablePermission" AfterTargets="Publish"
+          Condition="!$(SymbolWorkerRid.StartsWith('win-')) and !$([MSBuild]::IsOSPlatform('Windows'))">
+    <Exec Command="chmod 755 &quot;$(PublishDir)dependencies/agent/UniversalHost.Agent&quot;" />
+  </Target>
+</Project>

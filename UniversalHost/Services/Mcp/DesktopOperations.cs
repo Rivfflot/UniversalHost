@@ -1,0 +1,182 @@
+using DynamicData;
+using System;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using UniversalHost.Local;
+using UniversalHost.Models;
+using UniversalHost.Symbols;
+using UniversalHost.Services.Communication;
+using UniversalHost.ViewModels;
+using UniversalHost.ViewModels.Tools;
+
+namespace UniversalHost.Services;
+
+internal sealed partial class DesktopOperations(MainWindowViewModel main)
+{
+    private static GlobalStatus State => GlobalStatus.Instance;
+    private static ProjectSettings Settings => ProjectSaveService.Instance.Settings;
+    private static bool _changingMonitor;
+
+    internal async Task<object> InvokeAsync(DesktopOperation operationId, JsonElement args, CancellationToken token)
+    {
+        string operation = DesktopOperationNames.Name(operationId);
+        if (_switching) throw new InvalidOperationException("工程切换中");
+        if (operation is "desktop_status" or "symbol_search" or "symbol_files" or "device_settings" or
+            "serial_ports" or "monitor_samples" or "variable_list" or "window_list" or "curve_list" or
+            "user_commands" or "log_query" or "iap_status" or "curve_compare")
+            return await DispatchAsync(operation, args, token);
+        try
+        {
+            var result = await DispatchAsync(operation, args, token);
+            if (operation is "monitor_start" or "monitor_stop" or "iap_start" or "iap_cancel") return result;
+            var status = JsonSerializer.SerializeToElement(result);
+            string outcome = status.ValueKind == JsonValueKind.Object && status.TryGetProperty("status", out var field)
+                ? field.GetString() ?? "ok" : "ok";
+            DesktopAccess.Audit(OperationSource.Mcp, operation, outcome).Information("桌面操作 {Project}", CurrentPath);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            DesktopAccess.Audit(OperationSource.Mcp, operation, "failed").Warning("桌面操作失败 {Reason}", ex.Message);
+            throw;
+        }
+    }
+
+    private async Task<object> DispatchAsync(string operation, JsonElement args, CancellationToken token)
+    {
+        if (operation == "desktop_status")
+            return new { instance = DesktopAccess.Instance.InstanceId, project = ProjectSaveService.Instance.ProjectFilePath,
+                State.IsProjectOpened, State.IsConnected, State.IsMonitoring, State.IsIapRunning, DesktopAccess.Instance.Status };
+        if (operation is "project_open" or "project_new") return await ChangeProjectAsync(operation, args);
+        if (!State.IsProjectOpened) throw new InvalidOperationException("未打开工程");
+        switch (operation)
+        {
+            case "symbol_search":
+                return SearchSymbols(args.Text("query"), args.Number("offset"), args.Number("limit"));
+            case "variable_add":
+                var added = AddVariable(args.Text("source"), args.Text("root"), args.GetProperty("address").GetUInt32(),
+                    args.Text("path"), args.Flag("calibration"));
+                return new { added.Id, added.Name, added.MemberPath };
+            case "variable_list":
+                var variables = args.Flag("calibration") ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
+                return variables.Items.Select(s => new { s.Id, s.Name, s.SourceKey, s.RootName, s.MemberPath,
+                    s.ActualAddressHex, s.Alias, s.Offset, s.MinValue, s.MaxValue, s.BitAliasesStorage, type = s.DataType.ToString(), s.IsMonitored }).ToArray();
+            case "monitor_collect":
+                FirmwareSymbolService.EnsureSymbolEditable();
+                Settings.MonitorConfig.MonitoredSymbols.KeyValues[args.Id()].IsMonitored = args.Flag("enabled");
+                break;
+            case "curve_list":
+                return DockableRegistry.CurveMonitorDocuments.Values.Select(v => new { window = v.Id,
+                    selected = v.CurvesLayout.CurvesSource.Items.Select(x => x.Id).ToArray() }).ToArray();
+            case "curve_create":
+                var panel = main.Factory.GetOrCreateCurveMonitorDocument(Guid.NewGuid().ToString());
+                main.AddPanelToTab(panel);
+                return new { window = panel.Id };
+            case "curve_display":
+                var curve = DockableRegistry.CurveMonitorDocuments[args.Text("window")];
+                if (curve.Contains(args.Id()) != args.Flag("visible")) curve.AddOrRemoveSymbol(args.Id());
+                break;
+            case "device_connect":
+                if (!State.CanConnectDevice) throw new InvalidOperationException("当前状态不能连接设备");
+                await ConnectDeviceAsync();
+                break;
+            case "device_disconnect":
+                await XcpService.DisconnectAsync();
+                break;
+            case "monitor_start":
+            case "monitor_stop":
+                await SetMonitoringAsync(operation == "monitor_start", OperationSource.Mcp);
+                break;
+            case "monitor_samples":
+                var runtime = SymbolRuntimeService.MonitorSymbolRuntimesSource.KeyValues[args.Id()];
+                int end = runtime.SampleHistory.Count;
+                int count = Math.Min(end, Math.Clamp(args.Number("limit"), 1, 2048));
+                return new { count, samples = Enumerable.Range(end - count, count).Select(runtime.GetValueHistoryIndexString).ToArray() };
+            case "monitor_export":
+                if (State.IsMonitoring) throw new InvalidOperationException("请先停止监控再保存数据");
+                var items = SymbolRuntimeService.MonitorSymbolRuntimesSource.Items;
+                return new { path = await Task.Run(() => DataSaveService.SaveToCsv(items, "data")) };
+            default: return await InvokeProjectToolAsync(operation, args, token);
+        }
+        return new { status = "ok" };
+    }
+
+    private static object SearchSymbols(string query, int offset, int limit)
+    {
+        return SymbolSelectionService.BuildRows(Settings.DeviceConfig)
+            .Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                row.SourceFileName.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200))
+            .Select(row => new { source = row.Root.SourceKey, root = row.Root.Name, address = row.Root.Address,
+                path = row.Path, row.Name, row.TypeName, row.AddressHex, row.CanAdd }).ToArray();
+    }
+
+    private static UserSymbolInfo AddVariable(string source, string root, uint address, string path, bool calibration)
+    {
+        var matches = Settings.DeviceConfig.Symbols.Items.Where(r => r.SourceKey == source &&
+            r.Name == root && r.Address == address).Take(2).ToArray();
+        if (matches.Length != 1) throw new InvalidOperationException("找不到唯一匹配的根符号，请重新搜索");
+        var symbol = matches[0];
+        ulong resolved = address;
+        if (path.Length != 0)
+        {
+            var image = FirmwareSymbolService.FindImage(Settings.DeviceConfig, symbol);
+            if (image == null || symbol.Definition == null) throw new InvalidOperationException("缺少类型快照");
+            var member = AccessPathResolver.ResolveObject(image, symbol.Definition, path);
+            if (member.Status != AccessStatus.Verified) throw new ArgumentException(member.Reason);
+            resolved = member.Address;
+        }
+        var row = new SymbolTableEntry(symbol, path, root + path, "", resolved, null);
+        return SymbolSelectionService.AddConfiguredSymbol(row, calibration);
+    }
+
+    internal static async Task ConnectDeviceAsync()
+    {
+        await XcpService.ConnectAsync();
+        foreach (var runtime in SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items)
+        {
+            runtime.ClearHistory();
+            runtime.ValueString = string.Empty;
+        }
+    }
+
+    internal static async Task SetMonitoringAsync(bool start, OperationSource source)
+    {
+        if (_changingMonitor) throw new InvalidOperationException("监控状态切换中");
+        var client = XcpService.Client ?? throw new InvalidOperationException("未连接设备");
+        _changingMonitor = true;
+        string operation = start ? "monitor_start" : "monitor_stop";
+        try
+        {
+            if (start)
+            {
+                if (!State.CanStartMonitor) throw new InvalidOperationException("当前状态不能开始监控");
+                var items = SymbolRuntimeService.MonitorSymbolRuntimesSource.Items.ToArray();
+                if (items.Length is 0 or > 255) throw new InvalidOperationException("请选择 1 至 255 个采集变量");
+                foreach (var item in items) item.ClearHistory();
+                await client.StartDaq(items);
+            }
+            else await client.StopDaq();
+            DesktopAccess.Audit(source, operation, "ok").Information("监控状态切换完成");
+        }
+        catch (Exception ex)
+        {
+            if (source == OperationSource.Ui) DesktopAccess.Audit(source, operation, "failed").Warning("监控状态切换失败 {Reason}", ex.Message);
+            throw;
+        }
+        finally { _changingMonitor = false; }
+    }
+}
+
+internal static class PipeArguments
+{
+    public static string Text(this JsonElement args, string name) =>
+        args.GetProperty(name).GetString() ?? throw new ArgumentException(name);
+    public static string? Optional(this JsonElement args, string name) =>
+        args.TryGetProperty(name, out var value) ? value.GetString() : null;
+    public static bool Flag(this JsonElement args, string name) => args.GetProperty(name).GetBoolean();
+    public static int Number(this JsonElement args, string name) => args.GetProperty(name).GetInt32();
+    public static Guid Id(this JsonElement args) => args.GetProperty("id").GetGuid();
+}

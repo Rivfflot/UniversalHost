@@ -13,6 +13,7 @@
     <File Path="README.md" />
   </Folder>
   <Project Path="UniversalHost.ProjectConverter/UniversalHost.ProjectConverter.csproj" />
+  <Project Path="UniversalHost.Agent/UniversalHost.Agent.csproj" />
   <Project Path="UniversalHost.Symbols/UniversalHost.Symbols.csproj" />
   <Project Path="UniversalHost/UniversalHost.csproj" />
 </Solution>

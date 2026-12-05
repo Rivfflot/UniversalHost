@@ -39,7 +39,7 @@ if ($Rid.StartsWith('win-')) {
             $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\','/')
             $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, $relative)
             $executable = $relative -in @('UniversalHost', "dependencies/symbol-tools/$Rid/symbols-worker",
-                'dependencies/UniversalHost.ProjectConverter')
+                'dependencies/UniversalHost.ProjectConverter', 'dependencies/agent/UniversalHost.Agent')
             $entry.Mode = [IO.UnixFileMode]$(if ($executable) { 493 } else { 420 }) # 0755 / 0644
             $entry.ModificationTime = $item.LastWriteTimeUtc
             $entry.DataStream = [IO.File]::OpenRead($item.FullName)
@@ -57,19 +57,21 @@ if ($Rid.StartsWith('win-')) {
                 $archivedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($entry.DataStream))
             }
             if ($entry.Name -in @('UniversalHost', "dependencies/symbol-tools/$Rid/symbols-worker",
-                'dependencies/UniversalHost.ProjectConverter')) {
+                'dependencies/UniversalHost.ProjectConverter', 'dependencies/agent/UniversalHost.Agent')) {
                 if ([int]$entry.Mode -ne 493) { throw "Wrong executable archive permissions: $($entry.Name)" }
                 $executables++
             }
         }
     } finally { $reader.Dispose(); $gzip.Dispose(); $file.Dispose() }
-    if ($executables -ne 3) { throw 'Archive lacks the application, converter or shared parser executable' }
+    if ($executables -ne 4) { throw 'Archive lacks the application, converter, shared parser or MCP bridge executable' }
 }
 if ($archivedHash -ne $expectedHash) { throw 'Archived worker differs from the verified publish output' }
 foreach ($license in @('Go-LICENSE','Go-PATENTS','ThirdPartyNotices.md')) {
     if (!$names.Contains("dependencies/symbol-tools/licenses/$license")) { throw "Archive lacks license: $license" }
 }
 $converterEntry = 'dependencies/UniversalHost.ProjectConverter' + $(if ($Rid.StartsWith('win-')) { '.exe' } else { '' })
+$agentEntry = $converterEntry.Replace('UniversalHost.ProjectConverter','agent/UniversalHost.Agent')
+if (!$names.Contains($agentEntry)) { throw 'Archive lacks MCP bridge' }
 if (!$names.Contains($converterEntry)) { throw 'Archive lacks project converter' }
 Write-Output 'Archive worker hash, licenses and executable entries verified'
 Get-FileHash -LiteralPath $archivePath -Algorithm SHA256 | Format-List
