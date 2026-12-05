@@ -23,6 +23,17 @@ public partial class SettingView : UserControl
         InitializeComponent();
     }
 
+    private async void CopyMcpInfo(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException("剪贴板不可用");
+            await clipboard.SetTextAsync(DesktopAccess.Instance.ConnectionInfo);
+            NotificationService.Show("已复制 MCP 接入信息", "");
+        }
+        catch (Exception ex) { NotificationService.Show("复制失败", ex.Message, NotificationType.Warning); }
+    }
+
     private void ShowSymbolCopyMenu(object? sender, ContextRequestedEventArgs e)
     {
         if (e.Source is not Avalonia.Visual source ||

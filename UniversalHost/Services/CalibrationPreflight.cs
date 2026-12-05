@@ -60,15 +60,23 @@ public static class CalibrationPreflight
     }
 
     public static IReadOnlyList<PreparedCalibration> Prepare(DeviceConfig device, IEnumerable<SymbolRuntime> runtimes,
-        int granularityBytes, bool littleEndian)
+        int granularityBytes, bool littleEndian, IReadOnlyDictionary<Guid, string>? requestedValues = null)
     {
         List<PreparedCalibration> prepared = [];
         List<(ulong Start, ulong End, string Name)> intervals = [];
         foreach (var runtime in runtimes)
         {
             ValidateAccess(device, runtime, granularityBytes, littleEndian);
-            string text = runtime.ValueString;
-            var bytes = runtime.EncodeValue(text);
+            if (requestedValues != null && (runtime.Symbol.MinValue is not double min ||
+                runtime.Symbol.MaxValue is not double max || !double.IsFinite(min) || !double.IsFinite(max) || min > max))
+                throw new InvalidOperationException($"{runtime.Symbol.Name}: 缺少有效上下限");
+            string text = requestedValues == null ? runtime.ValueString : requestedValues[runtime.Symbol.Id];
+            byte[] bytes;
+            try { bytes = runtime.EncodeValue(text); }
+            catch (Exception ex) when (requestedValues != null && ex is ArgumentException or OverflowException or FormatException)
+            {
+                throw new ArgumentException($"{runtime.Symbol.Name}: {ex.Message}", ex);
+            }
             bool hasChanged = !runtime.MatchesDeviceValue(bytes);
             if (bytes.Length < granularityBytes) Array.Resize(ref bytes, granularityBytes);
             ulong start = runtime.Symbol.ActualAddress;

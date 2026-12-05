@@ -110,12 +110,14 @@ public static class CalibrateParametersSaveService
         return savePath;
     }
 
-    public static Task<CalibrateParametersLoadResult> LoadAsync(string path)
+    public static async Task<CalibrateParametersLoadResult> LoadAsync(string path)
     {
-        return Task.Run(() => LoadCoreAsync(path));
+        var project = ProjectSaveService.Instance.Settings;
+        var parameters = await Task.Run(() => ReadParametersAsync(path));
+        return ApplyParameters(parameters, project);
     }
 
-    private static async Task<CalibrateParametersLoadResult> LoadCoreAsync(string path)
+    private static async Task<CalibrateParameter[]> ReadParametersAsync(string path)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
         var parameters = await JsonSerializer.DeserializeAsync<CalibrateParameter[]>(stream, _jsonOptions)
@@ -123,6 +125,12 @@ public static class CalibrateParametersSaveService
         if (parameters is not { Length: > 0 }) throw new InvalidDataException("参数文件格式错误或没有参数。");
         foreach (var parameter in parameters) Validate(parameter);
 
+        return parameters;
+    }
+
+    private static CalibrateParametersLoadResult ApplyParameters(CalibrateParameter[] parameters, ProjectSettings project)
+    {
+        if (project != ProjectSaveService.Instance.Settings) throw new OperationCanceledException("读取参数期间已切换工程");
         var runtimes = SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items.ToArray();
         var lookup = runtimes.ToLookup(runtime => CreateParameter(runtime).Key);
         int loaded = 0, skipped = 0;
@@ -155,8 +163,6 @@ public static class CalibrateParametersSaveService
                 messages.Add($"{label}：{reason}");
                 continue;
             }
-            // 仅修改普通模型的标量属性；Avalonia 绑定负责将控件刷新调度到 UI 线程。
-            // 不在后台修改窗口、控件或绑定集合。
             foreach (var runtime in matches) runtime.ValueString = parameter.ValueString;
             loaded += matches.Length;
         }

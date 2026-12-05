@@ -24,7 +24,8 @@ namespace UniversalHost.Services
         Iap,
         Calibration,
         FaultRecord,
-        Logging
+        Logging,
+        Mcp
     }
 
     public static class LogService

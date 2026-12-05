@@ -1,3 +1,4 @@
+using DynamicData;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -91,6 +92,37 @@ public static partial class SymbolSelectionService
         while (type.Kind == LayoutKind.Array)
             if (!seen.Add(type.Id) || !image.Types.TryGetValue(type.ElementTypeId, out type!)) return null;
         return type;
+    }
+
+    internal static UserSymbolInfo AddConfiguredSymbol(SymbolTableEntry row, bool calibrate)
+    {
+        if (!calibrate) FirmwareSymbolService.EnsureSymbolEditable();
+        if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("请等待固件解析完成");
+        var settings = ProjectSaveService.Instance.Settings;
+        if (!settings.DeviceConfig.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException("符号快照已变化，请重新选择变量");
+        var access = CreateAccess(settings.DeviceConfig, row);
+        var otherSymbols = calibrate
+            ? settings.MonitorConfig.MonitoredSymbols.Items
+            : settings.CalibrateConfig.CalibratedSymbols.Items;
+        // 按来源、根符号和访问位置判断同一变量，不受别名、数据类型或监控勾选状态影响。
+        if (otherSymbols.Any(symbol => symbol.SourceKey == access.SourceKey
+            && (symbol.Definition?.LinkageName ?? symbol.RootName) == (access.Definition?.LinkageName ?? access.RootName)
+            && symbol.Address == access.Address
+            && symbol.MemberPath == access.MemberPath
+            && (symbol.Mode == AccessMode.Automatic ? symbol.Access?.OffsetUnits : symbol.Offset)
+                == (access.Mode == AccessMode.Automatic ? access.Access?.OffsetUnits : access.Offset)))
+        {
+            string existingList = calibrate ? "监控" : "标定";
+            string targetList = calibrate ? "标定" : "监控";
+            throw new InvalidOperationException($"{access.SourceFileName} : {access.Name} 已存在于{existingList}列表，无法添加至{targetList}列表，请先从{existingList}列表移除。");
+        }
+        if (calibrate) settings.CalibrateConfig.CalibratedSymbols.AddOrUpdate(access);
+        else
+        {
+            access.IsMonitored = true;
+            settings.MonitorConfig.MonitoredSymbols.AddOrUpdate(access);
+        }
+        return access;
     }
 
     public static UserSymbolInfo CreateAccess(DeviceConfig device, SymbolTableEntry row)

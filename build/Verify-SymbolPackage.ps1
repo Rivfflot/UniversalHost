@@ -134,7 +134,8 @@ if ($toolDirectories.Count -ne 1 -or $toolDirectories[0].FullName -ne $toolRoot)
     throw 'Package must contain exactly one shared symbol-tools directory under dependencies'
 }
 $dependencyFiles = @(Get-ChildItem -LiteralPath $dependencyRoot -File -Recurse)
-$expectedDependencyFiles = @($converterName, "symbol-tools/$Rid/$name", 'symbol-tools/licenses/Go-LICENSE',
+$agentName = 'agent/UniversalHost.Agent' + $(if ($Rid.StartsWith('win-')) { '.exe' } else { '' })
+$expectedDependencyFiles = @($agentName, $converterName, "symbol-tools/$Rid/$name", 'symbol-tools/licenses/Go-LICENSE',
     'symbol-tools/licenses/Go-PATENTS', 'symbol-tools/licenses/ThirdPartyNotices.md')
 if ($dependencyFiles.Count -ne $expectedDependencyFiles.Count) { throw 'Unexpected or duplicated dependency files' }
 foreach ($file in $dependencyFiles) {
@@ -143,8 +144,8 @@ foreach ($file in $dependencyFiles) {
     }
 }
 if (!$IsWindows -and !$Rid.StartsWith('win-')) {
-    foreach ($file in @($converter)) {
-        if (([IO.File]::GetUnixFileMode($file) -band [IO.UnixFileMode]::UserExecute) -eq 0) { throw "Converter file lost executable permission: $file" }
+    foreach ($file in @($converter, (Join-Path $dependencyRoot $agentName))) {
+        if (([IO.File]::GetUnixFileMode($file) -band [IO.UnixFileMode]::UserExecute) -eq 0) { throw "Dependency file lost executable permission: $file" }
     }
 }
 Write-Output "$Rid : $architecture; Go 1.26.8 CGO=0; SHA256=$hash; shared dependencies and licenses OK"

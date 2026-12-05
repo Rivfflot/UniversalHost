@@ -5,6 +5,7 @@ namespace UniversalHost.Models;
 
 public partial class ProjectSettings : ReactiveObject
 {
+    [Reactive] private McpPermissions _mcpPermissions = new();
     // 通用设置
     [Reactive] private DeviceConfig _deviceConfig = new();
     // UDP相关设置

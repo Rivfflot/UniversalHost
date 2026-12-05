@@ -64,34 +64,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            if (!CanChangeSymbolList(calibrate)) return;
-            var settings = ProjectSaveService.Instance.Settings;
-            if (!settings.DeviceConfig.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException("符号快照已变化，请重新选择变量");
-            var access = SymbolSelectionService.CreateAccess(settings.DeviceConfig, row);
-            var otherSymbols = calibrate
-                ? settings.MonitorConfig.MonitoredSymbols.Items
-                : settings.CalibrateConfig.CalibratedSymbols.Items;
-            // 按来源、根符号和访问位置判断同一变量，不受别名、数据类型或监控勾选状态影响。
-            if (otherSymbols.Any(symbol => symbol.SourceKey == access.SourceKey
-                && (symbol.Definition?.LinkageName ?? symbol.RootName) == (access.Definition?.LinkageName ?? access.RootName)
-                && symbol.Address == access.Address
-                && symbol.MemberPath == access.MemberPath
-                && (symbol.Mode == AccessMode.Automatic ? symbol.Access?.OffsetUnits : symbol.Offset)
-                    == (access.Mode == AccessMode.Automatic ? access.Access?.OffsetUnits : access.Offset)))
-            {
-                string existingList = calibrate ? "监控" : "标定";
-                string targetList = calibrate ? "标定" : "监控";
-                NotificationService.Show("添加变量",
-                    $"{access.SourceFileName} : {access.Name} 已存在于{existingList}列表，无法添加至{targetList}列表，请先从{existingList}列表移除。",
-                    NotificationType.Warning);
-                return;
-            }
-            if (calibrate) settings.CalibrateConfig.CalibratedSymbols.AddOrUpdate(access);
-            else
-            {
-                access.IsMonitored = true;
-                settings.MonitorConfig.MonitoredSymbols.AddOrUpdate(access);
-            }
+            var access = SymbolSelectionService.AddConfiguredSymbol(row, calibrate);
             NotificationService.Show(calibrate ? "符号已添加至标定列表" : "符号已添加至监控列表",
                 $"{access.SourceFileName} : {access.Name}", NotificationType.Success);
         }
@@ -334,6 +307,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
             .DisposeWith(_disposables);
     }
 
+    internal void RefreshCommunicationSettings() => BindProjectSettings(ProjectSaveService.Instance.Settings);
+
     private void BindProjectSettings(ProjectSettings settings)
     {
         // 先停止旧输入回写，再读取新工程；所有回写都捕获本次工程的设置。
@@ -453,7 +428,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     }
     #region MEA
     [ReactiveCommand]
-    private void ApplyChangeSaveLength()
+    internal void ApplyChangeSaveLength()
     {
         foreach (var symbolRuntime in SymbolRuntimeService.MonitorSymbolRuntimesSource.Items)
         {

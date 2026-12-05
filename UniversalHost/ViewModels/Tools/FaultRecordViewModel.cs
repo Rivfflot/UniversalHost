@@ -20,29 +20,34 @@ public partial class FaultRecordViewModel : ReactiveObject
     [ReactiveCommand]
     private async Task UploadFaultData()
     {
-        var recordProgress = new Progress<double>(v => this.ProgressVal = v);
-        var recordStage = new Progress<string>(UpdateStage);
         try
         {
-            var recordStatus = ProjectSaveService.Instance.Settings.DeviceConfig.Symbols.Items.First(s => s.Name == "fault_recorder_state");
-            var recordData = ProjectSaveService.Instance.Settings.DeviceConfig.Symbols.Items.First(s => s.Name == "recorder_data");
-            FaultRecordService faultRecordService = new FaultRecordService(recordStatus, recordData, recordProgress, recordStage);
-            var path = await Task.Run(() => faultRecordService.RunFaultRecordSequence());
+            var path = await UploadAsync();
             NotificationService.Show("故障数据上传成功", $"保存至 {path}", NotificationType.Success);
-            LogService.ForModule(LogModule.FaultRecord).Information("故障录波数据上传成功，保存至 {Path}", path);
+            OperationContext.Ui("fault_record_upload", "ok", LogModule.FaultRecord).Information("故障录波数据上传成功，保存至 {Path}", path);
         }
         catch (FaultRecordNotCompletedException ex)
         {
             UpdateStage(ex.Message);
             NotificationService.Show("故障数据上传失败", ex.Message, NotificationType.Warning);
-            LogService.ForModule(LogModule.FaultRecord).Warning("故障数据上传失败：{Reason}", ex.Message);
+            OperationContext.Ui("fault_record_upload", "failed", LogModule.FaultRecord).Warning("故障数据上传失败：{Reason}", ex.Message);
         }
         catch (Exception ex)
         {
             UpdateStage("上传失败");
             NotificationService.Show("故障数据上传失败", ex.Message, NotificationType.Warning);
-            LogService.ForModule(LogModule.FaultRecord).Error(ex, "故障数据上传失败：{Reason}", ex.Message);
+            OperationContext.Ui("fault_record_upload", "failed", LogModule.FaultRecord).Error(ex, "故障数据上传失败：{Reason}", ex.Message);
         }
+    }
+
+    internal async Task<string> UploadAsync()
+    {
+        var recordProgress = new Progress<double>(v => this.ProgressVal = v);
+        var recordStage = new Progress<string>(UpdateStage);
+        var recordStatus = ProjectSaveService.Instance.Settings.DeviceConfig.Symbols.Items.First(s => s.Name == "fault_recorder_state");
+        var recordData = ProjectSaveService.Instance.Settings.DeviceConfig.Symbols.Items.First(s => s.Name == "recorder_data");
+        FaultRecordService faultRecordService = new FaultRecordService(recordStatus, recordData, recordProgress, recordStage);
+        return await Task.Run(() => faultRecordService.RunFaultRecordSequence());
     }
 
     private void UpdateStage(string stage)

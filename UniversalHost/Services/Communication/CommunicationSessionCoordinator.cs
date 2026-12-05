@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using System;
 using System.Threading;
 using UniversalHost.Models;
@@ -12,6 +13,9 @@ internal static class CommunicationSessionCoordinator
     private static SessionLease? _xcp;
     private static SessionLease? _iap;
 
+    private static long _connectionGeneration;
+    internal static long ConnectionGeneration => Interlocked.Read(ref _connectionGeneration);
+
     public static IDisposable AcquireXcp(CommunicationMode mode, SerialConnectionOptions? serial)
     {
         lock (Gate)
@@ -24,6 +28,7 @@ internal static class CommunicationSessionCoordinator
                 throw new InvalidOperationException("半双工串口仅支持 IAP，禁止连接 XCP；请按实际物理链路设置双工模式");
             var lease = new SessionLease(mode, isXcp: true);
             _xcp = lease;
+            Interlocked.Increment(ref _connectionGeneration);
             PublishStatus();
             return lease;
         }
@@ -46,9 +51,17 @@ internal static class CommunicationSessionCoordinator
 
     private static void PublishStatus()
     {
-        GlobalStatus.Instance.IsXcpSessionActive = _xcp != null;
-        GlobalStatus.Instance.IsIapRunning = _iap != null;
-        GlobalStatus.Instance.IsSerialIapActive = _iap?.Mode == CommunicationMode.Serial;
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(PublishStatus);
+            return;
+        }
+        lock (Gate)
+        {
+            GlobalStatus.Instance.IsXcpSessionActive = _xcp != null;
+            GlobalStatus.Instance.IsIapRunning = _iap != null;
+            GlobalStatus.Instance.IsSerialIapActive = _iap?.Mode == CommunicationMode.Serial;
+        }
     }
 
     private sealed class SessionLease(CommunicationMode mode, bool isXcp) : IDisposable

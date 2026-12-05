@@ -15,7 +15,14 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
 
     public async Task ReloadAsync()
     {
-        if (IsBusy || !GlobalStatus.Instance.CanEditFirmwareSymbols) return;
+        try { ShowReport(await ReloadFilesAsync()); }
+        catch (Exception ex) { NotificationService.Show("更新符号表失败", ex.Message, NotificationType.Error); }
+    }
+
+    internal async Task<FirmwareUpdateReport> ReloadFilesAsync()
+    {
+        if (IsBusy) throw new InvalidOperationException("固件解析中");
+        FirmwareSymbolService.EnsureLayoutEditable();
         IsBusy = true;
         try
         {
@@ -24,20 +31,21 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
             var report = await FirmwareSymbolService.UpdateAsync(settings, projectPath,
                 stillCurrent: () => ReferenceEquals(settings, ProjectSaveService.Instance.Settings) &&
                     projectPath == ProjectSaveService.Instance.ProjectFilePath);
-            ShowReport(report);
-        }
-        catch (OperationCanceledException) { NotificationService.Show("已取消固件解析", "保存的变量配置未改变", NotificationType.Info); }
-        catch (Exception ex)
-        {
-            LogService.ForModule(LogModule.Symbols).Error(ex, "主动更新固件失败");
-            NotificationService.Show("更新符号表失败", ex.Message, NotificationType.Error);
+            return report;
         }
         finally { IsBusy = false; }
     }
 
     public async Task ImportAsync(string path, string? previousPath = null)
     {
-        if (IsBusy || !GlobalStatus.Instance.CanEditFirmwareSymbols) return;
+        try { ShowReport(await ImportFileAsync(path, previousPath)); }
+        catch (Exception ex) { NotificationService.Show("导入固件失败", ex.Message, NotificationType.Error); }
+    }
+
+    internal async Task<FirmwareUpdateReport> ImportFileAsync(string path, string? previousPath)
+    {
+        if (IsBusy) throw new InvalidOperationException("固件解析中");
+        FirmwareSymbolService.EnsureLayoutEditable();
         IsBusy = true;
         try
         {
@@ -59,19 +67,12 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
             if (!ReferenceEquals(settings, ProjectSaveService.Instance.Settings) || projectPath != ProjectSaveService.Instance.ProjectFilePath)
                 throw new OperationCanceledException("解析期间工程已变更");
             if (previousPath != null)
-                ShowReport(FirmwareSymbolService.ReplaceSnapshot(settings, previousPath, image));
+                return FirmwareSymbolService.ReplaceSnapshot(settings, previousPath, image);
             else
             {
                 paths.Add(storedPath);
-                ShowReport(FirmwareSymbolService.ApplySnapshots(settings, [image]));
+                return FirmwareSymbolService.ApplySnapshots(settings, [image]);
             }
-        }
-        catch (OperationCanceledException) { NotificationService.Show("已取消固件解析", "未应用解析结果", NotificationType.Info); }
-        catch (Exception ex)
-        {
-            var title = previousPath == null ? "导入固件失败" : "更新路径失败";
-            LogService.ForModule(LogModule.Symbols).Error(ex, "{Operation}，固件文件 {Path}", title, path);
-            NotificationService.Show(title, ex.Message, NotificationType.Error);
         }
         finally { IsBusy = false; }
     }

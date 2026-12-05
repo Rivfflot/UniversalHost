@@ -80,11 +80,13 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                 else
                 {
                     await ProjectSaveService.SaveProjectAsync(ProjectSaveService.Instance.ProjectFilePath, Layout);
+                    OperationContext.Ui("project_save", "ok", LogModule.Project).Information("已保存工程 {ProjectPath}", ProjectSaveService.Instance.ProjectFilePath);
                     NotificationService.Show("保存成功", $"保存至: {ProjectSaveService.Instance.ProjectFilePath}", NotificationType.Success);
                 }
             }
             catch (Exception ex)
             {
+                OperationContext.Ui("project_save", "failed", LogModule.Project).Warning("保存失败 {Reason}", ex.Message);
                 NotificationService.Show("保存错误", $"{ex.Message}", NotificationType.Error);
             }
         }));
@@ -96,51 +98,22 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         {
             SettingViewModel.Instance.SelectedSettingTab = tabIndex;
             Factory.ShowOrCreateTool(Layout, DockableRegistry.SettingsToolId);
-        }));
-        #region 监控
-        StartMonitorCommand = ReactiveCommand.CreateFromTask((Func<Task>)(async () =>
-        {
-            var unknownSymbols = SymbolRuntimeService.MonitorSymbolRuntimesSource.Items
-                                                     .Where(x => (x.Symbol.DataType == ScalarType.Unknown));
-
-            if (unknownSymbols.Any())
-            {
-                NotificationService.Show($"以下 {unknownSymbols.Count()} 个变量类型为 Unknown",
-                            $"{String.Join(", ", unknownSymbols.Select(x => x.Symbol.Name))}",
-                            NotificationType.Warning);
-                return;
-            }
-
-            try
-            {
-                foreach (var item in SymbolRuntimeService.MonitorSymbolRuntimesSource.Items)
-                {
-                    item.ClearHistory();
-                }
-                await XcpService.Client!.StartDaq(SymbolRuntimeService.MonitorSymbolRuntimesSource.Items);
-                LogService.ForModule(LogModule.Monitoring).Information("监控开始");
-                NotificationService.Show("监控开始", "", NotificationType.Info);
-            }
-            catch (Exception ex)
-            {
-                NotificationService.Show("监控开始异常", ex.Message, NotificationType.Warning);
-                LogService.ForModule(LogModule.Monitoring).Warning(ex, "监控开始异常,{Reason}", ex.Message);
-            }
-        }));
-        //停止监控命令
-        StopMonitorCommand = ReactiveCommand.CreateFromTask(async () =>
-        {
-            try
-            {
-                await XcpService.Client!.StopDaq();
-            }
-            catch (Exception ex)
-            {
-                NotificationService.Show("监控停止异常", ex.Message, NotificationType.Warning);
-            }
-        });
-        #endregion
+        }), GlobalStatus.Instance.WhenAnyValue(x => x.IsProjectOpened)
+            .WitnessOn(RxSchedulers.MainThreadScheduler));
+        StartMonitorCommand = ReactiveCommand.CreateFromTask(() => RunMonitorAsync(true));
+        StopMonitorCommand = ReactiveCommand.CreateFromTask(() => RunMonitorAsync(false));
+        DesktopAccess.Instance.Initialize(this);
     }
+    private static async Task RunMonitorAsync(bool start)
+    {
+        try
+        {
+            await DesktopOperations.SetMonitoringAsync(start, OperationSource.Ui);
+            if (start) NotificationService.Show("监控开始", "", NotificationType.Info);
+        }
+        catch (Exception ex) { NotificationService.Show("监控", ex.Message, NotificationType.Warning); }
+    }
+
     [ReactiveCommand]
     private void ToggleAllCurveYAxisAutoScale()
     {
@@ -198,21 +171,14 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             });
             if (result != null)
             {
-                _disposables.Clear();
-                //创建默认设置
-                ResetDockLayout();
-                ProjectSaveService.Update(result.Path.LocalPath, new ProjectSettings());
-
-                await ProjectSaveService.SaveProjectAsync(result.Path.LocalPath, Layout);
-
-                GlobalStatus.Instance.IsProjectOpened = true;
-                LogService.ForModule(LogModule.Project).Information("新建工程成功，路径: {ProjectPath}", result.Path.LocalPath);
+                await CreateProjectAsync(result.Path.LocalPath);
+                OperationContext.Ui("project_new", "ok", LogModule.Project).Information("新建工程成功，路径: {ProjectPath}", result.Path.LocalPath);
                 NotificationService.Show("新建工程成功", $"路径: {result.Path.AbsolutePath}", NotificationType.Success);
             }
         }
         catch (Exception ex)
         {
-            LogService.ForModule(LogModule.Project).Error(ex, "新建错误，{Reason}", ex.Message);
+            OperationContext.Ui("project_new", "failed", LogModule.Project).Error(ex, "新建错误，{Reason}", ex.Message);
             NotificationService.Show("新建错误", ex.Message, NotificationType.Error);
         }
     }
@@ -238,42 +204,76 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            var path = Path.GetFullPath(projectPath);
-            var (project, conversion) = await ProjectSaveService.ReadProjectAsync(path);
-            if (conversion is { RemovedSymbols.Count: > 0 })
-                NotificationService.Show($"工程转换完成：已删除 {conversion.RemovedSymbols.Count} 个无法匹配的变量",
-                    string.Join(Environment.NewLine, conversion.RemovedSymbols.Select(
-                        item => $"{item.Group}: {item.Name} ({item.Source})，{item.Reason}")), NotificationType.Warning);
-            ProjectSaveService.ApplyProject(path, project);
-            var layout = project.Layout;
-            if (layout?.HiddenDockables is { } hiddenDockables)
-            {
-                for (var i = hiddenDockables.Count - 1; i >= 0; i--)
-                {
-                    if (hiddenDockables[i] is Document)
-                        hiddenDockables.RemoveAt(i);
-                }
-            }
-            _disposables.Clear();
-            if (layout == null)
-            {
-                layout = Factory.CreateLayout();
-                NotificationService.Show("布局读取错误", "已创建默认布局", NotificationType.Warning);
-            }
-            Layout = layout;
-            Factory.InitLayout(Layout);
-
-            GlobalStatus.Instance.IsProjectOpened = true;
-            LogService.ForModule(LogModule.Project).Information("已加载文件: {ProjectPath}", path);
-            NotificationService.Show("读取成功", conversion?.BackupPath == null
-                ? $"已加载文件: {path}"
-                : $"已转换并加载文件: {path}\n原工程备份: {conversion.BackupPath}", NotificationType.Success);
+            await LoadProjectAsync(projectPath);
+            OperationContext.Ui("project_open", "ok", LogModule.Project).Information("已加载文件 {ProjectPath}", projectPath);
         }
         catch (Exception ex)
         {
-            LogService.ForModule(LogModule.Project).Error(ex, "读取错误，{Reason}", ex.Message);
+            OperationContext.Ui("project_open", "failed", LogModule.Project).Error(ex, "读取错误，{Reason}", ex.Message);
             NotificationService.Show("读取错误", ex.Message, NotificationType.Error);
         }
+    }
+
+    private bool _changingProject;
+    internal async Task LoadProjectAsync(string projectPath)
+    {
+        if (_changingProject) throw new InvalidOperationException("工程正在切换");
+        _changingProject = true;
+        try { await LoadWorkspaceAsync(projectPath); }
+        finally { _changingProject = false; }
+    }
+
+    private async Task LoadWorkspaceAsync(string projectPath)
+    {
+        var path = Path.GetFullPath(projectPath);
+        var (project, conversion) = await ProjectSaveService.ReadProjectAsync(path);
+        if (conversion is { RemovedSymbols.Count: > 0 })
+            NotificationService.Show($"工程转换完成：已删除 {conversion.RemovedSymbols.Count} 个无法匹配的变量",
+                string.Join(Environment.NewLine, conversion.RemovedSymbols.Select(
+                    item => $"{item.Group}: {item.Name} ({item.Source})，{item.Reason}")), NotificationType.Warning);
+        if (!GlobalStatus.Instance.CanEditCommunicationSettings) throw new InvalidOperationException("请先断开设备或结束升级");
+        ProjectSaveService.ApplyProject(path, project);
+        var layout = project.Layout;
+        if (layout?.HiddenDockables is { } hiddenDockables)
+        {
+            for (var i = hiddenDockables.Count - 1; i >= 0; i--)
+            {
+                if (hiddenDockables[i] is Document)
+                    hiddenDockables.RemoveAt(i);
+            }
+        }
+        _disposables.Clear();
+        if (layout == null)
+        {
+            layout = Factory.CreateLayout();
+            NotificationService.Show("布局读取错误", "已创建默认布局", NotificationType.Warning);
+        }
+        Layout = layout;
+        Factory.InitLayout(Layout);
+
+        GlobalStatus.Instance.IsProjectOpened = true;
+        NotificationService.Show("读取成功", conversion?.BackupPath == null
+            ? $"已加载文件: {path}"
+            : $"已转换并加载文件: {path}\n原工程备份: {conversion.BackupPath}", NotificationType.Success);
+    }
+
+    internal async Task CreateProjectAsync(string path)
+    {
+        if (_changingProject || !GlobalStatus.Instance.CanEditCommunicationSettings) throw new InvalidOperationException("工程或设备正忙");
+        _changingProject = true;
+        try
+        {
+            var settings = new ProjectSettings();
+            var layout = Factory.CreateLayout();
+            await ProjectSaveService.WriteNewProjectAsync(path, settings, layout);
+            if (!GlobalStatus.Instance.CanEditCommunicationSettings) throw new InvalidOperationException("工程已创建，请先断开设备再打开");
+            _disposables.Clear();
+            ProjectSaveService.ApplyProject(path, new(settings, null, layout));
+            Layout = layout;
+            Factory.InitLayout(Layout);
+            GlobalStatus.Instance.IsProjectOpened = true;
+        }
+        finally { _changingProject = false; }
     }
 
     [ReactiveCommand]
@@ -295,7 +295,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             {
                 await ProjectSaveService.SaveProjectAsync(result.Path.LocalPath, Layout);
 
-                LogService.ForModule(LogModule.Project).Information("成功另存为至 {ProjectPath}", result.Path.LocalPath);
+                OperationContext.Ui("project_save_as", "ok", LogModule.Project).Information("成功另存为至 {ProjectPath}", result.Path.LocalPath);
                 NotificationService.Show("另存为成功", $"路径: {result.Path.AbsolutePath}", NotificationType.Success);
             }
             else
@@ -305,7 +305,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            LogService.ForModule(LogModule.Project).Error(ex, "另存为错误, {Reason}", ex.Message);
+            OperationContext.Ui("project_save_as", "failed", LogModule.Project).Error(ex, "另存为错误, {Reason}", ex.Message);
             NotificationService.Show("另存为错误", ex.Message, NotificationType.Error);
         }
     }
@@ -316,24 +316,18 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            await XcpService.ConnectAsync();
-            // 新连接清空标定值，以免迷惑用户。
-            foreach (var runtime in SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items)
-            {
-                runtime.ClearHistory();
-                runtime.ValueString = string.Empty;
-            }
-            LogService.ForModule(LogModule.Xcp).Information("设备连接成功");
+            await DesktopOperations.ConnectDeviceAsync();
+            OperationContext.Ui("device_connect", "ok", LogModule.Xcp).Information("设备连接成功");
             NotificationService.Show("设备已连接", "", NotificationType.Success);
         }
         catch (Exception ex) when (ex is TimeoutException || ex is TaskCanceledException)
         {
-            LogService.ForModule(LogModule.Xcp).Error(ex, "设备连接超时");
+            OperationContext.Ui("device_connect", "failed", LogModule.Xcp).Error(ex, "设备连接超时");
             NotificationService.Show("设备连接错误", "连接超时", NotificationType.Error);
         }
         catch (Exception ex)
         {
-            LogService.ForModule(LogModule.Xcp).Error(ex, "设备连接错误，{Reason}", ex.Message);
+            OperationContext.Ui("device_connect", "failed", LogModule.Xcp).Error(ex, "设备连接错误，{Reason}", ex.Message);
             NotificationService.Show("设备连接错误", ex.Message, NotificationType.Error);
         }
     }
@@ -348,11 +342,11 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         {
             await XcpService.DisconnectAsync();
             NotificationService.Show("设备已断开", "", NotificationType.Success);
-            LogService.ForModule(LogModule.Xcp).Information("设备已断开");
+            OperationContext.Ui("device_disconnect", "ok", LogModule.Xcp).Information("设备已断开");
         }
         catch (Exception ex)
         {
-            LogService.ForModule(LogModule.Xcp).Error(ex, "设备断开连接错误，{Reason}", ex.Message);
+            OperationContext.Ui("device_disconnect", "failed", LogModule.Xcp).Error(ex, "设备断开连接错误，{Reason}", ex.Message);
             NotificationService.Show("设备断开连接错误", ex.Message, NotificationType.Error);
         }
     }
@@ -379,7 +373,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         {
             var path = await Task.Run(() => DataSaveService.SaveToCsv(SymbolRuntimeService.MonitorSymbolRuntimesSource.Items, "data"));
             NotificationService.Show("保存成功", path, NotificationType.Success);
-            LogService.ForModule(LogModule.Monitoring).Information("监控数据保存至 {Path}", path);
+            OperationContext.Ui("monitor_export", "ok", LogModule.Monitoring).Information("监控数据保存至 {Path}", path);
         }
         catch (Exception ex)
         {
@@ -449,14 +443,14 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     }
 
     [ReactiveCommand]
-    private void ResetDockLayout()
+    internal void ResetDockLayout()
     {
         DockableRegistry.ClearAllDocuments();
         Layout = Factory.CreateLayout();
         Factory.InitLayout(Layout!);
     }
     #region 新建各种窗口
-    private void AddPanelToTab(IDockable panel, Point? position = null)
+    internal void AddPanelToTab(IDockable panel, Point? position = null)
     {
         var tab = Factory.ActivateWorkspaceTab(Layout);
         if (tab == null) return;
@@ -569,7 +563,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         {
             string path = await CalibrateParametersSaveService.SaveAsync();
             NotificationService.Show("参数已保存", path, NotificationType.Success);
-            LogService.ForModule(LogModule.Calibration).Information("参数已保存, {Path}", path);
+            OperationContext.Ui("calibration_export", "ok", LogModule.Calibration).Information("参数已保存, {Path}", path);
         }
         catch (Exception ex)
         {
@@ -602,7 +596,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                         + (result.Messages.Count > 5 ? "\n其余原因请查看日志。" : "");
                 NotificationService.Show("参数读取结果", summary,
                     result.SkippedCount > 0 ? NotificationType.Warning : NotificationType.Success);
-                var logger = LogService.ForModule(LogModule.Calibration);
+                var logger = OperationContext.Ui("calibration_import", result.SkippedCount == 0 ? "ok" : "partial", LogModule.Calibration);
                 logger.Information("标定参数读取, {Path}, 已填入 {LoadedCount} 个变量, 跳过 {SkippedCount} 项参数",
                     path, result.LoadedCount, result.SkippedCount);
                 foreach (var message in result.Messages) logger.Warning("标定参数跳过: {Reason}", message);
