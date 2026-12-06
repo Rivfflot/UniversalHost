@@ -79,6 +79,7 @@ namespace UniversalHost.ViewModels.Tools
             using var cancellation = new CancellationTokenSource();
             _iapCancellation = cancellation;
             IsRunning = true;
+            Exception? failure = null;
 
             try
             {
@@ -106,6 +107,7 @@ namespace UniversalHost.ViewModels.Tools
             }
             catch (Exception ex)
             {
+                failure = ex;
                 UpdateStage("升级停止");
                 IapProgressBar = 0;
                 NotificationService.Show("在线升级停止", ex.Message, NotificationType.Error);
@@ -114,7 +116,7 @@ namespace UniversalHost.ViewModels.Tools
             }
             finally
             {
-                DesktopAccess.Audit(source, "iap_start", Outcome).Information("升级结束 {Stage}", CurrentStage);
+                DesktopAccess.Audit(source, "iap_start", Outcome).Information(failure, "升级结束 {Stage}", CurrentStage);
                 _iapCancellation = null;
                 IsRunning = false;
             }
