@@ -562,41 +562,48 @@
 				ToolTip.Tip="打开日志窗口">
 			</MenuItem>
 
+			<Separator
+				Height="NaN"
+				Width="1"
+				Margin="2,5"/>
+
 			<MenuItem Command="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=ToggleCommand}"
-					  Cursor="Hand" Padding="0" Focusable="False" AutomationProperties.Name="MCP 接入"
+					  Classes="path-icon" Cursor="Hand" Padding="0" Focusable="False" AutomationProperties.Name="MCP 接入"
 					  ToolTip.Tip="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=Status}">
 				<MenuItem.Header>
-					<Viewbox Width="18" Height="18">
-						<Canvas Width="24" Height="24" DataContext="{x:Static services:DesktopAccess.Instance}" x:DataType="services:DesktopAccess">
-							<Canvas.Styles>
-								<Style Selector="Path">
-									<Setter Property="StrokeThickness" Value="3"/>
-									<Setter Property="StrokeLineCap" Value="Round"/>
-									<Setter Property="StrokeJoin" Value="Round"/>
-								</Style>
-							</Canvas.Styles>
-							<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Connected}}">
-								<Path Stroke="#299D8A" Data="M10,7 L13,4 A4.8,4.8 0 0 1 20,11 L16.5,14.5 A4.8,4.8 0 0 1 10,14.5"/>
-								<Path Stroke="#3689D1" Data="M14,17 L11,20 A4.8,4.8 0 0 1 4,13 L7.5,9.5 A4.8,4.8 0 0 1 14,9.5"/>
+					<Grid Width="22" Height="22">
+						<Viewbox Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+							<Canvas Width="24" Height="24" DataContext="{x:Static services:DesktopAccess.Instance}" x:DataType="services:DesktopAccess">
+								<Canvas.Styles>
+									<Style Selector="Path">
+										<Setter Property="StrokeThickness" Value="3"/>
+										<Setter Property="StrokeLineCap" Value="Round"/>
+										<Setter Property="StrokeJoin" Value="Round"/>
+									</Style>
+								</Canvas.Styles>
+								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Connected}}">
+									<Path Stroke="#299D8A" Data="M10,7 L13,4 A4.8,4.8 0 0 1 20,11 L16.5,14.5 A4.8,4.8 0 0 1 10,14.5"/>
+									<Path Stroke="#3689D1" Data="M14,17 L11,20 A4.8,4.8 0 0 1 4,13 L7.5,9.5 A4.8,4.8 0 0 1 14,9.5"/>
+								</Canvas>
+								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Waiting}}">
+									<Path Stroke="#4996BA" Data="M11,6 L13.5,3.5 A4.5,4.5 0 0 1 20,10 L17.5,12.5"/>
+									<Path Stroke="#7198C7" Data="M6.5,11.5 L4,14 A4.5,4.5 0 0 0 10.5,20.5 L13,18"/>
+									<Ellipse Canvas.Left="12" Canvas.Top="12" Width="11" Height="11" Fill="#BC7211" Stroke="#FFF3CB" StrokeThickness="0.9"/>
+									<Path Stroke="#FFFFFF" StrokeThickness="1.8" Data="M17.5,14.5 V17.5 L19.8,18.6"/>
+								</Canvas>
+								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Disabled}}">
+									<Path Stroke="#8C97AD" Data="M12,5 L14,3 A4.5,4.5 0 0 1 21,10 L19,12"/>
+									<Path Stroke="#8C97AD" Data="M5,12 L3,14 A4.5,4.5 0 0 0 10,21 L12,19"/>
+									<Path Stroke="#D76C74" StrokeThickness="2.4" Data="M4,4 L7,7 M17,17 L20,20"/>
+								</Canvas>
+								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Failed}}">
+									<Path Stroke="#8C97AD" Data="M11,6 L13.5,3.5 A4.5,4.5 0 0 1 20,10 L17.5,12.5 M6.5,11.5 L4,14 A4.5,4.5 0 0 0 10.5,20.5 L13,18"/>
+									<Ellipse Canvas.Left="12" Canvas.Top="12" Width="11" Height="11" Fill="#BC5066"/>
+									<Path Stroke="White" StrokeThickness="1.8" Data="M17.5,14.3 V17.7 M17.5,20 V20.1"/>
+								</Canvas>
 							</Canvas>
-							<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Waiting}}">
-								<Path Stroke="#4996BA" Data="M11,6 L13.5,3.5 A4.5,4.5 0 0 1 20,10 L17.5,12.5"/>
-								<Path Stroke="#7198C7" Data="M6.5,11.5 L4,14 A4.5,4.5 0 0 0 10.5,20.5 L13,18"/>
-								<Ellipse Canvas.Left="13" Canvas.Top="13" Width="11" Height="11" Fill="#BC7211" Stroke="#FFF3CB" StrokeThickness="0.9"/>
-								<Path Stroke="#FFFFFF" StrokeThickness="1.8" Data="M18.5,15.5 V18.5 L20.8,19.6"/>
-							</Canvas>
-							<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Disabled}}">
-								<Path Stroke="#8C97AD" Data="M12,5 L14,3 A4.5,4.5 0 0 1 21,10 L19,12"/>
-								<Path Stroke="#8C97AD" Data="M5,12 L3,14 A4.5,4.5 0 0 0 10,21 L12,19"/>
-								<Path Stroke="#D76C74" StrokeThickness="2.4" Data="M4,4 L7,7 M17,17 L20,20"/>
-							</Canvas>
-							<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Failed}}">
-								<Path Stroke="#8C97AD" Data="M11,6 L13.5,3.5 A4.5,4.5 0 0 1 20,10 L17.5,12.5 M6.5,11.5 L4,14 A4.5,4.5 0 0 0 10.5,20.5 L13,18"/>
-								<Ellipse Canvas.Left="13" Canvas.Top="13" Width="11" Height="11" Fill="#BC5066"/>
-								<Path Stroke="White" StrokeThickness="1.8" Data="M18.5,15.3 V18.7 M18.5,21 V21.1"/>
-							</Canvas>
-						</Canvas>
-					</Viewbox>
+						</Viewbox>
+					</Grid>
 				</MenuItem.Header>
 			</MenuItem>
 			<!-- 主题项，在最右边 -->
