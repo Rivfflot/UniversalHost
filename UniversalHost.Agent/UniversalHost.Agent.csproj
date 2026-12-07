@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <Import Project="../build/Versions.props" />
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
     <Compile Include="../shared/DesktopPipe.cs" Link="DesktopPipe.cs" />
