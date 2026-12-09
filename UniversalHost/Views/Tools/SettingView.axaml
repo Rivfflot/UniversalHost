@@ -1264,7 +1264,10 @@
 						<CheckBox Content="启用 MCP 接入" Command="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=ToggleCommand}"
 								  IsChecked="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=Enabled, Mode=OneWay}" />
 						<TextBlock Text="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=Status}" TextWrapping="Wrap" />
-						<Button Content="复制接入信息" Click="CopyMcpInfo" />
+						<StackPanel Orientation="Horizontal" Spacing="8">
+							<Button Content="复制接入信息" Click="CopyMcpInfo" ToolTip.Tip="复制客户端配置、接入步骤和沙箱权限排查说明。" />
+							<Button Content="仅复制 JSON 配置" Click="CopyMcpJson" ToolTip.Tip="仅复制 JSON 配置，可直接粘贴到支持 JSON 的客户端设置中。" />
+						</StackPanel>
 						<StackPanel Spacing="5">
 							<TextBlock Text="当前工程的设备操作权限" FontWeight="Bold" Margin="0,10,0,2" />
 							<CheckBox Content="IAP · 允许启动升级" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.StartIap, Mode=TwoWay}" />
