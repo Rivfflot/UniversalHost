@@ -97,11 +97,12 @@ internal sealed partial class DesktopOperations
                 settings.ApplyChangeSaveLength();
                 break;
             case "variable_cleanup":
-                FirmwareSymbolService.EnsureSymbolEditable();
+                string action = args.Text("action");
+                if (action != "bit_aliases") FirmwareSymbolService.EnsureSymbolEditable();
                 if (fw.IsBusy) throw new InvalidOperationException("固件解析中");
                 bool cal = args.Flag("calibration");
                 var list = cal ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
-                switch (args.Text("action"))
+                switch (action)
                 {
                     case "duplicates": return new { removed = cal ? Settings.CalibrateConfig.RemoveDuplicateSymbols() : Settings.MonitorConfig.RemoveDuplicateSymbols() };
                     case "all": list.Clear(); break;
@@ -162,16 +163,21 @@ internal sealed partial class DesktopOperations
     {
         if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("固件解析中");
         bool cal = args.Flag("calibration");
-        if (!cal) FirmwareSymbolService.EnsureSymbolEditable();
         var list = cal ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
         var s = list.KeyValues[args.Id()];
-        if (op == "variable_remove") { list.Remove(s); return; }
+        if (op == "variable_remove")
+        {
+            if (!cal) FirmwareSymbolService.EnsureSymbolEditable();
+            list.Remove(s);
+            return;
+        }
         if (op == "variable_bit_alias") { s.GetBitAlias(args.Number("bit")).Alias = args.Text("alias"); return; }
         var member = args.Optional("memberPath");
         var type = args.Optional("manualType");
         var offset = args.GetProperty("offset").Deserialize<uint?>();
         if (member != null || type != null || offset != null)
         {
+            if (!cal) FirmwareSymbolService.EnsureSymbolEditable();
             FirmwareSymbolService.EnsureLayoutEditable();
             if (cal && (s.MinValue != null || s.MaxValue != null) && !Settings.McpPermissions.EditLimits)
                 throw new InvalidOperationException("已有上下限的标定变量更改访问位置需要允许修改上下限");

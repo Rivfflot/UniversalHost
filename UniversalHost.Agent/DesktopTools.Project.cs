@@ -59,11 +59,11 @@ internal sealed partial class DesktopTools
     public Task<JsonElement> VariableRemove(CancellationToken ct, Guid id, bool calibration = false) =>
         desktop.CallAsync(DesktopOperation.VariableRemove, new { id, calibration }, ct);
 
-    [McpServerTool(Name = "variable_properties"), Description("修改变量属性，支持成员和数组下标或手动类型及偏移。")]
+    [McpServerTool(Name = "variable_properties"), Description("监控期间可修改别名、单位和描述。修改成员路径、手动类型或偏移前需停止监控并断开设备。")]
     public Task<JsonElement> VariableProperties(CancellationToken ct, Guid id, bool calibration, string? alias = null, string? unit = null, string? description = null, string? memberPath = null, string? manualType = null, uint? offset = null) =>
         desktop.CallAsync(DesktopOperation.VariableProperties, new { id, calibration, alias, unit, description, memberPath, manualType, offset }, ct);
 
-    [McpServerTool(Name = "variable_bit_alias"), Description("设置或清除指定位的别名。")]
+    [McpServerTool(Name = "variable_bit_alias"), Description("设置或清除指定位的别名，监控期间可用。")]
     public Task<JsonElement> VariableBitAlias(CancellationToken ct, Guid id, int bit, string alias, bool calibration = false) =>
         desktop.CallAsync(DesktopOperation.VariableBitAlias, new { id, bit, alias, calibration }, ct);
 }

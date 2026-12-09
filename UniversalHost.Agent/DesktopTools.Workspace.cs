@@ -27,7 +27,7 @@ internal sealed partial class DesktopTools
     public Task<JsonElement> WorkspaceReset(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.WorkspaceReset, new {  }, ct);
 
-    [McpServerTool(Name = "variable_cleanup"), Description("清理变量列表，可选 duplicates、all、bit_aliases。")]
+    [McpServerTool(Name = "variable_cleanup"), Description("清理重复变量（duplicates）、清空变量列表（all）或清除位别名（bit_aliases）。监控期间可清除位别名。")]
     public Task<JsonElement> VariableCleanup(CancellationToken ct, bool calibration, string action) =>
         desktop.CallAsync(DesktopOperation.VariableCleanup, new { calibration, action }, ct);
 
