@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using UniversalHost.ViewModels.Documents;
+using UniversalHost.Models.Plotting;
 
 namespace UniversalHost.Services;
 
@@ -121,7 +122,7 @@ internal sealed partial class DesktopOperations
                 if (!Plotting.CurveMeasurementQuery.TryGetIntersection(history, first, out var y1) ||
                     !Plotting.CurveMeasurementQuery.TryGetIntersection(history, second, out var y2))
                     throw new ArgumentException("测量位置没有有效样本");
-                return new { first, second, y1, y2, deltaX = second - first, deltaY = y2 - y1 };
+                return new { channelId = measurement.Runtime.Symbol.ChannelId, first, second, y1, y2, deltaX = second - first, deltaY = y2 - y1 };
             case "curve_style":
                 var style = DockableRegistry.CurveMonitorDocuments[windowId];
                 style.CurvesLayout.CurvesSource.Items.Single(i => i.Id == a.Id()).IsVisible = a.Flag("visible");
@@ -134,6 +135,29 @@ internal sealed partial class DesktopOperations
             case "curve_auto_scale":
                 DockableRegistry.CurveMonitorDocuments[windowId].CurvesLayout.IsYAxisAutoScaleEnabled = a.Flag("enabled");
                 break;
+            case "curve_x_axis_range":
+                var xView = DockableRegistry.CurveMonitorDocuments[windowId];
+                var channel = MonitoringConfiguration.GetChannel(a.Number("channelId"));
+                string action = a.Optional("action") ?? "get";
+                switch (action)
+                {
+                    case "get":
+                        xView.CapturePlotState?.Invoke();
+                        break;
+                    case "set":
+                        var updated = CurveAxisRange.Create(a.GetProperty("minimum").GetDouble(), a.GetProperty("maximum").GetDouble())
+                            ?? throw new ArgumentException("横轴范围需要有限数值，且最大值须大于最小值。");
+                        xView.SetXAxisRange(channel.ChannelId, updated);
+                        break;
+                    case "auto":
+                        xView.SetXAxisRange(channel.ChannelId, null);
+                        break;
+                    default:
+                        throw new ArgumentException("横轴操作应为 get、set 或 auto。");
+                }
+                var manual = xView.CurvesLayout.GetManualXAxisRange(channel.ChannelId);
+                var effective = manual ?? CurveMonitorLayout.FullXAxisRange(channel.Samples);
+                return new { channelId = channel.ChannelId, minimum = effective.Min, maximum = effective.Max, auto = manual == null };
             default: throw new ArgumentException("未知操作");
         }
         return new { status = "ok" };

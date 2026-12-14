@@ -3,14 +3,119 @@ using ReactiveUI;
 using ReactiveUI.SourceGenerators;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using System.Text.Json.Serialization;
 
 namespace UniversalHost.Models;
 
-public partial class MonitorConfig : ReactiveObject
+public sealed partial class MonitorChannel : ReactiveObject
 {
-    [Reactive] private int _maxSaveLen = 100000;//最大存储长度
+    [JsonRequired] public ushort ChannelId { get; init; }
+    [Reactive] private string _alias = "";
+    [Reactive] private string _description = "";
+    [Reactive] private int _samples = ProjectMetadata.DefaultMonitorSamples;
+
+    [JsonIgnore] public string Label => string.IsNullOrWhiteSpace(Alias) ? $"通道 {ChannelId}" : $"通道 {ChannelId} · {Alias}";
+}
+
+[Flags]
+internal enum MonitorConfigChange
+{
+    Settings = 1,
+    Acquisition = 2,
+    Capacity = 4,
+    Channels = 8
+}
+
+public class MonitorConfig : ReactiveObject
+{
+    private int _editDepth;
+    private MonitorConfigChange _pendingChanges;
+    [JsonIgnore] internal object SyncRoot { get; } = new();
+    private readonly Subject<MonitorConfigChange> _committed = new();
+    internal IObservable<MonitorConfigChange> Committed => _committed;
+
+    [JsonIgnore]
+    public SourceCache<MonitorChannel, ushort> Channels { get; } = new(channel => channel.ChannelId);
+
+    [JsonRequired, JsonPropertyName("Channels")]
+    public List<MonitorChannel> ChannelsStorage
+    {
+        get => Channels.Items.OrderBy(channel => channel.ChannelId).ToList();
+        set
+        {
+            if (value is null || value.Any(channel => channel is null))
+                throw new InvalidDataException("监控通道表无效。");
+            var ids = new HashSet<ushort>();
+            foreach (var channel in value)
+            {
+                if (!ids.Add(channel.ChannelId))
+                    throw new InvalidDataException($"通道 {channel.ChannelId} 的编号重复。");
+                if (channel.Samples is < 1 or > ProjectMetadata.MaximumMonitorSamples)
+                    throw new InvalidDataException($"通道 {channel.ChannelId} 的历史长度 {channel.Samples} 无效，应为 1 至 {ProjectMetadata.MaximumMonitorSamples}。");
+            }
+            if (!ids.Contains(0))
+                throw new InvalidDataException("监控通道表缺少通道 0。");
+            Channels.Edit(cache =>
+            {
+                cache.Clear();
+                cache.AddOrUpdate(value);
+            });
+        }
+    }
+
+    public MonitorConfig()
+    {
+        Channels.AddOrUpdate(new MonitorChannel { ChannelId = 0 });
+        Channels.Connect().Subscribe(_ => Track(MonitorConfigChange.Channels));
+        Channels.Connect().MergeMany(channel => channel.Changed)
+            .Subscribe(change => Track(change.PropertyName == nameof(MonitorChannel.Samples)
+                ? MonitorConfigChange.Capacity : MonitorConfigChange.Channels));
+        MonitoredSymbols.Connect().Subscribe(_ => Track(MonitorConfigChange.Acquisition));
+        MonitoredSymbols.Connect().MergeMany(symbol => symbol.Changed)
+            .Subscribe(change => Track(change.PropertyName is nameof(UserSymbolInfo.IsMonitored) or nameof(UserSymbolInfo.ChannelId)
+                || UserSymbolInfo.AffectsLayout(change.PropertyName)
+                ? MonitorConfigChange.Acquisition : MonitorConfigChange.Settings));
+    }
+
+    internal void ValidateChannels()
+    {
+        foreach (var symbol in MonitoredSymbols.Items)
+            if (!Channels.Lookup(symbol.ChannelId).HasValue)
+                throw new InvalidDataException($"监控变量 {symbol.Name}（{symbol.Id}）引用不存在的通道 {symbol.ChannelId}。");
+    }
+
+    internal void Edit(Action action)
+    {
+        lock (SyncRoot)
+        {
+            _editDepth++;
+            try { action(); }
+            finally
+            {
+                if (--_editDepth == 0 && _pendingChanges != 0)
+                    Commit();
+            }
+        }
+    }
+
+    private void Track(MonitorConfigChange change)
+    {
+        _pendingChanges |= change;
+        if (_editDepth == 0)
+            Commit();
+    }
+
+    private void Commit()
+    {
+        var changes = _pendingChanges;
+        _pendingChanges = 0;
+        _committed.OnNext(changes);
+    }
+
     [JsonIgnore]
     public SourceCache<UserSymbolInfo, Guid> MonitoredSymbols { get; } =
                                                  new SourceCache<UserSymbolInfo, Guid>(x => x.Id);
@@ -31,29 +136,7 @@ public partial class MonitorConfig : ReactiveObject
             });
         }
     }
-    public int RemoveDuplicateSymbols()
-    {
-        var duplicates = MonitoredSymbols.Items
-            .GroupBy(x => (x.SourceKey,
-                x.Definition?.LinkageName ?? x.RootName,
-                x.Address, x.Mode, x.MemberPath, x.Offset, x.DataType, x.StorageBits))
-            .SelectMany(g => g.Skip(1))
-            .ToList();
-
-        if (duplicates.Count == 0)
-            return duplicates.Count;
-
-        MonitoredSymbols.Edit(updater =>
-        {
-            foreach (var item in duplicates)
-            {
-                updater.Remove(item.Id);
-            }
-        });
-
-        return duplicates.Count;
-    }
-
+    public int RemoveDuplicateSymbols() => MonitoredSymbols.RemoveDuplicatesByAccess();
 }
 
 public partial class CalibrateConfig : ReactiveObject
@@ -78,27 +161,20 @@ public partial class CalibrateConfig : ReactiveObject
             });
         }
     }
-    public int RemoveDuplicateSymbols()
+    public int RemoveDuplicateSymbols() => CalibratedSymbols.RemoveDuplicatesByAccess();
+}
+
+internal static class SymbolCollectionExtensions
+{
+    internal static int RemoveDuplicatesByAccess(this SourceCache<UserSymbolInfo, Guid> symbols)
     {
-        var duplicates = CalibratedSymbols.Items
+        var duplicates = symbols.Items
             .GroupBy(x => (x.SourceKey,
                 x.Definition?.LinkageName ?? x.RootName,
                 x.Address, x.Mode, x.MemberPath, x.Offset, x.DataType, x.StorageBits))
             .SelectMany(g => g.Skip(1))
-            .ToList();
-
-        if (duplicates.Count == 0)
-            return duplicates.Count;
-
-        CalibratedSymbols.Edit(updater =>
-        {
-            foreach (var item in duplicates)
-            {
-                updater.Remove(item.Id);
-            }
-        });
-
-        return duplicates.Count;
+            .ToArray();
+        symbols.Remove(duplicates);
+        return duplicates.Length;
     }
-
 }

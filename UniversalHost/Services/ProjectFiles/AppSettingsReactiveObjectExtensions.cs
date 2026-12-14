@@ -45,6 +45,12 @@ public static class AppSettingsReactiveObjectExtensions
         if (!visited.Add(obj))
             yield break;
 
+        if (obj is MonitorConfig monitor)
+        {
+            yield return monitor.Committed.Select(_ => RxVoid.Default);
+            yield break;
+        }
+
         if (obj is ReactiveObject reactiveObj)
         {
             yield return reactiveObj.Changed.Select(_ => RxVoid.Default);

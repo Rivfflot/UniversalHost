@@ -129,35 +129,9 @@ public class XcpClient : IAsyncDisposable
         public byte Pid => Data.Span[4];
         public void Dispose() => Slab.Release();
     }
-    public struct DaqEntry
-    {
-        public SymbolRuntime Symbol { get; init; }
-
-        public byte Size { get; init; }
-    }
-
-    public struct OdtLayout
-    {
-        // First Pid
-        public byte Pid;
-        // DAQ 列表号
-        public ushort DaqList;
-        // Odt编号
-        public byte Odt;
-        // ODT Entries 数量
-        public List<DaqEntry> Entries { get; }
-        public OdtLayout()
-        {
-            Pid = 0;
-            DaqList = 0;
-            Odt = 0;
-            Entries = [];
-        }
-    }
-
-    // 在发送 START 前一次性发布完整布局，避免 DAQ 读取线程看到布局被修改。
-    private volatile Dictionary<byte, OdtLayout> _pidOdtMap = [];
-    private bool _acceptDaqFrames;
+    private sealed record DaqInput(ChannelWriter<DaqFrame> Writer, Task Completion, string Channels);
+    private volatile DaqInput? _daqInput;
+    private readonly SemaphoreSlim _daqOperation = new(1, 1);
 
     private volatile TaskCompletionSource<byte[]>? _ctoTcs;
 
@@ -183,6 +157,7 @@ public class XcpClient : IAsyncDisposable
                                         });
 
     private readonly ICommService _comm;
+    private readonly DeviceConfig _deviceConfig;
     private readonly IDisposable _session;
     private readonly SerialConnectionOptions? _serialOptions;
     private readonly Lock _disposeGate = new();
@@ -196,7 +171,6 @@ public class XcpClient : IAsyncDisposable
 
     private readonly MemoryPool<byte> _pool = MemoryPool<byte>.Shared;
 
-    private readonly Channel<DaqFrame> _daqChannel;
     public XcpReceiveStatistics ReceiveStatistics { get; } = new();
 
     private int _ctr;
@@ -205,7 +179,6 @@ public class XcpClient : IAsyncDisposable
 
     private Task? _txTask;
     private Task? _rxTask;
-    private Task? _daqTask;
     private Task? _heartbeatTask;
 
     private XcpStd Std { get; init; }
@@ -224,18 +197,7 @@ public class XcpClient : IAsyncDisposable
 
     internal XcpClient(ProjectSettings settings, Func<ICommService>? createCommService = null)
     {
-        // 1024帧队列，10kHz下0.1s
-        _daqChannel = Channel.CreateBounded<DaqFrame>(
-            new BoundedChannelOptions(1024)
-            {
-                SingleReader = true,
-                SingleWriter = true,
-                FullMode = BoundedChannelFullMode.DropOldest
-            }, itemDropped: frame =>
-            {
-                ReceiveStatistics.RecordQueueDrop();
-                frame.Dispose();
-            });
+        _deviceConfig = settings.DeviceConfig;
         var mode = settings.DeviceConfig.Mode;
         _serialOptions = mode == CommunicationMode.Serial ? new SerialConnectionOptions(settings.SerialConfig) : null;
         _timeoutMs = mode == CommunicationMode.Serial
@@ -280,7 +242,6 @@ public class XcpClient : IAsyncDisposable
                 _cts.Token.ThrowIfCancellationRequested();
                 GlobalStatus.Instance.IsConnected = true;
                 _heartbeatTask = Task.Run(() => RunLoopAsync(HeartbeatLoop));
-                _daqTask = Task.Run(() => RunLoopAsync(DaqLoop));
             }
         }
         catch
@@ -297,8 +258,7 @@ public class XcpClient : IAsyncDisposable
         {
             if (_heartbeatTask != null)
                 await _heartbeatTask;
-            if (Volatile.Read(ref _acceptDaqFrames) || DeviceStatus.GetStatusRes.DaqRunning)
-                await StopDaq();
+            await StopDaq();
             await Std.DisconnectAsync();
         }
         finally
@@ -488,73 +448,171 @@ public class XcpClient : IAsyncDisposable
         finally { _calibrationGate.Release(); }
     }
 
-    public async Task StartDaq(IReadOnlyList<SymbolRuntime> symbolRuntimes)
+    public async Task StartDaq(IReadOnlyList<SymbolRuntime> runtimes)
     {
-        foreach (var runtime in symbolRuntimes)
-            CalibrationPreflight.ValidateAccess(ProjectSaveService.Instance.Settings.DeviceConfig, runtime,
-                CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian);
-        if (_serialOptions != null)
-        {
-            // 当前布局每次事件仅有一个 ODT；LEN 含 PID 及现有的 7 字节时间戳/对齐头。
-            int payloadLength = 8;
-            foreach (var symbol in symbolRuntimes)
-                payloadLength += CalculateByteLenOfValue(DeviceStatus.ConnectRes.Granularity, symbol.ValueSizeInBytes);
-            if (payloadLength > DeviceStatus.ConnectRes.MaxDtoLen)
-                throw new InvalidOperationException($"串口 DAQ 布局长度 {payloadLength} 超过设备 MAX_DTO {DeviceStatus.ConnectRes.MaxDtoLen}");
-            int wireLength = SerialTransportProtocol.GetMaxWireLength(payloadLength + 7);
-            double byteRate = _serialOptions.BaudRate / _serialOptions.BitsPerCharacter;
-            LogService.ForModule(LogModule.Monitoring).Information("串口 DAQ 带宽预算：每事件线上上限={WireLength} 字节，接收理论上限={ByteRate:F0} 字节/秒，预留 20% 带宽时建议采样不超过 {SampleRate:F1} 次/秒；采样率由设备配置",
-                wireLength, byteRate, byteRate * 0.8 / wireLength);
-        }
-        Volatile.Write(ref _acceptDaqFrames, false);
-        OdtLayout layout = new OdtLayout();
-        layout.DaqList = 0;
-        layout.Odt = 0;
-        await Daq.FreeDaqAsync();
-        await Daq.AllocDaqAsync();
-        await Daq.AllocOdtAsync();
-        if (symbolRuntimes.Count > byte.MaxValue)
-        {
-            NotificationService.Show("监控停止", $"监控变量过多，当前监控数量：{symbolRuntimes.Count}，最大监控数量：255", NotificationType.Warning);
-            return;
-        }
-        await Daq.AllocOdtEntryAsync((byte)symbolRuntimes.Count);
-
-        await Daq.SetDaqPtrAsync(0, 0, 0);
-        foreach (var item in symbolRuntimes)
-        {
-            byte sizeInAg = CalculateAgLenOfValue(DeviceStatus.ConnectRes.Granularity, item.ValueSizeInBytes);
-            await Daq.WriteDaqAsync(sizeInAg, item.Symbol.ActualAddress);
-            layout.Entries.Add(new DaqEntry()
-            {
-                Size = CalculateByteLenOfValue(DeviceStatus.ConnectRes.Granularity, item.ValueSizeInBytes),
-                Symbol = item
-            });
-        }
-
-        await Daq.SetDaqListModeAsync();
-
-        byte firstPid = await Daq.SelectDaqListAsync();
-        layout.Pid = (byte)(firstPid + layout.Odt);
-        _pidOdtMap = new Dictionary<byte, OdtLayout> { [layout.Pid] = layout };
-        Volatile.Write(ref _acceptDaqFrames, true);
+        await _daqOperation.WaitAsync(_cts.Token);
         try
         {
-            await Daq.StartSynchAsync();
+            if (Volatile.Read(ref _disconnecting) != 0 || _daqInput != null)
+                throw new InvalidOperationException("XCP 正在断开或监控已启动。");
+
+            var connection = DeviceStatus.ConnectRes;
+            var layouts = await Task.Run(() =>
+            {
+                var result = XcpDaqLayout.Create(runtimes, connection, runtime =>
+                    CalibrationPreflight.ValidateAccess(_deviceConfig, runtime, (int)connection.Granularity, connection.IsLittleEndian));
+                foreach (var runtime in runtimes)
+                {
+                    _cts.Token.ThrowIfCancellationRequested();
+                    runtime.SampleHistory.PrepareStorage();
+                }
+                return result;
+            }, _cts.Token);
+
+            if (_serialOptions != null)
+            {
+                LogService.ForModule(LogModule.Monitoring).Information(
+                    "串口 DAQ 接收建议预算 {Budget:F0} 字节/秒；各通道单帧上限 {FrameLengths}，事件频率由固件决定",
+                    _serialOptions.SuggestedReceiveBytesPerSecond, string.Join("，", layouts.Select(layout =>
+                        $"{layout.ChannelId}: {XcpDaqLayout.GetFrameLength(layout.DtoLength, true)} 字节")));
+            }
+
+            await ConfigureAndStartDaqAsync(layouts);
         }
-        catch
+        finally { _daqOperation.Release(); }
+    }
+
+    private async Task ConfigureAndStartDaqAsync(XcpDaqLayout[] layouts)
+    {
+        string command = "";
+        string channels = string.Join("、", layouts.Select(layout => layout.ChannelId));
+        XcpDaqLayout? activeList = null;
+
+        Task<T> Run<T>(string name, Func<Task<T>> send, XcpDaqLayout? layout = null)
         {
-            Volatile.Write(ref _acceptDaqFrames, false);
-            throw;
+            command = name;
+            activeList = layout;
+            return send();
         }
-        GlobalStatus.Instance.IsMonitoring = true;
+
+        try
+        {
+            await Run("FREE_DAQ", Daq.FreeDaqAsync);
+            await Run("ALLOC_DAQ", () => Daq.AllocDaqAsync((ushort)layouts.Length));
+            foreach (var layout in layouts)
+                await Run("ALLOC_ODT", () => Daq.AllocOdtAsync(layout.List), layout);
+            foreach (var layout in layouts)
+                await Run("ALLOC_ODT_ENTRY", () => Daq.AllocOdtEntryAsync((byte)layout.Entries.Length, layout.List), layout);
+            foreach (var layout in layouts)
+            {
+                await Run("SET_DAQ_PTR", () => Daq.SetDaqPtrAsync(layout.List, 0, 0), layout);
+                foreach (var entry in layout.Entries)
+                    await Run("WRITE_DAQ", () => Daq.WriteDaqAsync(entry.SizeInAg, entry.Address), layout);
+            }
+            foreach (var layout in layouts)
+                await Run("SET_DAQ_LIST_MODE", () => Daq.SetDaqListModeAsync(layout.List, layout.ChannelId), layout);
+
+            Dictionary<byte, XcpDaqLayout> routes = [];
+            foreach (var layout in layouts)
+            {
+                byte pid = await Run("START_STOP_DAQ_LIST (Select)", () => Daq.SelectDaqListAsync(layout.List), layout);
+                if (pid >= XcpDaqLayout.ReservedPid)
+                    throw new InvalidOperationException($"FIRST_PID 0x{pid:X2} 为保留值。");
+                if (!routes.TryAdd(pid, layout))
+                    throw new InvalidOperationException($"FIRST_PID 0x{pid:X2} 与通道 {routes[pid].ChannelId} 重复。");
+            }
+
+            foreach (var layout in layouts)
+                foreach (var entry in layout.Entries)
+                    entry.Runtime.ClearHistory();
+            OpenDaqInput(routes, channels);
+            await Run("START_STOP_SYNCH (Start)", Daq.StartSynchAsync);
+            GlobalStatus.Instance.IsMonitoring = true;
+        }
+        catch (Exception ex)
+        {
+            var context = activeList == null ? channels : $"{activeList.ChannelId}（List {activeList.List}）";
+            var reason = $"通道 {context} 执行 {command} 失败：{ex.Message}";
+            if (_daqInput != null)
+            {
+                try
+                {
+                    await Daq.StopSynchAsync();
+                    // START 超时后的迟到应答可能被 STOP 收到。用现有状态命令确认设备已停止。
+                    if (ex is TimeoutException && (await Std.GetStatusAsync()).DaqRunning)
+                        throw new InvalidOperationException("GET_STATUS 返回 DAQ 仍在运行。");
+                }
+                catch (Exception stopEx)
+                {
+                    GlobalStatus.Instance.IsConnected = false;
+                    throw new InvalidOperationException(
+                        $"{reason}；START_STOP_SYNCH (Stop All) 后设备停止未确认：{stopEx.Message}", ex);
+                }
+                finally
+                {
+                    await CloseDaqInputAsync();
+                    foreach (var layout in layouts)
+                        foreach (var entry in layout.Entries)
+                            entry.Runtime.ClearHistory();
+                }
+            }
+            if (!_cts.IsCancellationRequested)
+            {
+                try { await Daq.FreeDaqAsync(); }
+                catch (Exception cleanup)
+                {
+                    throw new InvalidOperationException($"{reason}；清理 FREE_DAQ 失败：{cleanup.Message}", ex);
+                }
+            }
+            throw new InvalidOperationException(reason, ex);
+        }
     }
 
     public async Task StopDaq()
     {
-        await Daq.StopDaqListAsync(0);
-        Volatile.Write(ref _acceptDaqFrames, false);
-        GlobalStatus.Instance.IsMonitoring = false;
+        await _daqOperation.WaitAsync(_cts.Token);
+        try
+        {
+            if (_daqInput == null && !DeviceStatus.GetStatusRes.DaqRunning)
+                return;
+            try { await Daq.StopSynchAsync(); }
+            catch (Exception ex)
+            {
+                var context = _daqInput == null ? "设备" : $"通道 {_daqInput.Channels}";
+                throw new InvalidOperationException(
+                    $"{context} 的 START_STOP_SYNCH (Stop All) 失败，设备停止未确认：{ex.Message}", ex);
+            }
+
+            await CloseDaqInputAsync();
+            DeviceStatus.GetStatusRes.DaqRunning = false;
+            GlobalStatus.Instance.IsMonitoring = false;
+        }
+        finally { _daqOperation.Release(); }
+    }
+
+    // 每轮采集独占队列和 PID 表。关闭写端后，读端处理完已入队的帧才允许导出或再次启动。
+    private void OpenDaqInput(Dictionary<byte, XcpDaqLayout> routes, string channels)
+    {
+        var queue = Channel.CreateBounded<DaqFrame>(new BoundedChannelOptions(1024)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.DropOldest
+        }, frame =>
+        {
+            ReceiveStatistics.RecordQueueDrop();
+            frame.Dispose();
+        });
+        var completion = Task.Run(() => RunLoopAsync(() => DaqLoop(queue.Reader, routes)));
+        _daqInput = new(queue.Writer, completion, channels);
+    }
+
+    private async Task CloseDaqInputAsync()
+    {
+        var input = _daqInput;
+        if (input == null) return;
+        _daqInput = null;
+        input.Writer.TryComplete();
+        await input.Completion;
     }
 
     private async Task SenderLoop()
@@ -652,7 +710,7 @@ public class XcpClient : IAsyncDisposable
 
             if (pid == 0xFF || pid == 0xFE)
                 HandleCto(frame[4..]);
-            else if (pid < 0xFC)
+            else if (pid < XcpDaqLayout.ReservedPid)
                 HandleDaq(frame, slab);
             // EV (0xFD) 和 SERV (0xFC) 是异步消息，不能完成正在等待的命令。
 
@@ -667,8 +725,8 @@ public class XcpClient : IAsyncDisposable
     }
     private void HandleDaq(ReadOnlyMemory<byte> data, ReceiveSlab slab)
     {
-        // CONNECT 期间或 DAQ 停止后到达的 DTO 不属于本轮监控。
-        if (!Volatile.Read(ref _acceptDaqFrames))
+        var input = _daqInput;
+        if (input == null)
         {
             ReceiveStatistics.RecordInactiveDaq();
             return;
@@ -676,38 +734,34 @@ public class XcpClient : IAsyncDisposable
 
         ReceiveStatistics.RecordDaqReceived();
         slab.Retain();
-        var frame = new DaqFrame(data, slab);
-
-        if (!_daqChannel.Writer.TryWrite(frame))
+        if (!input.Writer.TryWrite(new DaqFrame(data, slab)))
         {
-            ReceiveStatistics.RecordQueueDrop();
-            frame.Dispose();
+            slab.Release();
+            ReceiveStatistics.RecordInactiveDaq();
         }
     }
-    private async Task DaqLoop()
+
+    private async Task DaqLoop(ChannelReader<DaqFrame> reader, Dictionary<byte, XcpDaqLayout> routes)
     {
-        await foreach (var frame in _daqChannel.Reader.ReadAllAsync(_cts.Token))
+        await foreach (var frame in reader.ReadAllAsync())
         {
             try
             {
-                if (!_pidOdtMap.TryGetValue(frame.Pid, out var layout))
+                if (!routes.TryGetValue(frame.Pid, out var layout))
                 {
                     ReceiveStatistics.RecordUnknownPid();
                     continue;
                 }
 
-                var payload = frame.Data.Span[12..];
-
-                int offset = 0;
+                if (!layout.MatchesPacketLength(frame.Data.Length, _serialOptions != null))
+                {
+                    ReceiveStatistics.RecordParseError();
+                    continue;
+                }
 
                 foreach (var entry in layout.Entries)
-                {
-                    int size = entry.Symbol.ValueSizeInBytes;
+                    entry.Runtime.UpdateValueFromBytes(frame.Data.Span.Slice(entry.Offset, entry.Width), true);
 
-                    entry.Symbol.UpdateValueFromBytes(payload.Slice(offset, size), DeviceStatus.ConnectRes.IsLittleEndian);
-
-                    offset += entry.Size;
-                }
                 ReceiveStatistics.RecordDaqDecoded();
             }
             catch (Exception ex)
@@ -765,6 +819,7 @@ public class XcpClient : IAsyncDisposable
                         stats.DaqReceived, stats.DaqDecoded);
                 }
             }
+            if (_daqOperation.CurrentCount == 0) continue;
             long last = Interlocked.Read(ref _lastActivityTimestamp);
 
             // 1 秒内有过通信，跳过
@@ -852,10 +907,8 @@ public class XcpClient : IAsyncDisposable
     private async Task DisposeCoreAsync()
     {
         _cts.Cancel();
-        Volatile.Write(ref _acceptDaqFrames, false);
         _ctoTcs?.TrySetCanceled(_cts.Token);
         _highQueue.Writer.TryComplete();
-        _daqChannel.Writer.TryComplete();
         try
         {
             // 先关闭底层，确保取消/拔出串口时读写任务能够结束。
@@ -865,16 +918,17 @@ public class XcpClient : IAsyncDisposable
         {
             if (_rxTask != null) await _rxTask;
             if (_txTask != null) await _txTask;
-            if (_daqTask != null) await _daqTask;
             if (_heartbeatTask != null) await _heartbeatTask;
             while (_highQueue.Reader.TryRead(out var item))
             {
                 item.Sent.TrySetCanceled(_cts.Token);
                 item.Owner.Dispose();
             }
-            while (_daqChannel.Reader.TryRead(out var frame))
-                frame.Dispose();
             // 等待正在返回的业务命令释放信号量，再结束串口占用。
+            await _daqOperation.WaitAsync();
+            await CloseDaqInputAsync();
+            _daqOperation.Release();
+            _daqOperation.Dispose();
             await _calibrationGate.WaitAsync();
             _calibrationGate.Release();
             _calibrationGate.Dispose();

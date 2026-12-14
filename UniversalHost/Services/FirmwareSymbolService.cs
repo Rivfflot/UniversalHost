@@ -87,6 +87,8 @@ public static class FirmwareSymbolService
 
     public static void EnsureSymbolEditable()
     {
+        if (GlobalStatus.Instance.IsMonitorBusy)
+            throw new InvalidOperationException("请等待当前监控操作完成。");
         if (!GlobalStatus.Instance.CanEditMonitorSymbol)
             throw new InvalidOperationException("请先打开工程并停止监控，再修改变量");
     }
@@ -179,72 +181,75 @@ public static class FirmwareSymbolService
         List<FirmwareFileUpdate> updatedFiles = [];
         List<RemovedAccess> removed = [];
         List<string> diagnostics = [];
-        UserSymbolInfo[] all = [.. settings.MonitorConfig.MonitoredSymbols.Items, .. settings.CalibrateConfig.CalibratedSymbols.Items];
-        foreach (var image in snapshots)
+        settings.MonitorConfig.Edit(() =>
         {
-            var source = previousPath ?? image.SourcePath;
-            var items = all.Where(item => item.SourceKey == source).ToArray();
-            int removedBefore = removed.Count;
-            diagnostics.AddRange(image.Diagnostics.Select(d => $"{image.SourcePath}: {d}"));
-            var oldImages = settings.DeviceConfig.FirmwareSnapshots.Where(f => f.SourcePath != source).ToList();
-            oldImages.Add(image);
-            settings.DeviceConfig.FirmwareSnapshots = oldImages;
-            settings.DeviceConfig.Symbols.Edit(list =>
+            UserSymbolInfo[] all = [.. settings.MonitorConfig.MonitoredSymbols.Items, .. settings.CalibrateConfig.CalibratedSymbols.Items];
+            foreach (var image in snapshots)
             {
-                list.RemoveMany(list.Where(s => s.SourceKey == source).ToArray());
-                list.AddRange(CreateRootSymbols(image));
-            });
-            foreach (var item in items)
-            {
-                var (root, ambiguous) = MatchRoot(image, item);
-                if (root == null)
+                var source = previousPath ?? image.SourcePath;
+                var items = all.Where(item => item.SourceKey == source).ToArray();
+                int removedBefore = removed.Count;
+                diagnostics.AddRange(image.Diagnostics.Select(d => $"{image.SourcePath}: {d}"));
+                var oldImages = settings.DeviceConfig.FirmwareSnapshots.Where(f => f.SourcePath != source).ToList();
+                oldImages.Add(image);
+                settings.DeviceConfig.FirmwareSnapshots = oldImages;
+                settings.DeviceConfig.Symbols.Edit(list =>
                 {
-                    removed.Add(new(item.Id, image.SourcePath, item.Name, ambiguous ? "同名根变量匹配不唯一" : "根变量已不存在"));
-                    continue;
-                }
-                string path = item.MemberPath;
-                if (item.Mode == AccessMode.Manual)
+                    list.RemoveMany(list.Where(s => s.SourceKey == source).ToArray());
+                    list.AddRange(CreateRootSymbols(image));
+                });
+                foreach (var item in items)
                 {
-                    if (item.InputKind == SymbolInputKind.ArrayIndex)
+                    var (root, ambiguous) = MatchRoot(image, item);
+                    if (root == null)
                     {
-                        var element = AccessPathResolver.ResolveObject(image, root, path);
-                        if (element.Status == AccessStatus.Verified)
+                        removed.Add(new(item.Id, image.SourcePath, item.Name, ambiguous ? "同名根变量匹配不唯一" : "根变量已不存在"));
+                        continue;
+                    }
+                    string path = item.MemberPath;
+                    if (item.Mode == AccessMode.Manual)
+                    {
+                        if (item.InputKind == SymbolInputKind.ArrayIndex)
                         {
-                            UpdateRoot(item, image, root);
-                            item.Offset = checked((uint)element.OffsetUnits);
-                            item.Access = element;
-                            item.RefreshAccessDisplay();
+                            var element = AccessPathResolver.ResolveObject(image, root, path);
+                            if (element.Status == AccessStatus.Verified)
+                            {
+                                UpdateRoot(item, image, root);
+                                item.Offset = checked((uint)element.OffsetUnits);
+                                item.Access = element;
+                                item.RefreshAccessDisplay();
+                            }
+                            else removed.Add(new(item.Id, image.SourcePath, item.Name, element.Reason));
+                            continue;
                         }
-                        else removed.Add(new(item.Id, image.SourcePath, item.Name, element.Reason));
+                        ulong size = image.Types.TryGetValue(root.TypeId, out var type) && type.Complete && type.SizeUnits.HasValue
+                            ? type.SizeUnits.Value : root.SizeUnits;
+                        if (size == 0 || item.Offset >= size || root.Address > uint.MaxValue || root.Address + item.Offset > uint.MaxValue)
+                        {
+                            string reason = size == 0 ? "缺少根变量大小，无法确定手动偏移范围" : "手动偏移或地址已越界";
+                            removed.Add(new(item.Id, image.SourcePath, item.Name, reason));
+                            continue;
+                        }
+                        UpdateRoot(item, image, root);
+                        item.RefreshAccessDisplay();
                         continue;
                     }
-                    ulong size = image.Types.TryGetValue(root.TypeId, out var type) && type.Complete && type.SizeUnits.HasValue
-                        ? type.SizeUnits.Value : root.SizeUnits;
-                    if (size == 0 || item.Offset >= size || root.Address > uint.MaxValue || root.Address + item.Offset > uint.MaxValue)
-                    {
-                        string reason = size == 0 ? "缺少根变量大小，无法确定手动偏移范围" : "手动偏移或地址已越界";
-                        removed.Add(new(item.Id, image.SourcePath, item.Name, reason));
-                        continue;
-                    }
-                    UpdateRoot(item, image, root);
-                    item.RefreshAccessDisplay();
-                    continue;
+                    var access = AccessPathResolver.Resolve(image, root, path);
+                    if (access.Status == AccessStatus.Verified)
+                        ApplyVerified(item, image, root, access);
+                    else
+                        removed.Add(new(item.Id, image.SourcePath, item.Name, access.Reason));
                 }
-                var access = AccessPathResolver.Resolve(image, root, path);
-                if (access.Status == AccessStatus.Verified)
-                    ApplyVerified(item, image, root, access);
-                else
-                    removed.Add(new(item.Id, image.SourcePath, item.Name, access.Reason));
+                int removedCount = removed.Count - removedBefore;
+                updatedFiles.Add(new(image.SourcePath, image.Symbols.Count(symbol => symbol.Address <= uint.MaxValue),
+                    items.Length - removedCount, removedCount));
             }
-            int removedCount = removed.Count - removedBefore;
-            updatedFiles.Add(new(image.SourcePath, image.Symbols.Count(symbol => symbol.Address <= uint.MaxValue),
-                items.Length - removedCount, removedCount));
-        }
-        foreach (var item in removed)
-        {
-            settings.MonitorConfig.MonitoredSymbols.RemoveKey(item.Id);
-            settings.CalibrateConfig.CalibratedSymbols.RemoveKey(item.Id);
-        }
+            foreach (var item in removed)
+            {
+                settings.MonitorConfig.MonitoredSymbols.RemoveKey(item.Id);
+                settings.CalibrateConfig.CalibratedSymbols.RemoveKey(item.Id);
+            }
+        });
         return new(updatedFiles, removed, diagnostics, [], SymbolSelectionService.BuildRows(settings.DeviceConfig).Count);
     }
 

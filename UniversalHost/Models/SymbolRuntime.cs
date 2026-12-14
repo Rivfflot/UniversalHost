@@ -14,10 +14,13 @@ namespace UniversalHost.Models;
 public abstract partial class SymbolRuntime : ReactiveObject
 {
     public UserSymbolInfo Symbol { get; init; }
-    private readonly string _layoutKey;
+    private readonly record struct LayoutKey(ScalarType Type, int StorageBits, uint Address, uint Offset,
+        AccessMode Mode, AccessResolution? Access, string MemberPath, int AddressUnitBits, string? LinkageName);
+    private readonly LayoutKey _layoutKey;
     public bool LayoutMatches => _layoutKey == GetLayoutKey(Symbol);
-    private static string GetLayoutKey(UserSymbolInfo s) =>
-        $"{s.DataType}|{s.StorageBits}|{s.Address}|{s.Offset}|{s.Mode}|{s.Access}|{s.MemberPath}|{s.Target.AddressUnitBits}|{s.Definition?.LinkageName}";
+    private static LayoutKey GetLayoutKey(UserSymbolInfo s) =>
+        new(s.DataType, s.StorageBits, s.Address, s.Offset, s.Mode, s.Access, s.MemberPath,
+            s.Target.AddressUnitBits, s.Definition?.LinkageName);
 
     // UI 绑定的属性保留在基类
     [Reactive] protected string _valueString = "";
@@ -25,12 +28,25 @@ public abstract partial class SymbolRuntime : ReactiveObject
     public abstract byte ValueSizeInBytes { get; }
     /// <summary>供采样历史查询、CSV 导出和绘图共用。</summary>
     public abstract SampleHistoryBuffer SampleHistory { get; }
+    internal static byte GetValueWidth(UserSymbolInfo symbol) => symbol.DataType switch
+    {
+        ScalarType.Boolean => (byte)(symbol.StorageBits / 8),
+        ScalarType.Int16 or ScalarType.Uint16 => 2,
+        ScalarType.Int32 or ScalarType.Uint32 or ScalarType.Float32 => 4,
+        ScalarType.Int64 or ScalarType.Uint64 or ScalarType.Float64 => 8,
+        _ => 1
+    };
+
     protected SymbolRuntime(UserSymbolInfo symbol)
     {
         Symbol = symbol;
         _layoutKey = GetLayoutKey(symbol);
     }
-    public abstract void ClearHistory();
+    public void ClearHistory()
+    {
+        SampleHistory.Clear();
+        ValueString = "";
+    }
     public abstract bool UpdateValueFromBytes(ReadOnlySpan<byte> data, bool isLittleEndian);
     public abstract byte[]? StringToValue();
     public abstract byte[] EncodeValue(string text);
@@ -38,7 +54,7 @@ public abstract partial class SymbolRuntime : ReactiveObject
     public abstract string ValueToString();
     public abstract string ValueToStringWithoutUpdate();
     public abstract string? GetValueHistoryIndexString(int index);
-    public abstract void GetBitsValue(Span<byte> data);
+    public abstract bool TryGetBitsValue(Span<byte> data);
     //TEST
     public abstract void AddRandomData();
 
@@ -77,10 +93,6 @@ public partial class SymbolRuntime<T> : SymbolRuntime where T : struct
                                      : base(symbol)
     {
         _sampleHistory = new SampleHistoryBuffer<T>(maxSaveLen);
-    }
-    public override void ClearHistory()
-    {
-        _sampleHistory.Clear();
     }
     /// <summary>
     /// 获取指定位置的String。保存CSV使用。
@@ -359,14 +371,14 @@ public partial class SymbolRuntime<T> : SymbolRuntime where T : struct
         Volatile.Write(ref _valueUpdated, 1);
     }
 
-    public override void GetBitsValue(Span<byte> data)
+    public override bool TryGetBitsValue(Span<byte> data)
     {
-        if (_sampleHistory.Count == 0) return;
+        if (_sampleHistory.Count == 0) return false;
         if (typeof(T) == typeof(bool))
         {
             data.Clear();
             if (data.Length > 0) data[0] = (bool)(object)Value ? (byte)1 : (byte)0;
-            return;
+            return true;
         }
         T tempValue = this.Value;
         ReadOnlySpan<byte> valueBytes = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, byte>(ref tempValue), ValueSizeInBytes);
@@ -376,5 +388,6 @@ public partial class SymbolRuntime<T> : SymbolRuntime where T : struct
             // i & 7  等价于 i % 8（定位到字节内的哪一位）
             data[i] = (byte)((valueBytes[i >> 3] >> (i & 7)) & 1);
         }
+        return true;
     }
 }

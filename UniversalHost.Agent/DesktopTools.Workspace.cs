@@ -31,7 +31,7 @@ internal sealed partial class DesktopTools
     public Task<JsonElement> VariableCleanup(CancellationToken ct, bool calibration, string action) =>
         desktop.CallAsync(DesktopOperation.VariableCleanup, new { calibration, action }, ct);
 
-    [McpServerTool(Name = "monitor_capacity"), Description("设置每个变量保留的采样点数。")]
-    public Task<JsonElement> MonitorCapacity(CancellationToken ct, int samples) =>
-        desktop.CallAsync(DesktopOperation.MonitorCapacity, new { samples }, ct);
+    [McpServerTool(Name = "monitor_capacity"), Description("应用指定通道的历史长度，省略通道编号时应用到通道 0。")]
+    public Task<JsonElement> MonitorCapacity(CancellationToken ct, int samples, int channelId = 0) =>
+        desktop.CallAsync(DesktopOperation.MonitorCapacity, new { samples, channelId }, ct);
 }

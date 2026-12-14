@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
 		xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 		xmlns:vm="using:UniversalHost.ViewModels.Windows"
+		xmlns:tools="using:UniversalHost.ViewModels.Tools"
 		x:Class="UniversalHost.Views.Windows.SelectSymbolWindow"
 		x:DataType="vm:SelectWindowViewModel"
 		Width="800"
@@ -11,218 +12,213 @@
 		<vm:SelectedConverter x:Key="SelectedConverter"/>
 	</Window.Resources>
 
-	<StackPanel Orientation="Horizontal">
-
-		<StackPanel
-		IsVisible="{Binding IsMonitorMode}"
-		Orientation="Vertical">
+	<StackPanel>
+		<StackPanel IsVisible="{Binding IsMonitorMode}" Orientation="Horizontal">
+			<ComboBox AutomationProperties.Name="筛选采样通道"
+					  MinWidth="120" MaxWidth="240"
+					  ItemsSource="{Binding MonitorChannelFilters}"
+					  SelectedItem="{Binding SelectedMonitorChannel, Mode=TwoWay}">
+				<ComboBox.ItemTemplate>
+					<DataTemplate x:DataType="tools:MonitorChannelRow">
+						<TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+					</DataTemplate>
+				</ComboBox.ItemTemplate>
+			</ComboBox>
 			<TextBox PlaceholderText="搜索 符号名称/地址/来源文件/别名/描述"
-					 MaxWidth="650"
 					 HorizontalAlignment="Left"
 					 Text="{Binding MonitorSymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
-			<DataGrid ItemsSource="{Binding FilteredMonitorSymbols}"
-					  AutoGenerateColumns="False"
-					  CanUserSortColumns="True"
-					  GridLinesVisibility="All"
-					  VerticalScrollBarVisibility="Auto"
-					  HorizontalScrollBarVisibility="Auto"
-					  Height="500"
-					  Margin="0,5,0,0">
-				<DataGrid.Columns>
-					<DataGridTemplateColumn Width="32">
-						<DataGridTemplateColumn.CellTemplate>
-							<DataTemplate>
-								<CheckBox HorizontalAlignment="Center"
-										  VerticalAlignment="Center"
-										  Command="{Binding $parent[Window].DataContext.ToggleSymbolCommand}"
-										  CommandParameter="{Binding}" >
-									<CheckBox.IsChecked>
-										<MultiBinding Converter="{StaticResource SelectedConverter}">
-											<Binding />
-											<Binding Path="$parent[Window].DataContext.SelectionRefreshVersion"/>
-										</MultiBinding>
-									</CheckBox.IsChecked>
-								</CheckBox>
-							</DataTemplate>
-						</DataGridTemplateColumn.CellTemplate>
-					</DataGridTemplateColumn>
-					<DataGridTextColumn
+		</StackPanel>
+		<DataGrid IsVisible="{Binding IsMonitorMode}" ItemsSource="{Binding FilteredMonitorSymbols}"
+				  AutoGenerateColumns="False"
+				  CanUserSortColumns="True"
+				  GridLinesVisibility="All"
+				  VerticalScrollBarVisibility="Auto"
+				  HorizontalScrollBarVisibility="Auto"
+				  Height="500">
+			<DataGrid.Columns>
+				<DataGridTemplateColumn Width="32">
+					<DataGridTemplateColumn.CellTemplate>
+						<DataTemplate>
+							<CheckBox HorizontalAlignment="Center"
+									  VerticalAlignment="Center"
+									  Command="{Binding $parent[Window].DataContext.ToggleSymbolCommand}"
+									  CommandParameter="{Binding}" >
+								<CheckBox.IsChecked>
+									<MultiBinding Converter="{StaticResource SelectedConverter}">
+										<Binding />
+										<Binding Path="$parent[Window].DataContext.SelectionRefreshVersion"/>
+									</MultiBinding>
+								</CheckBox.IsChecked>
+							</CheckBox>
+						</DataTemplate>
+					</DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+				<DataGridTextColumn Header="通道"
+									Binding="{Binding ChannelId, Mode=OneWay}"
+									IsReadOnly="True"
+									Width="70"/>
+				<DataGridTextColumn
 					Header="符号名称"
 					Binding="{Binding Name}"
 					Width="Auto"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="类型"
 					IsReadOnly="True"
 					Binding="{Binding DataType}"
 					Width="Auto"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="别名"
 					Binding="{Binding Alias}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="200"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="单位"
 					Binding="{Binding Unit}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="70"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="偏移"
 					Binding="{Binding Offset}"
 					IsReadOnly="True"
 					Width="Auto"
 					MaxWidth="70"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="地址"
 					Binding="{Binding AddressHex}"
 					Width="Auto"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="来源文件"
 					Binding="{Binding SourceFileName}"
 					Width="Auto"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="描述"
 					Binding="{Binding Description}"
 					Width="Auto"
 					MaxWidth="500"
 					IsReadOnly="False"/>
-				</DataGrid.Columns>
-			</DataGrid>
-		</StackPanel>
+			</DataGrid.Columns>
+		</DataGrid>
 
-		<StackPanel
-		IsVisible="{Binding IsCalibrateMode}"
-		Orientation="Vertical">
-			<TextBox PlaceholderText="搜索 符号名称/地址/来源文件/别名/描述"
-					 MaxWidth="650"
-					 HorizontalAlignment="Left"
-					 Text="{Binding CalibrateSymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
-			<DataGrid ItemsSource="{Binding FilteredCalibrateSymbols}"
-					  AutoGenerateColumns="False"
-					  CanUserSortColumns="True"
-					  GridLinesVisibility="All"
-					  VerticalScrollBarVisibility="Auto"
-					  HorizontalScrollBarVisibility="Auto"
-					  Height="500"
-					  Margin="0,5,0,0">
-				<DataGrid.Columns>
-					<DataGridTemplateColumn Width="32">
-						<DataGridTemplateColumn.CellTemplate>
-							<DataTemplate>
-								<CheckBox HorizontalAlignment="Center"
-										  VerticalAlignment="Center"
-										  Command="{Binding $parent[Window].DataContext.ToggleSymbolCommand}"
-										  CommandParameter="{Binding}" >
-									<CheckBox.IsChecked>
-										<MultiBinding Converter="{StaticResource SelectedConverter}">
-											<Binding />
-											<Binding Path="$parent[Window].DataContext.SelectionRefreshVersion"/>
-										</MultiBinding>
-									</CheckBox.IsChecked>
-								</CheckBox>
-							</DataTemplate>
-						</DataGridTemplateColumn.CellTemplate>
-					</DataGridTemplateColumn>
-					<DataGridTextColumn
+		<TextBox IsVisible="{Binding IsCalibrateMode}" PlaceholderText="搜索 符号名称/地址/来源文件/别名/描述"
+				 MaxWidth="650"
+				 HorizontalAlignment="Left"
+				 Text="{Binding CalibrateSymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
+		<DataGrid IsVisible="{Binding IsCalibrateMode}" ItemsSource="{Binding FilteredCalibrateSymbols}"
+				  AutoGenerateColumns="False"
+				  CanUserSortColumns="True"
+				  GridLinesVisibility="All"
+				  VerticalScrollBarVisibility="Auto"
+				  HorizontalScrollBarVisibility="Auto"
+				  Height="500">
+			<DataGrid.Columns>
+				<DataGridTemplateColumn Width="32">
+					<DataGridTemplateColumn.CellTemplate>
+						<DataTemplate>
+							<CheckBox HorizontalAlignment="Center"
+									  VerticalAlignment="Center"
+									  Command="{Binding $parent[Window].DataContext.ToggleSymbolCommand}"
+									  CommandParameter="{Binding}" >
+								<CheckBox.IsChecked>
+									<MultiBinding Converter="{StaticResource SelectedConverter}">
+										<Binding />
+										<Binding Path="$parent[Window].DataContext.SelectionRefreshVersion"/>
+									</MultiBinding>
+								</CheckBox.IsChecked>
+							</CheckBox>
+						</DataTemplate>
+					</DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+				<DataGridTextColumn
 					Header="符号名称"
 					Binding="{Binding Name}"
 					Width="Auto"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="类型"
 					IsReadOnly="True"
 					Binding="{Binding DataType}"
 					Width="Auto"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="别名"
 					Binding="{Binding Alias}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="200"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="单位"
 					Binding="{Binding Unit}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="70"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="最小值"
 					Binding="{Binding MinValue}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="200"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="最大值"
 					Binding="{Binding MaxValue}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="200"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="偏移"
 					Binding="{Binding Offset}"
 					IsReadOnly="True"
 					Width="Auto"
 					MaxWidth="70"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="地址"
 					Binding="{Binding AddressHex}"
 					Width="Auto"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="来源文件"
 					Binding="{Binding SourceFileName}"
 					Width="Auto"/>
-					<DataGridTextColumn
+				<DataGridTextColumn
 					Header="描述"
 					Binding="{Binding Description}"
 					Width="Auto"
 					MaxWidth="500"
 					IsReadOnly="False"/>
-				</DataGrid.Columns>
-			</DataGrid>
-		</StackPanel>
+			</DataGrid.Columns>
+		</DataGrid>
 
-		<StackPanel
-		IsVisible="{Binding IsUserCmdMode}"
-		Orientation="Vertical">
-			<StackPanel Orientation="Vertical">
-				<TextBox PlaceholderText="搜索 指令码/名称/描述"
-						 MaxWidth="650"
-						 HorizontalAlignment="Left"
-						 Text="{Binding UserCommandSearchText, UpdateSourceTrigger=PropertyChanged}"/>
-				<DataGrid ItemsSource="{Binding FilteredUserCommands}"
-						  AutoGenerateColumns="False"
-						  CanUserSortColumns="True"
-						  GridLinesVisibility="All"
-						  VerticalScrollBarVisibility="Auto"
-						  Height="500"
-						  Margin="0,5,0,0"
-						  x:CompileBindings="True">
-					<DataGrid.Columns>
-						<DataGridTemplateColumn Width="32">
-							<DataGridTemplateColumn.CellTemplate>
-								<DataTemplate>
-									<CheckBox HorizontalAlignment="Center"
-											  VerticalAlignment="Center"
-											  Command="{Binding $parent[Window].DataContext.ToggleUserCommandCommand}"
-											  CommandParameter="{Binding}" >
-										<CheckBox.IsChecked>
-											<MultiBinding Converter="{StaticResource SelectedConverter}">
-												<Binding />
-												<Binding Path="$parent[Window].DataContext.SelectionRefreshVersion"/>
-											</MultiBinding>
-										</CheckBox.IsChecked>
-									</CheckBox>
-								</DataTemplate>
-							</DataGridTemplateColumn.CellTemplate>
-						</DataGridTemplateColumn>
-						<DataGridTextColumn Header="指令码" Binding="{Binding IdHex}" SortMemberPath="Id" CanUserSort="True" IsReadOnly="True" Width="Auto"/>
-						<DataGridTextColumn Header="名称" Binding="{Binding Name}" IsReadOnly="False" Width="Auto" MaxWidth="200"/>
-						<DataGridTextColumn Header="描述" Binding="{Binding Description}" IsReadOnly="False" Width="Auto" MaxWidth="400"/>
-					</DataGrid.Columns>
-				</DataGrid>
-			</StackPanel>
-
-		</StackPanel>
-
+		<TextBox IsVisible="{Binding IsUserCmdMode}" PlaceholderText="搜索 指令码/名称/描述"
+				 MaxWidth="650"
+				 HorizontalAlignment="Left"
+				 Text="{Binding UserCommandSearchText, UpdateSourceTrigger=PropertyChanged}"/>
+		<DataGrid IsVisible="{Binding IsUserCmdMode}" ItemsSource="{Binding FilteredUserCommands}"
+				  AutoGenerateColumns="False"
+				  CanUserSortColumns="True"
+				  GridLinesVisibility="All"
+				  VerticalScrollBarVisibility="Auto"
+				  Height="500"
+				  x:CompileBindings="True">
+			<DataGrid.Columns>
+				<DataGridTemplateColumn Width="32">
+					<DataGridTemplateColumn.CellTemplate>
+						<DataTemplate>
+							<CheckBox HorizontalAlignment="Center"
+									  VerticalAlignment="Center"
+									  Command="{Binding $parent[Window].DataContext.ToggleUserCommandCommand}"
+									  CommandParameter="{Binding}" >
+								<CheckBox.IsChecked>
+									<MultiBinding Converter="{StaticResource SelectedConverter}">
+										<Binding />
+										<Binding Path="$parent[Window].DataContext.SelectionRefreshVersion"/>
+									</MultiBinding>
+								</CheckBox.IsChecked>
+							</CheckBox>
+						</DataTemplate>
+					</DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+				<DataGridTextColumn Header="指令码" Binding="{Binding IdHex}" SortMemberPath="Id" CanUserSort="True" IsReadOnly="True" Width="Auto"/>
+				<DataGridTextColumn Header="名称" Binding="{Binding Name}" IsReadOnly="False" Width="Auto" MaxWidth="200"/>
+				<DataGridTextColumn Header="描述" Binding="{Binding Description}" IsReadOnly="False" Width="Auto" MaxWidth="400"/>
+			</DataGrid.Columns>
+		</DataGrid>
 	</StackPanel>
 </Window>

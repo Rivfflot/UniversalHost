@@ -29,7 +29,7 @@ public partial class BitsMonitorLayout : ReactiveObject
     {
         public string Name => $"Bit {AliasInfo.Index}";
         public SymbolBitAlias AliasInfo { get; }
-        private string _valueString = ZeroString;
+        private string _valueString = "";
         [JsonIgnore]
         public string ValueString
         {
@@ -65,10 +65,10 @@ public partial class BitsMonitorLayout : ReactiveObject
         }
         public void RefreshBits(Span<byte> buffer)
         {
-            Runtime.GetBitsValue(buffer.Slice(0, Bits.Count));
+            bool hasValue = Runtime.TryGetBitsValue(buffer[..Bits.Count]);
             for (int i = 0; i < Bits.Count; i++)
             {
-                Bits[i].ValueString = buffer[i] == 0 ? ZeroString : OneString;
+                Bits[i].ValueString = !hasValue ? "" : buffer[i] == 0 ? ZeroString : OneString;
             }
         }
     }

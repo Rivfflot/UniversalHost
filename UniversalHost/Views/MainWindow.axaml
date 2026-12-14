@@ -190,7 +190,7 @@
 					/>
 				<MenuItem
 					Header="停止监控"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsMonitoring}"
+					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanStopMonitor}"
 					Command="{Binding StopMonitorCommand}"/>
 				<MenuItem
 					Header="切换坐标自适应"
@@ -338,7 +338,7 @@
 				FontSize="18"
 				ToolTip.Tip="停止监控"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsMonitoring}" />
+				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanStopMonitor}" />
 
 			<MenuItem
 				Command="{Binding ToggleAllCurveYAxisAutoScaleCommand}"

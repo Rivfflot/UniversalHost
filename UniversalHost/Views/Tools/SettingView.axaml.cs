@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
@@ -5,6 +6,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Services;
@@ -15,6 +17,24 @@ namespace UniversalHost.Views.Tools;
 
 public partial class SettingView : UserControl
 {
+    private void MonitorChannelNumberCommitted(object? sender, EventArgs e)
+    {
+        if (sender is not MonitorChannelNumber { DataContext: UserSymbolInfo symbol } editor)
+            return;
+
+        if (editor.IsEffectivelyEnabled)
+            SettingViewModel.EditMonitor(() =>
+            {
+                if (!ushort.TryParse(editor.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out ushort channelId))
+                    throw new ArgumentException("请输入 0 至 65535 的整数通道编号。");
+                if (channelId != symbol.ChannelId)
+                    MonitoringConfiguration.Assign(symbol.Id, channelId);
+            });
+
+        editor.SetCurrentValue(NumericUpDown.ValueProperty, (decimal?)symbol.ChannelId);
+        editor.SetCurrentValue(NumericUpDown.TextProperty, symbol.ChannelId.ToString(CultureInfo.CurrentCulture));
+    }
+
     public static readonly IValueConverter IsHexAddress = new FuncValueConverter<string, bool>(
         value => value?.StartsWith("0x", StringComparison.Ordinal) == true);
 
@@ -87,7 +107,7 @@ public partial class SettingView : UserControl
         }
     }
 
-    private void SymbolFileMenuItemCopyPathClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private void SymbolFileMenuItemCopyPathClick(object? sender, RoutedEventArgs e)
     {
         if (TopLevel.GetTopLevel(this) is Window window && DataContext is SettingViewModel vm)
         {
@@ -99,7 +119,7 @@ public partial class SettingView : UserControl
         }
     }
 
-    private async void SymbolFileMenuItemUpdatePathClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private async void SymbolFileMenuItemUpdatePathClick(object? sender, RoutedEventArgs e)
     {
         if (TopLevel.GetTopLevel(this) is Window window && DataContext is SettingViewModel vm && sender is MenuItem { DataContext: string path })
             await vm.UpdateSymbolFilePathAsync(window, path);

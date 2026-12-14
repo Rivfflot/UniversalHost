@@ -10,6 +10,7 @@ using ReactiveUI.Avalonia;
 using ReactiveUI.Binding;
 using ReactiveUI.Primitives.Signals;
 using ScottPlot;
+using ScottPlot.Interactivity.UserActionResponses;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,7 +18,6 @@ using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using UniversalHost.Models.Plotting;
-using UniversalHost.Services;
 using UniversalHost.Services.Plotting;
 using UniversalHost.ViewModels.Documents;
 
@@ -25,7 +25,6 @@ namespace UniversalHost.Views.Documents;
 
 public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewModel>
 {
-    private const double XAxisRightMargin = 1e-4;
     private ListBoxItem? _currentHoveredItem;
     private CurveMeasurementController? _measurements;
     private IPointer? _measurementDragPointer;
@@ -34,15 +33,28 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
     private bool _isYAxisKeyPressed;
     private bool _plotInputWasEnabled;
     private bool _sharedYAxisDirty;
-    private sealed class CurveRenderState(ScottPlot.Plottables.Signal signal, ScottPlot.AxisPanels.LeftAxis yAxis)
+    private sealed class CurveRenderState(ScottPlot.Plottables.Signal signal, ScottPlot.AxisPanels.LeftAxis yAxis, ChannelAxis channel)
     {
         public ScottPlot.Plottables.Signal Signal { get; } = signal;
         public ScottPlot.AxisPanels.LeftAxis YAxis { get; } = yAxis;
+        public ChannelAxis Channel { get; set; } = channel;
         public long LastVersion { get; set; } = -1;
         public long LastAutoScaleVersion { get; set; } = -1;
         public bool LastAutoScaleVisible { get; set; }
         public bool LastVisible { get; set; }
     }
+    private sealed class ChannelAxis(ushort id, ScottPlot.AxisPanels.BottomAxis axis, ScottPlot.Plottables.VerticalLine scanLine)
+    {
+        public ushort Id { get; } = id;
+        public ScottPlot.AxisPanels.BottomAxis Axis { get; } = axis;
+        public ScottPlot.Plottables.VerticalLine ScanLine { get; } = scanLine;
+        public int CurveCount { get; set; }
+        public int Capacity { get; set; }
+        public int? LastSampleIndex { get; set; }
+    }
+
+    private readonly Dictionary<ushort, ChannelAxis> _channelAxes = [];
+    private readonly CurveScanLineLabels _scanLineLabels = new();
     private readonly Dictionary<CurveMonitorLayout.CurveItem, CurveRenderState> _curves = [];
     private static readonly DataFormat<CurveMonitorLayout.CurveItem> RowFormat =
     DataFormat<CurveMonitorLayout.CurveItem>.CreateInProcessFormat<CurveMonitorLayout.CurveItem>("CurveItemRow");
@@ -50,13 +62,16 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
     {
         InitializeComponent();
         _yAxisDrag = new(CurvePlot.Plot);
+        var responses = CurvePlot.UserInputProcessor.UserActionResponses;
+        responses.RemoveAll(response => response is SingleClickAutoscale or KeyboardAutoscale);
+        responses.Add(new SingleClickResponse(ScottPlot.Interactivity.StandardMouseButtons.Middle, (_, _) => AutoScaleView()));
         // 默认 Y 轴隐藏时仍生成刻度，供横向网格线使用。
         // Y 是按住生效的窗口级手势，需同时监听按下和松开，不能使用切换式 KeyBinding。
         AddHandler(KeyDownEvent, CurveMonitorView_KeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, CurveMonitorView_KeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
         if (CurvePlot.Menu != null)
         {
-            // 仅翻译默认菜单文字，保留 ScottPlot 原有的点击回调。
+            // 自适应操作需要同时恢复各通道的横轴。
             for (int i = 0; i < CurvePlot.Menu.ContextMenuItems.Count; i++)
             {
                 var item = CurvePlot.Menu.ContextMenuItems[i];
@@ -64,9 +79,13 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                 {
                     "Save Image" => "保存图像",
                     "Copy to Clipboard" => "复制图像",
-                    "Autoscale" => "坐标轴自适应",
                     _ => item.Label,
                 };
+                if (item.Label == "Autoscale")
+                {
+                    item.Label = "坐标轴自适应";
+                    item.OnInvoke = _ => AutoScaleView();
+                }
                 CurvePlot.Menu.ContextMenuItems[i] = item;
             }
         }
@@ -113,44 +132,25 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                 () => GetMeasurementTarget(viewModel.SelectedCurveItem),
                 () => GetMeasurementTarget(viewModel.SelectedCurveItem) ??
                     GetMeasurementTarget(viewModel.DisplayCurves.FirstOrDefault(x => x.IsVisible)),
+                id => GetMeasurementTarget(viewModel.DisplayCurves.FirstOrDefault(curve => curve.Id == id)),
                 readout => viewModel.MeasurementReadout = readout);
             _measurements = measurements;
-            var monitorConfig = ProjectSaveService.Instance.Settings.MonitorConfig;
-            void SetXAxisLimits()
-            {
-                // 固定显示完整记录长度，右边保留小间隔以显示最后一个横坐标。
-                CurvePlot.Plot.Axes.SetLimitsX(0, monitorConfig.MaxSaveLen * (1 + XAxisRightMargin));
-            }
-            CurvePlot.Plot.Axes.Margins(0, XAxisRightMargin, 0.05, 0.05);
+            CurvePlot.Plot.Add.Plottable(_scanLineLabels);
+            CurvePlot.Plot.Axes.Bottom.IsVisible = false;
+            CurvePlot.Plot.Axes.Margins(0, 0, 0.05, 0.05);
             var sharedYAxis = CurvePlot.Plot.Axes.Left;
             bool sharedYAxisInitialized = viewModel.CurvesLayout.SharedYAxisRange is { IsValid: true };
             if (viewModel.CurvesLayout.SharedYAxisRange is { IsValid: true } sharedRange)
                 sharedYAxis.Range.Set(sharedRange.Min, sharedRange.Max);
-            if (viewModel.CurvesLayout.XAxisRange is { IsValid: true } xRange)
-                CurvePlot.Plot.Axes.SetLimitsX(xRange.Min, xRange.Max);
-            else
-                SetXAxisLimits();
-            var scanLine = CurvePlot.Plot.Add.VerticalLine(0, 0.95f, Colors.Red);
-            scanLine.IsVisible = false;
             void RefreshPlot(bool force = true, bool resetAutoScale = false)
             {
                 UpdateYAxisAssignments();
                 bool changed = UpdateCurveRenderRanges() || _sharedYAxisDirty;
+                if (force || changed) UpdateChannelAxes();
                 if (!force && !changed)
                 {
                     if (measurements.Update()) CurvePlot.Refresh();
                     return;
-                }
-                if (viewModel.DisplayCurves.FirstOrDefault(x => x.IsVisible && x.Runtime.SampleHistory.Count > 0) is { } first)
-                {
-                    var history = first.Runtime.SampleHistory;
-                    var state = history.GetState();
-                    scanLine.IsVisible = state.Count > 0;
-                    scanLine.X = (state.WriteIndex + history.Capacity - 1) % history.Capacity;
-                }
-                else
-                {
-                    scanLine.IsVisible = false;
                 }
                 if (viewModel.SelectedCurveItem is { } selected && _curves.TryGetValue(selected, out var curve))
                 {
@@ -158,7 +158,6 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                 }
                 if (viewModel.CurvesLayout.IsYAxisAutoScaleEnabled)
                 {
-                    bool autoScaled = resetAutoScale;
                     if (viewModel.CurvesLayout.IsSharedYAxisEnabled)
                     {
                         if (resetAutoScale || _sharedYAxisDirty || _curves.Values.Any(state =>
@@ -171,7 +170,6 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                                 state.LastAutoScaleVersion = state.LastVersion;
                                 state.LastAutoScaleVisible = state.Signal.IsVisible;
                             }
-                            autoScaled = true;
                             _sharedYAxisDirty = false;
                         }
                     }
@@ -184,12 +182,11 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                             if (!CurveAxisAutoScaler.TryAutoScaleY(curveState.Signal, CurvePlot.Plot.Axes.AutoScaler))
                                 CurvePlot.Plot.Axes.AutoScaleY(curveState.YAxis);
                             curveState.LastAutoScaleVersion = curveState.LastVersion;
-                            autoScaled = true;
                         }
                     }
-                    if (autoScaled) SetXAxisLimits();
                 }
                 measurements.Update();
+                CurvePlot.Plot.MoveToTop(_scanLineLabels);
                 measurements.BringToFront();
                 _sharedYAxisDirty = false;
                 CurvePlot.Refresh();
@@ -199,8 +196,8 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             Action refreshCurveHandler = () => RefreshPlot();
             Action capturePlotStateHandler = () =>
             {
-                var xAxis = CurvePlot.Plot.Axes.Bottom;
-                viewModel.CurvesLayout.XAxisRange = CurveAxisRange.Create(xAxis.Min, xAxis.Max);
+                foreach (var (channelId, state) in _channelAxes)
+                    viewModel.CaptureXAxisRange(channelId, state.Capacity, state.Axis.Min, state.Axis.Max);
                 viewModel.CurvesLayout.SharedYAxisRange = CurveAxisRange.Create(sharedYAxis.Min, sharedYAxis.Max);
                 foreach (var (item, curve) in _curves)
                     item.YAxisRange = CurveAxisRange.Create(curve.YAxis.Min, curve.YAxis.Max);
@@ -210,6 +207,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             viewModel.AddCurve += addCurveHandler;
             viewModel.RefreshCurve += refreshCurveHandler;
             viewModel.CapturePlotState += capturePlotStateHandler;
+            viewModel.ApplyXAxisRange += ApplyXAxisRange;
             ActualThemeVariantChanged += themeChangedHandler;
 
             disposables.Add(Disposable.Create(() =>
@@ -219,24 +217,25 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                 viewModel.AddCurve -= addCurveHandler;
                 viewModel.RefreshCurve -= refreshCurveHandler;
                 viewModel.CapturePlotState -= capturePlotStateHandler;
+                viewModel.ApplyXAxisRange -= ApplyXAxisRange;
                 ActualThemeVariantChanged -= themeChangedHandler;
                 subscriptions.Dispose();
                 ResetYAxisInput();
                 EndMeasurementDrag();
                 measurements.Dispose();
                 _measurements = null;
+                CurvePlot.Plot.Remove(_scanLineLabels);
 
                 // 清理本视图创建的对象，也覆盖停用前已从显示集合移除的项。
                 foreach (var item in _curves.Keys.ToArray())
                 {
                     RemoveCurve(item);
                 }
-                CurvePlot.Plot.Remove(scanLine);
                 _currentHoveredItem?.Classes.Remove("drag-hover");
                 _currentHoveredItem = null;
             }));
 
-            foreach (var item in viewModel.DisplayCurves)
+            foreach (var item in viewModel.CurvesLayout.CurvesSource.Items)
             {
                 AddCurve(item);
             }
@@ -270,7 +269,11 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             viewModel.CurvesLayout.WhenAnyValue(x => x.IsYAxisAutoScaleEnabled)
                 .Skip(1)
                 .WitnessOn(RxSchedulers.MainThreadScheduler)
-                .Subscribe(_ => RefreshPlot(resetAutoScale: true)).DisposeWith(subscriptions);
+                .Subscribe(enabled =>
+                {
+                    if (enabled) SetXAxisLimits(null, null);
+                    RefreshPlot(resetAutoScale: true);
+                }).DisposeWith(subscriptions);
             viewModel.WhenAnyValue(x => x.MeasurementMode)
                 .WitnessOn(RxSchedulers.MainThreadScheduler)
                 .Subscribe(mode =>
@@ -282,15 +285,6 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                     measurements.BringToFront();
                     CurvePlot.Refresh();
                 }).DisposeWith(subscriptions);
-            monitorConfig.WhenAnyValue(x => x.MaxSaveLen)
-                .Skip(1)
-                .WitnessOn(RxSchedulers.MainThreadScheduler)
-                .Subscribe(_ =>
-                {
-                    SetXAxisLimits();
-                    RefreshPlot(resetAutoScale: true);
-                }).DisposeWith(subscriptions);
-
             // UI 定时器不会积压后台 Interval 排入的刷新事件；空闲或隐藏窗口不重绘。
             // 持续检查版本，也覆盖停止监控后的最后一帧、清空历史和重新显示窗口。
             var refreshTimer = new DispatcherTimer(DispatcherPriority.Background)
@@ -313,7 +307,8 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         if (item == null || !_curves.TryGetValue(item, out var curve)) return null;
         string label = item.Runtime.Symbol.Name;
         if (!string.IsNullOrWhiteSpace(item.Runtime.Symbol.Unit)) label += $" [{item.Runtime.Symbol.Unit}]";
-        return new(item.Runtime.SampleHistory, curve.Signal.Axes.YAxis, label, item.IsVisible);
+        return new(item.Id, curve.Channel.Id, item.Runtime.SampleHistory,
+            curve.Signal.Axes.XAxis, curve.Signal.Axes.YAxis, label, item.IsVisible);
     }
 
     private void CurvePlot_PointerPressed(object? sender, PointerPressedEventArgs e)
@@ -409,7 +404,14 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
 
     private void CurveMonitorView_KeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Y || e.Handled || e.KeyModifiers != KeyModifiers.None) return;
+        if (e.Handled || e.KeyModifiers != KeyModifiers.None) return;
+        if (e.Key == Key.A && CurvePlot.IsKeyboardFocusWithin)
+        {
+            AutoScaleView();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key != Key.Y) return;
         _isYAxisKeyPressed = true;
         e.Handled = true;
     }
@@ -485,10 +487,25 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
     private bool UpdateCurveRenderRanges()
     {
         bool changed = false;
+        foreach (var axis in _channelAxes.Values)
+            axis.LastSampleIndex = null;
         foreach (var (item, curve) in _curves)
         {
-            var state = item.Runtime.SampleHistory.GetState();
+            var runtime = item.Runtime;
+            // 同容量通道间移动时运行时不变，只切换曲线使用的横轴。
+            if (curve.Channel.Id != runtime.Symbol.ChannelId)
+            {
+                DetachChannel(curve.Channel);
+                curve.Channel = AttachChannel(curve.Signal, runtime.Symbol.ChannelId, runtime.SampleHistory.Capacity);
+                changed = true;
+            }
+            var state = runtime.SampleHistory.GetState();
             bool visible = item.IsVisible && state.Count > 0;
+            if (visible)
+            {
+                var axis = curve.Channel;
+                axis.LastSampleIndex ??= state.WriteIndex == 0 ? axis.Capacity - 1 : state.WriteIndex - 1;
+            }
             changed |= curve.LastVisible != visible || (visible && curve.LastVersion != state.Version);
             curve.LastVisible = visible;
             curve.LastVersion = state.Version;
@@ -523,6 +540,96 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         }
         CurvePlot.Refresh();
     }
+    private ChannelAxis AttachChannel(ScottPlot.Plottables.Signal signal, ushort channelId, int capacity)
+    {
+        if (!_channelAxes.TryGetValue(channelId, out var state))
+        {
+            var axis = CurvePlot.Plot.Axes.AddBottomAxis();
+            axis.IsVisible = false;
+            var line = CurvePlot.Plot.Add.VerticalLine(0, 0.95f, Colors.Red);
+            line.Axes.XAxis = axis;
+            line.IsVisible = false;
+            _scanLineLabels.Add(channelId, line);
+            state = new(channelId, axis, line);
+            _channelAxes[channelId] = state;
+        }
+        if (state.Capacity != capacity)
+        {
+            if (state.Capacity != 0)
+                ViewModel?.CurvesLayout.XAxisRanges.Remove(channelId);
+            state.Capacity = capacity;
+            state.Axis.TickGenerator = capacity == 1
+                ? new ScottPlot.TickGenerators.NumericManual([0], ["0"])
+                : new ScottPlot.TickGenerators.NumericAutomatic { IntegerTicksOnly = true };
+            var range = ViewModel?.CurvesLayout.GetManualXAxisRange(channelId) ?? CurveMonitorLayout.FullXAxisRange(capacity);
+            state.Axis.Range.Set(range.Min, range.Max);
+        }
+        state.CurveCount++;
+        signal.Axes.XAxis = state.Axis;
+        return state;
+    }
+
+    private void DetachChannel(ChannelAxis state)
+    {
+        if (--state.CurveCount != 0) return;
+        ViewModel?.CaptureXAxisRange(state.Id, state.Capacity, state.Axis.Min, state.Axis.Max);
+        var plot = CurvePlot.Plot;
+        if (ReferenceEquals(plot.Grid.XAxis, state.Axis))
+            plot.Grid.XAxis = plot.Axes.Bottom;
+        _scanLineLabels.Remove(state.ScanLine);
+        plot.Remove(state.ScanLine);
+        plot.Remove(state.Axis);
+        _channelAxes.Remove(state.Id);
+    }
+
+    private void UpdateChannelAxes()
+    {
+        var reference = ViewModel?.SelectedCurveItem;
+        var axisChannel = reference != null && _curves.TryGetValue(reference, out var selected)
+            ? selected.Channel
+            : _curves.FirstOrDefault(pair => pair.Key.IsVisible).Value?.Channel;
+        foreach (var state in _channelAxes.Values)
+        {
+            state.Axis.IsVisible = state == axisChannel;
+            state.ScanLine.IsVisible = state.LastSampleIndex.HasValue;
+            state.ScanLine.X = state.LastSampleIndex.GetValueOrDefault();
+        }
+        var plot = CurvePlot.Plot;
+        plot.Grid.XAxis = axisChannel?.Axis ?? plot.Axes.Bottom;
+    }
+
+    private void SetXAxisLimits(ushort? channelId, CurveAxisRange? range)
+    {
+        foreach (var (id, state) in _channelAxes)
+        {
+            if (channelId != null && channelId != id) continue;
+            var limits = range ?? CurveMonitorLayout.FullXAxisRange(state.Capacity);
+            state.Axis.Range.Set(limits.Min, limits.Max);
+        }
+    }
+
+    private void ApplyXAxisRange(ushort? channelId, CurveAxisRange? range)
+    {
+        SetXAxisLimits(channelId, range);
+        _measurements?.Update();
+        CurvePlot.Refresh();
+    }
+
+    private void AutoScaleView()
+    {
+        ViewModel?.CurvesLayout.XAxisRanges.Clear();
+        SetXAxisLimits(null, null);
+        if (ViewModel?.CurvesLayout.IsSharedYAxisEnabled == true)
+            AutoScaleSharedYAxis();
+        else
+            foreach (var state in _curves.Values)
+                if (state.Signal.IsVisible &&
+                    !CurveAxisAutoScaler.TryAutoScaleY(state.Signal, CurvePlot.Plot.Axes.AutoScaler))
+                    CurvePlot.Plot.Axes.AutoScaleY(state.YAxis);
+        _measurements?.Update();
+        CurvePlot.Refresh();
+    }
+
     private void AddCurve(CurveMonitorLayout.CurveItem item)
     {
         if (_curves.ContainsKey(item)) return;
@@ -544,9 +651,9 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         item.YAxis = CurvePlot.Plot.Axes.AddLeftAxis();
         item.YAxis.TickGenerator = new CurveAxisTicks(item.YAxis, item.YAxis.TickGenerator);
         item.YAxis.IsVisible = isFirst;
-        item.Signal.Axes.XAxis = CurvePlot.Plot.Axes.Bottom;
+        var channel = AttachChannel(item.Signal, item.Runtime.Symbol.ChannelId, item.Runtime.SampleHistory.Capacity);
         item.Signal.Axes.YAxis = item.YAxis;
-        var renderState = new CurveRenderState(item.Signal, item.YAxis);
+        var renderState = new CurveRenderState(item.Signal, item.YAxis, channel);
         if (item.YAxisRange is { IsValid: true } range)
         {
             item.YAxis.Range.Set(range.Min, range.Max);
@@ -571,6 +678,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             CurvePlot.Plot.Remove(curve.Signal);
             if (curve.Signal is IDisposable disposable) disposable.Dispose();
             CurvePlot.Plot.Remove(curve.YAxis);
+            DetachChannel(curve.Channel);
         }
         if (ReferenceEquals(item.Signal, curve.Signal)) item.Signal = null;
         if (ReferenceEquals(item.YAxis, curve.YAxis)) item.YAxis = null;

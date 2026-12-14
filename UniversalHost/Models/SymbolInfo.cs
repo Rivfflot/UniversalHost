@@ -54,6 +54,10 @@ public partial class SymbolInfo : ReactiveObject
 /// </summary>
 public partial class UserSymbolInfo : SymbolInfo
 {
+    internal static bool AffectsLayout(string? propertyName) => propertyName is
+        nameof(DataType) or nameof(Address) or nameof(Offset) or nameof(Mode) or nameof(Access) or
+        nameof(MemberPath) or nameof(Definition) or nameof(Target);
+
     public Guid Id { get; init; } = Guid.NewGuid();
     private uint _offset;
     public uint Offset
@@ -109,6 +113,7 @@ public partial class UserSymbolInfo : SymbolInfo
     [Reactive] private double? _minValue;
 
     [Reactive] private bool _isMonitored = false;
+    [Reactive] private ushort _channelId;
     [Reactive] private string _alias = string.Empty;
     [Reactive] private string _unit = string.Empty;
     [Reactive] private string _description = string.Empty;

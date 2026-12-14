@@ -16,6 +16,7 @@ using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using UniversalHost.Models;
 using UniversalHost.Services;
+using UniversalHost.ViewModels.Tools;
 
 namespace UniversalHost.ViewModels.Windows;
 
@@ -59,6 +60,8 @@ public partial class SelectWindowViewModel : ReactiveObject, IDisposable
     private string _documentId = "";
     private DocumentType _documentType = DocumentType.GridMonitor;
     // 监控变量表
+    [Reactive] private MonitorChannelRow[] _monitorChannelFilters = [];
+    [Reactive] private MonitorChannelRow? _selectedMonitorChannel;
     [Reactive] private string _monitorSymbolSearchText = string.Empty;
     private readonly ReadOnlyObservableCollection<UserSymbolInfo> _filteredMonitorSymbols;
     public ReadOnlyObservableCollection<UserSymbolInfo> FilteredMonitorSymbols => _filteredMonitorSymbols;
@@ -81,14 +84,26 @@ public partial class SelectWindowViewModel : ReactiveObject, IDisposable
             })
             .DisposeWith(_disposables);
 
-        var monitorSymbolFilter = this.WhenValueChanged(x => x.MonitorSymbolSearchText)
-                                        .Throttle(TimeSpan.FromMilliseconds(100))
-                                        .Select(UserSymbolInfo.CreateUserSymbolInfoSearchFilter);
+        // 与设置页共用通道选项，两个窗口独立筛选。
+        SettingViewModel.Instance.WhenAnyValue(x => x.MonitorChannelFilters)
+            .Subscribe(filters =>
+            {
+                var selected = SelectedMonitorChannel;
+                MonitorChannelFilters = filters;
+                SelectedMonitorChannel = selected != null && filters.Contains(selected) ? selected : filters[0];
+            })
+            .DisposeWith(_disposables);
+
+        var monitorSymbolFilter = this.WhenAnyValue(x => x.MonitorSymbolSearchText)
+            .Throttle(TimeSpan.FromMilliseconds(100))
+            .CombineLatest(this.WhenAnyValue(x => x.SelectedMonitorChannel),
+                (query, channel) => MonitoringConfiguration.VariableFilter(channel?.FilterId, query));
 
         ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.MonitorConfig.MonitoredSymbols)
                                 .Select(source => source.Connect())
                                 .Switch()
                                 .AutoRefresh(symbol => symbol.IsMonitored, changeSetBuffer: TimeSpan.FromMilliseconds(100))
+                                .AutoRefresh(symbol => symbol.ChannelId)
                                 .AutoRefresh(symbol => symbol.Alias, changeSetBuffer: TimeSpan.FromSeconds(1))
                                 .AutoRefresh(symbol => symbol.Description, changeSetBuffer: TimeSpan.FromSeconds(1))
                                 .Filter(symbol => symbol.IsMonitored)

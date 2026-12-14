@@ -65,6 +65,12 @@ internal enum DesktopOperation
     MonitorExport,
     DeviceConnect,
     DeviceDisconnect,
+    MonitorChannelList,
+    MonitorChannelAdd,
+    MonitorChannelUpdate,
+    MonitorChannelDelete,
+    MonitorVariableAssign,
+    CurveXAxisRange,
 }
 
 internal static class DesktopOperationNames

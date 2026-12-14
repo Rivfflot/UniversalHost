@@ -12,7 +12,7 @@ public abstract class SampleHistoryBuffer
 {
     private const int BlockSize = 32;
     protected abstract double ReadPhysical(int index);
-    private readonly SampleHistoryRange[] _ranges;
+    private SampleHistoryRange[] _ranges = [];
     private readonly int _leafCount;
     private int _writeIndex;
     private int _count;
@@ -36,7 +36,13 @@ public abstract class SampleHistoryBuffer
         int blockCount = (capacity - 1) / BlockSize + 1;
         _leafCount = 1;
         while (_leafCount < blockCount) _leafCount <<= 1;
-        // 叶节点汇总 32 点，父节点逐级汇总，不为每个原始点重复保存 min/max。
+    }
+
+    // 停用变量仍保留窗口绑定和容量。首次采样前才为它分配历史存储。
+    internal virtual void PrepareStorage()
+    {
+        if (_ranges.Length != 0) return;
+        // 叶节点汇总 32 点，父节点逐级汇总。
         _ranges = new SampleHistoryRange[_leafCount * 2];
         Array.Fill(_ranges, SampleHistoryRange.Empty);
     }
@@ -53,10 +59,11 @@ public abstract class SampleHistoryBuffer
 
     public void Clear()
     {
+        if (_count == 0) return;
         Interlocked.Increment(ref _mutationVersion);
-        Array.Fill(_ranges, SampleHistoryRange.Empty);
         _writeIndex = 0;
         _count = 0;
+        Array.Fill(_ranges, SampleHistoryRange.Empty);
         _version++;
         _lastClearVersion = _version;
         Interlocked.Increment(ref _mutationVersion);
@@ -77,7 +84,8 @@ public abstract class SampleHistoryBuffer
         }
 
         int node = _leafCount + index / BlockSize;
-        SampleHistoryRange previousRange = _ranges[node];
+        var ranges = _ranges;
+        SampleHistoryRange previousRange = ranges[node];
         SampleHistoryRange range;
         if (overwriting && double.IsFinite(previousValue) &&
             (previousValue == previousRange.Minimum || previousValue == previousRange.Maximum))
@@ -91,12 +99,12 @@ public abstract class SampleHistoryBuffer
             range = previousRange.Include(value);
         }
 
-        while (_ranges[node] != range)
+        while (ranges[node] != range)
         {
-            _ranges[node] = range;
+            ranges[node] = range;
             node >>= 1;
             if (node == 0) break;
-            range = _ranges[node * 2].Combine(_ranges[node * 2 + 1]);
+            range = ranges[node * 2].Combine(ranges[node * 2 + 1]);
         }
         _version++;
         Interlocked.Increment(ref _mutationVersion);
@@ -149,8 +157,9 @@ public abstract class SampleHistoryBuffer
         firstIndex = Math.Max(0, firstIndex);
         lastIndex = Math.Min(count - 1, lastIndex);
         if (firstIndex > lastIndex) return SampleHistoryRange.Empty;
+        var ranges = _ranges;
         // 自动缩放通常查询全部数据，直接使用根节点，复杂度 O(1)。
-        if (firstIndex == 0 && lastIndex == count - 1) return _ranges[1];
+        if (firstIndex == 0 && lastIndex == count - 1) return ranges[1];
 
         int end = lastIndex + 1;
         SampleHistoryRange result = SampleHistoryRange.Empty;
@@ -164,8 +173,8 @@ public abstract class SampleHistoryBuffer
         int right = _leafCount + end / BlockSize;
         while (left < right)
         {
-            if ((left & 1) != 0) result = result.Combine(_ranges[left++]);
-            if ((right & 1) != 0) result = result.Combine(_ranges[--right]);
+            if ((left & 1) != 0) result = result.Combine(ranges[left++]);
+            if ((right & 1) != 0) result = result.Combine(ranges[--right]);
             left >>= 1;
             right >>= 1;
         }
@@ -183,11 +192,18 @@ public abstract class SampleHistoryBuffer
 /// <summary>保存原始采样类型，并提供供绘图使用的 double 视图。</summary>
 internal sealed class SampleHistoryBuffer<T>(int capacity) : SampleHistoryBuffer(capacity) where T : struct
 {
-    private readonly T[] _samples = new T[capacity];
+    private T[] _samples = [];
     protected override double ReadPhysical(int index) => SymbolRuntime<T>.ConvertToDouble(_samples[index]);
+
+    internal override void PrepareStorage()
+    {
+        base.PrepareStorage();
+        if (_samples.Length == 0) _samples = new T[Capacity];
+    }
 
     public void Add(T sample)
     {
+        if (_samples.Length == 0) PrepareStorage();
         BeginWrite();
         int index = WriteIndex;
         double previous = ReadPhysical(index);

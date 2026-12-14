@@ -860,6 +860,8 @@ public static class XcpProtocol
             public static byte Decode(ReadOnlySpan<byte> response, bool _)
             {
                 XcpProtocol.AssertResponse(response, Command.Daq_StartStopDaqList);
+                if (response.Length < 2)
+                    throw new InvalidOperationException("START_STOP_DAQ_LIST 响应缺少 FIRST_PID。");
                 return response[1];
             }
         }

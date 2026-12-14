@@ -89,13 +89,8 @@ internal sealed partial class DesktopOperations
                 return new { invalid = Settings.MonitorConfig.MonitoredSymbols.Items.Concat(Settings.CalibrateConfig.CalibratedSymbols.Items)
                     .Where(s => s.SourceKey == source).Select(s => new { s.Id, s.Name }).ToArray() };
             case "monitor_capacity":
-                FirmwareSymbolService.EnsureSymbolEditable();
-                int samples = args.Number("samples");
-                if (samples is < 1 or > 1000000) throw new ArgumentException("记录长度应为 1 至 1000000");
-                var settings = UniversalHost.ViewModels.Tools.SettingViewModel.Instance;
-                settings.MaxSaveLenTemp = samples;
-                settings.ApplyChangeSaveLength();
-                break;
+                return ChannelResult(MonitoringConfiguration.Update(args.OptionalNumber("channelId") ?? 0,
+                    samples: args.Number("samples")));
             case "variable_cleanup":
                 string action = args.Text("action");
                 if (action != "bit_aliases") FirmwareSymbolService.EnsureSymbolEditable();
@@ -104,8 +99,15 @@ internal sealed partial class DesktopOperations
                 var list = cal ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
                 switch (action)
                 {
-                    case "duplicates": return new { removed = cal ? Settings.CalibrateConfig.RemoveDuplicateSymbols() : Settings.MonitorConfig.RemoveDuplicateSymbols() };
-                    case "all": list.Clear(); break;
+                    case "duplicates":
+                        if (cal) return new { removed = Settings.CalibrateConfig.RemoveDuplicateSymbols() };
+                        int removed = 0;
+                        MonitoringConfiguration.Edit(() => removed = MonitoringConfiguration.Current.RemoveDuplicateSymbols());
+                        return new { removed };
+                    case "all":
+                        if (cal) list.Clear();
+                        else MonitoringConfiguration.Edit(list.Clear);
+                        break;
                     case "bit_aliases": foreach (var item in list.Items) item.BitAliasesStorage = null; break;
                     default: throw new ArgumentException("未知清理操作");
                 }
@@ -167,35 +169,40 @@ internal sealed partial class DesktopOperations
         var s = list.KeyValues[args.Id()];
         if (op == "variable_remove")
         {
-            if (!cal) FirmwareSymbolService.EnsureSymbolEditable();
-            list.Remove(s);
+            if (cal) list.Remove(s);
+            else MonitoringConfiguration.Edit(() => list.Remove(s));
             return;
         }
         if (op == "variable_bit_alias") { s.GetBitAlias(args.Number("bit")).Alias = args.Text("alias"); return; }
-        var member = args.Optional("memberPath");
-        var type = args.Optional("manualType");
-        var offset = args.GetProperty("offset").Deserialize<uint?>();
-        if (member != null || type != null || offset != null)
+        if (cal) ApplyProperties();
+        else MonitoringConfiguration.Edit(ApplyProperties);
+
+        void ApplyProperties()
         {
-            if (!cal) FirmwareSymbolService.EnsureSymbolEditable();
-            FirmwareSymbolService.EnsureLayoutEditable();
-            if (cal && (s.MinValue != null || s.MaxValue != null) && !Settings.McpPermissions.EditLimits)
-                throw new InvalidOperationException("已有上下限的标定变量更改访问位置需要允许修改上下限");
-            if (member != null && (type != null || offset != null)) throw new ArgumentException("请选择成员路径或手动模式");
-            if (member != null) FirmwareSymbolService.ChangePath(Settings.DeviceConfig, s, member);
-            else
+            var member = args.Optional("memberPath");
+            var type = args.Optional("manualType");
+            var offset = args.GetProperty("offset").Deserialize<uint?>();
+            if (member != null || type != null || offset != null)
             {
-                var scalar = type == null ? s.DataType : Enum.Parse<ScalarType>(type, true);
-                if (!Enum.IsDefined(scalar) || scalar == ScalarType.Unknown) throw new ArgumentException("无效类型");
-                if (offset.HasValue) SymbolSelectionService.ApplyInput(Settings.DeviceConfig, s, SymbolInputKind.Offset, [offset.Value]);
-                else FirmwareSymbolService.MakeManual(s);
-                s.DataType = scalar;
-                s.RefreshAccessDisplay();
+                if (cal) FirmwareSymbolService.EnsureLayoutEditable();
+                if (cal && (s.MinValue != null || s.MaxValue != null) && !Settings.McpPermissions.EditLimits)
+                    throw new InvalidOperationException("已有上下限的标定变量更改访问位置需要允许修改上下限");
+                if (member != null && (type != null || offset != null)) throw new ArgumentException("请选择成员路径或手动模式");
+                if (member != null) FirmwareSymbolService.ChangePath(Settings.DeviceConfig, s, member);
+                else
+                {
+                    var scalar = type == null ? s.DataType : Enum.Parse<ScalarType>(type, true);
+                    if (!Enum.IsDefined(scalar) || scalar == ScalarType.Unknown) throw new ArgumentException("无效类型");
+                    if (offset.HasValue) SymbolSelectionService.ApplyInput(Settings.DeviceConfig, s, SymbolInputKind.Offset, [offset.Value]);
+                    else FirmwareSymbolService.MakeManual(s);
+                    s.DataType = scalar;
+                    s.RefreshAccessDisplay();
+                }
             }
+            if (args.Optional("alias") is string alias) s.Alias = alias;
+            if (args.Optional("unit") is string unit) s.Unit = unit;
+            if (args.Optional("description") is string description) s.Description = description;
         }
-        if (args.Optional("alias") is string alias) s.Alias = alias;
-        if (args.Optional("unit") is string unit) s.Unit = unit;
-        if (args.Optional("description") is string description) s.Description = description;
     }
 
     private static void SetUdp(JsonElement a)

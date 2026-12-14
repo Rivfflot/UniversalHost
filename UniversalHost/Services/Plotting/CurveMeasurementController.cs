@@ -7,7 +7,8 @@ using UniversalHost.Models.Plotting;
 
 namespace UniversalHost.Services.Plotting;
 
-internal sealed record CurveMeasurementTarget(SampleHistoryBuffer History, IYAxis YAxis, string Label, bool IsVisible);
+internal sealed record CurveMeasurementTarget(Guid Id, ushort ChannelId, SampleHistoryBuffer History,
+    IXAxis XAxis, IYAxis YAxis, string Label, bool IsVisible);
 
 /// <summary>管理临时测量位置和读数，鼠标捕获与控件输入路由由视图处理。</summary>
 internal sealed class CurveMeasurementController : IDisposable
@@ -17,6 +18,7 @@ internal sealed class CurveMeasurementController : IDisposable
     private readonly Plot _plot;
     private readonly Func<CurveMeasurementTarget?> _getSelectedTarget;
     private readonly Func<CurveMeasurementTarget?> _getReferenceTarget;
+    private readonly Func<Guid, CurveMeasurementTarget?> _findTarget;
     private readonly Action<CurveMeasurementReadout> _publishReadout;
     private readonly CurveMeasurementOverlay _overlay = new();
     private CurveMeasurementReadout _readout = CurveMeasurementReadout.Empty;
@@ -24,6 +26,7 @@ internal sealed class CurveMeasurementController : IDisposable
     private Pixel? _mouse;
     private double _cursorA;
     private double _cursorB;
+    private readonly Guid?[] _cursorTargets = new Guid?[2];
     private bool _initializeCursors;
     private int _dragIndex = -1;
     private double _dragOffset;
@@ -34,11 +37,13 @@ internal sealed class CurveMeasurementController : IDisposable
     private bool IsCursorMode => IsVertical || _mode == CurveMeasurementMode.HorizontalCursors;
 
     public CurveMeasurementController(Plot plot, Func<CurveMeasurementTarget?> getSelectedTarget,
-        Func<CurveMeasurementTarget?> getReferenceTarget, Action<CurveMeasurementReadout> publishReadout)
+        Func<CurveMeasurementTarget?> getReferenceTarget, Func<Guid, CurveMeasurementTarget?> findTarget,
+        Action<CurveMeasurementReadout> publishReadout)
     {
         _plot = plot;
         _getSelectedTarget = getSelectedTarget;
         _getReferenceTarget = getReferenceTarget;
+        _findTarget = findTarget;
         _publishReadout = publishReadout;
         _overlay.Axes.XAxis = plot.Axes.Bottom;
         _overlay.Axes.YAxis = plot.Axes.Left;
@@ -78,8 +83,13 @@ internal sealed class CurveMeasurementController : IDisposable
         PixelRect rect = _plot.LastRender.DataRect;
         float cursorPixel = _overlay.GetCursorPixel(index, rect);
         bool visible = IsVertical ? rect.ContainsX(cursorPixel) : rect.ContainsY(cursorPixel);
-        Coordinates coordinates = _plot.GetCoordinates(mouse, _overlay.Axes.XAxis, _overlay.Axes.YAxis);
-        double position = index == 0 ? _cursorA : _cursorB;
+        var target = _getReferenceTarget();
+        var xAxis = target?.XAxis ?? _overlay.Axes.XAxis;
+        Coordinates coordinates = _plot.GetCoordinates(mouse, xAxis, _overlay.Axes.YAxis);
+        double position = IsVertical
+            ? xAxis.GetCoordinate(cursorPixel, rect)
+            : index == 0 ? _cursorA : _cursorB;
+        if (IsVertical) _cursorTargets[index] = target?.Id;
         // 在线上拖动保留点击偏移；边缘手柄则将视野外光标带回鼠标位置。
         _dragOffset = visible ? position - (IsVertical ? coordinates.X : coordinates.Y) : 0;
         MoveDraggedCursor(mouse);
@@ -130,7 +140,8 @@ internal sealed class CurveMeasurementController : IDisposable
         float scale = (float)_plot.ScaleFactor;
         Pixel clamped = new(Math.Clamp(mouse.X / scale, rect.Left, rect.Right),
             Math.Clamp(mouse.Y / scale, rect.Top, rect.Bottom));
-        Coordinates coordinates = _plot.GetCoordinates(clamped.Multiply(scale), _overlay.Axes.XAxis, _overlay.Axes.YAxis);
+        var xAxis = IsVertical ? CursorTarget(_dragIndex)?.XAxis ?? _overlay.Axes.XAxis : _overlay.Axes.XAxis;
+        Coordinates coordinates = _plot.GetCoordinates(clamped.Multiply(scale), xAxis, _overlay.Axes.YAxis);
         double position = (IsVertical ? coordinates.X : coordinates.Y) + _dragOffset;
         if (!double.IsFinite(position)) return;
         if (_dragIndex == 0) _cursorA = position;
@@ -142,29 +153,35 @@ internal sealed class CurveMeasurementController : IDisposable
     /// <summary>采样、选择或坐标轴变化时更新；返回测量层或读数是否发生变化。</summary>
     public bool Update()
     {
+        if (_mode == CurveMeasurementMode.None && _readout == CurveMeasurementReadout.Empty)
+            return false;
+
         CurveMeasurementTarget? selected = _getSelectedTarget();
-        CurveMeasurementTarget? reference = _getReferenceTarget();
+        CurveMeasurementTarget? reference = selected ?? _getReferenceTarget();
         IYAxis yAxis = reference?.YAxis ?? _plot.Axes.Left;
-        bool changed = !ReferenceEquals(_overlay.Axes.YAxis, yAxis);
+        IXAxis xAxis = reference?.XAxis ?? _plot.Axes.Bottom;
+        bool changed = !ReferenceEquals(_overlay.Axes.YAxis, yAxis) || !ReferenceEquals(_overlay.Axes.XAxis, xAxis);
+        _overlay.Axes.XAxis = xAxis;
         _overlay.Axes.YAxis = yAxis;
 
         PixelRect rect = _plot.LastRender.DataRect;
         bool hasLayout = rect.Width > 0 && rect.Height > 0;
         if (_initializeCursors && hasLayout)
         {
-            double start = IsVertical ? _plot.Axes.Bottom.Min : yAxis.Min;
-            double end = IsVertical ? _plot.Axes.Bottom.Max : yAxis.Max;
+            double start = IsVertical ? xAxis.Min : yAxis.Min;
+            double end = IsVertical ? xAxis.Max : yAxis.Max;
             if (double.IsFinite(start) && double.IsFinite(end) && start != end)
             {
                 _cursorA = start + (end - start) / 3;
                 _cursorB = start + (end - start) * 2 / 3;
+                _cursorTargets[0] = _cursorTargets[1] = reference?.Id;
                 _initializeCursors = false;
             }
         }
 
         var state = new CurveMeasurementOverlayState(_initializeCursors ? CurveMeasurementMode.None : _mode,
             CursorA: _cursorA, CursorB: _cursorB);
-        string target = reference == null ? "" : "曲线：" + reference.Label;
+        string target = reference == null ? "" : $"通道 {reference.ChannelId} · {reference.Label}";
         CurveMeasurementReadout readout;
         bool hasMouse = _mouse is { } mouse && hasLayout && rect.Contains(mouse.Divide((float)_plot.ScaleFactor));
         Coordinates coordinates = hasMouse
@@ -183,7 +200,7 @@ internal sealed class CurveMeasurementController : IDisposable
                 Coordinates? nearest = null;
                 if (nearestStatus.Length == 0 && hasMouse)
                 {
-                    double xUnits = Math.Abs(_plot.Axes.Bottom.GetCoordinateDistance(1 / (float)_plot.ScaleFactor, rect));
+                    double xUnits = Math.Abs(selected!.XAxis.GetCoordinateDistance(1 / (float)_plot.ScaleFactor, rect));
                     double yUnits = Math.Abs(selected!.YAxis.GetCoordinateDistance(1 / (float)_plot.ScaleFactor, rect));
                     if (CurveMeasurementQuery.TryGetNearestPoint(selected.History, coordinates.X, coordinates.Y,
                         xUnits, yUnits, NearestPointRadius, out int index, out double value))
@@ -194,32 +211,38 @@ internal sealed class CurveMeasurementController : IDisposable
                     else nearestStatus = "鼠标附近没有采样点";
                 }
                 else if (nearestStatus.Length == 0) nearestStatus = "靠近所选曲线查看最近采样点";
-                readout = new("曲线最近点", selected == null ? "" : "曲线：" + selected.Label,
+                readout = new("曲线最近点", selected == null ? "" : $"通道 {selected.ChannelId} · {selected.Label}",
                     FormatXY("", nearest), "", "", "", nearestStatus);
                 break;
             case CurveMeasurementMode.VerticalCursors:
-                Coordinates? first = null;
-                Coordinates? second = null;
-                string verticalStatus = GetSelectedTargetStatus(selected);
-                if (!_initializeCursors && verticalStatus.Length == 0)
+                var targetA = CursorTarget(0);
+                var targetB = CursorTarget(1);
+                double? valueA = GetCursorValue(targetA, _cursorA);
+                double? valueB = GetCursorValue(targetB, _cursorB);
+                double displayA = ToOverlayX(targetA, _cursorA, rect);
+                double displayB = ToOverlayX(targetB, _cursorB, rect);
+                state = state with
                 {
-                    if (CurveMeasurementQuery.TryGetIntersection(selected!.History, _cursorA, out double firstY)) first = new(_cursorA, firstY);
-                    if (CurveMeasurementQuery.TryGetIntersection(selected.History, _cursorB, out double secondY)) second = new(_cursorB, secondY);
-                    if (first == null || second == null) verticalStatus = "部分光标处无有效曲线交点";
-                }
-                state = state with { IntersectionA = first, IntersectionB = second };
-                readout = new("垂直光标测量", selected == null ? "" : "曲线：" + selected.Label,
-                    FormatCursorXY("A", _cursorA, first), FormatCursorXY("B", _cursorB, second),
-                    "ΔX (B − A) = " + Format(_initializeCursors ? null : _cursorB - _cursorA),
-                    "ΔY (B − A) = " + Format(first is { } a && second is { } b ? b.Y - a.Y : null),
-                    AppendViewportStatus(verticalStatus, rect));
+                    CursorA = displayA, CursorB = displayB,
+                    IntersectionA = GetOverlayPoint(targetA, displayA, valueA, rect),
+                    IntersectionB = GetOverlayPoint(targetB, displayB, valueB, rect)
+                };
+                bool sameChannel = targetA != null && targetA.ChannelId == targetB?.ChannelId;
+                string verticalStatus = targetA == null && targetB == null ? "请在左侧选择一条曲线"
+                    : valueA == null || valueB == null ? "部分光标处无有效曲线交点" : "";
+                readout = new("垂直光标测量", "",
+                    FormatCursorXY("A", targetA, _cursorA, valueA), FormatCursorXY("B", targetB, _cursorB, valueB),
+                    sameChannel ? "ΔX (B − A) = " + Format(_initializeCursors ? null : _cursorB - _cursorA) : "",
+                    targetA?.Id == targetB?.Id && valueA.HasValue && valueB.HasValue
+                        ? "ΔY (B − A) = " + Format(valueB.Value - valueA.Value) : "",
+                    AppendViewportStatus(verticalStatus, rect, state));
                 break;
             case CurveMeasurementMode.HorizontalCursors:
                 readout = new("水平光标测量", target,
                     "A  Y = " + Format(_initializeCursors ? null : _cursorA),
                     "B  Y = " + Format(_initializeCursors ? null : _cursorB), "",
                     "ΔY (B − A) = " + Format(_initializeCursors ? null : _cursorB - _cursorA),
-                    AppendViewportStatus("", rect));
+                    AppendViewportStatus("", rect, state));
                 break;
             default:
                 readout = CurveMeasurementReadout.Empty;
@@ -237,21 +260,39 @@ internal sealed class CurveMeasurementController : IDisposable
         return changed;
     }
 
-    private string FormatCursorXY(string label, double x, Coordinates? point) =>
-        label + "  X = " + Format(_initializeCursors ? null : x) + "\n    Y = " + Format(point?.Y);
+    private CurveMeasurementTarget? CursorTarget(int index) =>
+        _cursorTargets[index] is { } id ? _findTarget(id) : _getReferenceTarget();
 
-    private string AppendViewportStatus(string status, PixelRect rect)
+    private double? GetCursorValue(CurveMeasurementTarget? target, double x) =>
+        !_initializeCursors && target is { IsVisible: true } &&
+        CurveMeasurementQuery.TryGetIntersection(target.History, x, out double y) ? y : null;
+
+    private double ToOverlayX(CurveMeasurementTarget? target, double x, PixelRect rect) =>
+        target == null || ReferenceEquals(target.XAxis, _overlay.Axes.XAxis) || rect.Width <= 0
+            ? x : _overlay.Axes.XAxis.GetCoordinate(target.XAxis.GetPixel(x, rect), rect);
+
+    private Coordinates? GetOverlayPoint(CurveMeasurementTarget? target, double x, double? y, PixelRect rect)
+    {
+        if (target == null || y is not { } value) return null;
+        return new(x, ReferenceEquals(target.YAxis, _overlay.Axes.YAxis) || rect.Height <= 0
+            ? value : _overlay.Axes.YAxis.GetCoordinate(target.YAxis.GetPixel(value, rect), rect));
+    }
+
+    private string FormatCursorXY(string label, CurveMeasurementTarget? target, double x, double? y) =>
+        label + (target == null ? "" : $"  通道 {target.ChannelId}") +
+        "  X = " + Format(_initializeCursors || target == null ? null : x) + "\n    Y = " + Format(y);
+
+    private string AppendViewportStatus(string status, PixelRect rect, CurveMeasurementOverlayState state)
     {
         if (_initializeCursors) return "等待图表显示后初始化光标";
         List<string> messages = [];
         if (status.Length > 0) messages.Add(status);
+        IAxis axis = IsVertical ? _overlay.Axes.XAxis : _overlay.Axes.YAxis;
         for (int i = 0; i < 2; i++)
         {
-            double position = i == 0 ? _cursorA : _cursorB;
-            double minimum = IsVertical ? _plot.Axes.Bottom.Min : _overlay.Axes.YAxis.Min;
-            double maximum = IsVertical ? _plot.Axes.Bottom.Max : _overlay.Axes.YAxis.Max;
-            if (position >= Math.Min(minimum, maximum) && position <= Math.Max(minimum, maximum)) continue;
-            float pixel = IsVertical ? _plot.Axes.Bottom.GetPixel(position, rect) : _overlay.Axes.YAxis.GetPixel(position, rect);
+            double position = i == 0 ? state.CursorA : state.CursorB;
+            if (position >= Math.Min(axis.Min, axis.Max) && position <= Math.Max(axis.Min, axis.Max)) continue;
+            float pixel = axis.GetPixel(position, rect);
             string edge = IsVertical ? (pixel < rect.Left ? "左" : "右") : (pixel < rect.Top ? "上" : "下");
             messages.Add($"{(i == 0 ? "A" : "B")} 在视野{edge}侧，可拖动边缘标记找回");
         }

@@ -17,8 +17,14 @@ public sealed class SerialConnectionOptions
     public int TurnaroundDelayMilliseconds { get; }
     public bool HasLocalEcho { get; }
     public int TimeoutMilliseconds { get; }
-    public double BitsPerCharacter => 1 + 8 + (Parity == Parity.None ? 0 : 1) +
-        (StopBits == StopBits.OnePointFive ? 1.5 : StopBits == StopBits.Two ? 2 : 1);
+    public double BitsPerCharacter => GetBitsPerCharacter(Parity, StopBits);
+    internal double SuggestedReceiveBytesPerSecond => GetSuggestedReceiveBudget(BaudRate, Parity, StopBits);
+
+    private static double GetBitsPerCharacter(Parity parity, StopBits stopBits) => 1 + 8 + (parity == Parity.None ? 0 : 1) +
+        (stopBits == StopBits.OnePointFive ? 1.5 : stopBits == StopBits.Two ? 2 : 1);
+
+    internal static double GetSuggestedReceiveBudget(int baudRate, Parity parity, StopBits stopBits) =>
+        0.8 * baudRate / GetBitsPerCharacter(parity, stopBits);
 
     public SerialConnectionOptions(SerialConfig config)
     {

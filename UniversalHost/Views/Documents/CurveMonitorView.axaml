@@ -106,7 +106,7 @@
                     Cursor="Hand"/>
                 <MenuItem
                     Header="🔍"
-                    ToolTip.Tip="自动更新Y轴自动适应，X轴恢复最大记录长度（E）"
+                    ToolTip.Tip="Y 轴随数据自动调整，开启时恢复各通道的完整横轴（E）"
                     Classes="toolbar-icon-button axis-auto-scale"
                     ToggleType="CheckBox"
                     IsChecked="{Binding CurvesLayout.IsYAxisAutoScaleEnabled, Mode=TwoWay}"

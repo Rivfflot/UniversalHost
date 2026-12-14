@@ -4,15 +4,16 @@ using ReactiveUI.Binding;
 using ReactiveUI.SourceGenerators;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models;
@@ -27,6 +28,7 @@ public partial class GlobalStatus : ReactiveObject
     // 定义您需要绑定到 UI 的全局状态属性
     [Reactive] private bool _isProjectOpened = false;
     [Reactive] private bool _isMonitoring = false;
+    [Reactive] private bool _isMonitorBusy;
     [Reactive] private bool _isConnected = false;
     [Reactive] private bool _isXcpSessionActive = false;
     [Reactive] private bool _isIapRunning = false;
@@ -37,6 +39,9 @@ public partial class GlobalStatus : ReactiveObject
     public bool CanEditMonitorSymbol => _canEditMonitorSymbol.Value;
     private readonly ObservableAsPropertyHelper<bool> _canEditFirmwareSymbols;
     public bool CanEditFirmwareSymbols => _canEditFirmwareSymbols.Value;
+
+    private readonly ObservableAsPropertyHelper<bool> _canStopMonitor;
+    public bool CanStopMonitor => _canStopMonitor.Value;
 
     private readonly ObservableAsPropertyHelper<bool> _canStartMonitor;
     public bool CanStartMonitor => _canStartMonitor.Value;
@@ -69,7 +74,8 @@ public partial class GlobalStatus : ReactiveObject
         this.WhenAnyValue(
                 x => x.IsProjectOpened,
                 x => x.IsMonitoring,
-                (opened, monitoring) => opened && !monitoring)
+                x => x.IsMonitorBusy,
+                (opened, monitoring, busy) => opened && !monitoring && !busy)
             .ToProperty(this,
                         x => x.CanEditMonitorSymbol,
                         out _canEditMonitorSymbol);
@@ -79,16 +85,21 @@ public partial class GlobalStatus : ReactiveObject
                 x => x.IsConnected,
                 x => x.IsXcpSessionActive,
                 x => x.IsMonitoring,
-                (opened, connected, xcpActive, monitoring) => opened && !connected && !xcpActive && !monitoring)
+                x => x.IsMonitorBusy,
+                (opened, connected, xcpActive, monitoring, busy) => opened && !connected && !xcpActive && !monitoring && !busy)
             .ToProperty(this, x => x.CanEditFirmwareSymbols, out _canEditFirmwareSymbols);
 
         this.WhenAnyValue(
                 x => x.IsConnected,
                 x => x.IsMonitoring,
-                (connected, monitoring) => connected && !monitoring)
+                x => x.IsMonitorBusy,
+                (connected, monitoring, busy) => connected && !monitoring && !busy)
             .ToProperty(this,
                         x => x.CanStartMonitor,
                         out _canStartMonitor);
+        this.WhenAnyValue(x => x.IsMonitoring, x => x.IsMonitorBusy, (monitoring, busy) => monitoring && !busy)
+            .ToProperty(this, x => x.CanStopMonitor, out _canStopMonitor);
+
     }
 }
 public class ProjectSaveService : ReactiveObject
@@ -231,7 +242,9 @@ public class ProjectSaveService : ReactiveObject
     // 仅调整保存快照：另存为到其他目录时继续指向原文件，不修改当前工程设置。
     private static JsonNode CreateSettingsSnapshot(ProjectSettings settings, string sourcePath, string targetPath)
     {
-        var snapshot = JsonSerializer.SerializeToNode(settings, _jsonOptions)!;
+        JsonNode snapshot;
+        lock (settings.MonitorConfig.SyncRoot)
+            snapshot = JsonSerializer.SerializeToNode(settings, _jsonOptions)!;
         snapshot[nameof(ProjectSettings.IapConfig)]![nameof(IapConfig.IapFilePath)] =
             ProjectFilePathService.RebasePath(settings.IapConfig.IapFilePath, sourcePath, targetPath);
         var symbolPaths = new JsonArray();
@@ -242,6 +255,8 @@ public class ProjectSaveService : ReactiveObject
         // This changes only the serialized copy, never the loaded access layout.
         foreach (var row in snapshot[nameof(ProjectSettings.DeviceConfig)]!["FirmwareSnapshots"]!.AsArray())
             row!["SourcePath"] = ProjectFilePathService.RebasePath(row["SourcePath"]!.GetValue<string>(), sourcePath, targetPath);
+        foreach (var row in snapshot[nameof(ProjectSettings.CalibrateConfig)]!["CalibratedSymbols"]!.AsArray())
+            row!.AsObject().Remove(nameof(UserSymbolInfo.ChannelId));
         foreach (var rows in new[]
         {
             snapshot[nameof(ProjectSettings.MonitorConfig)]!["MonitoredSymbols"]!.AsArray(),
@@ -281,6 +296,9 @@ public class ProjectSaveService : ReactiveObject
     {
         var settings = ReadJsonEntry<ProjectSettings>(archive.GetEntry(SettingsEntryName))
             ?? throw new InvalidDataException("读取设置错误");
+        if (settings.MonitorConfig == null)
+            throw new InvalidDataException("工程缺少监控设置。");
+        settings.MonitorConfig.ValidateChannels();
         var context = ReadJsonEntry<DockableRegistry.ContextSaveClass>(archive.GetEntry(ContextEntryName));
 
         IRootDock? layout = null;
@@ -376,43 +394,78 @@ public static class DataSaveService
     }
     public static string SaveToCsv(IReadOnlyList<SymbolRuntime> runtimes, string fileName)
     {
-#if DEBUG
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-#endif
         string savePath = Path.Combine(Path.GetDirectoryName(ProjectSaveService.Instance.ProjectFilePath)!,
                                                       $"{fileName}_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
 
-        using var fs = new FileStream(
-                                    savePath,
-                                    FileMode.Create,
-                                    FileAccess.Write,
-                                    FileShare.Read,
-                                    bufferSize: 131072,
-                                    useAsync: true);
+        WriteCsv(runtimes, savePath);
+        return savePath;
+    }
 
-        using var writer = new StreamWriter(fs, new UTF8Encoding(false), 131072);
+    internal sealed record ChannelFile([property: JsonPropertyName("channelId")] ushort ChannelId,
+        [property: JsonPropertyName("path")] string Path);
+    internal sealed record ChannelFailure([property: JsonPropertyName("channelId")] ushort ChannelId,
+        [property: JsonPropertyName("reason")] string Reason);
+    internal sealed record ExportResult([property: JsonPropertyName("files")] ChannelFile[] Files,
+        [property: JsonPropertyName("failures")] ChannelFailure[] Failures)
+    {
+        [JsonPropertyName("status")]
+        public string Status => Failures.Length == 0 ? "ok" : Files.Length == 0 ? "failed" : "partial";
+        [JsonPropertyName("path"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Path => Files.Length == 1 ? Files[0].Path : null;
+    }
 
-        List<string> names = [];
+    internal static async Task<ExportResult> ExportMonitorAsync()
+    {
+        MonitoringConfiguration.EnsureEditable();
+        using var operation = MonitoringConfiguration.BeginOperation();
+        var runtimes = SymbolRuntimeService.MonitorSymbolRuntimesSource.Items.ToArray();
+        var directory = Path.GetDirectoryName(ProjectSaveService.Instance.ProjectFilePath)!;
+        var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", System.Globalization.CultureInfo.InvariantCulture);
+        return await Task.Run(() => SaveMonitorChannels(runtimes, directory, stamp));
+    }
 
-        int maxLen = 0;
-        foreach (var item in runtimes)
+    internal static ExportResult SaveMonitorChannels(IReadOnlyList<SymbolRuntime> runtimes, string directory, string stamp)
+    {
+        var groups = runtimes.GroupBy(runtime => runtime.Symbol.ChannelId)
+            .Where(group => group.Any(runtime => runtime.SampleHistory.Count != 0))
+            .OrderBy(group => group.Key).ToArray();
+        if (groups.Length == 0) throw new InvalidOperationException("暂无采样数据");
+
+        List<ChannelFile> files = [];
+        List<ChannelFailure> failures = [];
+        foreach (var group in groups)
         {
-            names.Add(GetCsvVariableName(item.Symbol.Name));
-
-            if (item.SampleHistory.Count > maxLen)
+            string path = Path.Combine(directory, $"data_{stamp}_ch{group.Key}.csv");
+            string temporary = Path.Combine(directory, $".{Guid.NewGuid():N}.csv.tmp");
+            try
             {
-                maxLen = item.SampleHistory.Count;
+                WriteCsv(group.OrderBy(runtime => runtime.Symbol.Id).ToArray(), temporary);
+                File.Move(temporary, path);
+                files.Add(new(group.Key, path));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failures.Add(new(group.Key, ex.Message));
+                try { File.Delete(temporary); }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                    LogService.ForModule(LogModule.Monitoring).Warning(cleanup, "清理监控 CSV 临时文件失败 {Path}", temporary);
+                }
             }
         }
+        return new(files.ToArray(), failures.ToArray());
+    }
 
-        if (maxLen == 0) throw new NotImplementedException("当前历史数据为空");
+    private static void WriteCsv(IReadOnlyList<SymbolRuntime> runtimes, string savePath)
+    {
+        int maxLen = runtimes.Count == 0 ? 0 : runtimes.Max(runtime => runtime.SampleHistory.Count);
+        if (maxLen == 0) throw new InvalidOperationException("暂无采样数据");
 
-        string firstLine = string.Join(",", names);
-
-        writer.WriteLine(firstLine);
-
-        StringBuilder rowBuilder = new StringBuilder();
-
+        using var fs = new FileStream(savePath, FileMode.Create, FileAccess.Write,
+            FileShare.Read, bufferSize: 131072);
+        using var writer = new StreamWriter(fs, new UTF8Encoding(false), 131072);
+        writer.WriteLine(string.Join(",", runtimes.Select(runtime => GetCsvVariableName(runtime.Symbol.Name))));
+        var rowBuilder = new StringBuilder();
         for (int i = 0; i < maxLen; i++)
         {
             rowBuilder.Clear();
@@ -420,17 +473,14 @@ public static class DataSaveService
             for (int j = 0; j < runtimes.Count; j++)
             {
                 if (j > 0) rowBuilder.Append(',');
-                rowBuilder.Append(runtimes[j].GetValueHistoryIndexString(i));
+                var value = runtimes[j].GetValueHistoryIndexString(i);
+                if (value != null && value.AsSpan().IndexOfAny(",\"\r\n") >= 0)
+                    rowBuilder.Append('"').Append(value.Replace("\"", "\"\"")).Append('"');
+                else
+                    rowBuilder.Append(value);
             }
 
-            writer.WriteLine(rowBuilder.ToString());
+            writer.WriteLine(rowBuilder);
         }
-
-        writer.Flush();
-#if DEBUG
-        watch.Stop();
-        Debug.WriteLine($"写入CSV耗时: {watch.ElapsedMilliseconds} ms");
-#endif
-        return savePath;
     }
 }

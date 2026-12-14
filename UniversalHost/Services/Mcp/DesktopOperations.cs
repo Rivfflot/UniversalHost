@@ -1,5 +1,6 @@
 using DynamicData;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -17,7 +18,6 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
 {
     private static GlobalStatus State => GlobalStatus.Instance;
     private static ProjectSettings Settings => ProjectSaveService.Instance.Settings;
-    private static bool _changingMonitor;
 
     internal async Task<object> InvokeAsync(DesktopOperation operationId, JsonElement args, CancellationToken token)
     {
@@ -25,7 +25,8 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
         if (_switching) throw new InvalidOperationException("工程切换中");
         if (operation is "desktop_status" or "symbol_search" or "symbol_files" or "device_settings" or
             "serial_ports" or "monitor_samples" or "variable_list" or "window_list" or "curve_list" or
-            "user_commands" or "log_query" or "iap_status" or "curve_compare")
+            "monitor_channel_list" or "user_commands" or "log_query" or "iap_status" or "curve_compare" ||
+            operation == "curve_x_axis_range" && (args.Optional("action") is null or "get"))
             return await DispatchAsync(operation, args, token);
         try
         {
@@ -60,16 +61,47 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                     args.Text("path"), args.Flag("calibration"));
                 return new { added.Id, added.Name, added.MemberPath };
             case "variable_list":
-                var variables = args.Flag("calibration") ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
-                return variables.Items.Select(s => new { s.Id, s.Name, s.SourceKey, s.RootName, s.MemberPath,
-                    s.ActualAddressHex, s.Alias, s.Offset, s.MinValue, s.MaxValue, s.BitAliasesStorage, type = s.DataType.ToString(), s.IsMonitored }).ToArray();
+                bool calibration = args.Flag("calibration");
+                int? channelId = args.OptionalNumber("channelId");
+                if (channelId.HasValue)
+                {
+                    if (calibration) throw new ArgumentException("通道筛选适用于监控变量。");
+                    MonitoringConfiguration.GetChannel(channelId.Value);
+                }
+                var variables = calibration ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
+                return variables.Items.Where(MonitoringConfiguration.VariableFilter(channelId, args.Optional("query")))
+                    .Select(s => new { s.Id, s.Name, s.SourceKey, s.RootName, s.MemberPath,
+                        s.ActualAddressHex, s.Alias, s.Offset, s.MinValue, s.MaxValue, s.BitAliasesStorage,
+                        type = s.DataType.ToString(), s.IsMonitored, channelId = calibration ? (ushort?)null : s.ChannelId }).ToArray();
             case "monitor_collect":
-                FirmwareSymbolService.EnsureSymbolEditable();
-                Settings.MonitorConfig.MonitoredSymbols.KeyValues[args.Id()].IsMonitored = args.Flag("enabled");
+                MonitoringConfiguration.SetEnabled([MonitoringConfiguration.GetVariable(args.Id())], args.Flag("enabled"));
                 break;
+            case "monitor_channel_list":
+                var statistics = MonitoringConfiguration.StatisticsByChannel();
+                return MonitoringConfiguration.Current.Channels.Items.OrderBy(channel => channel.ChannelId)
+                    .Select(channel =>
+                    {
+                        var (count, bytes, frame) = statistics.GetValueOrDefault(channel.ChannelId, (0, 0, 0));
+                        return new { channelId = channel.ChannelId, alias = channel.Alias, description = channel.Description, samples = channel.Samples,
+                            variableCount = count, variableBytes = bytes, frameBytes = frame,
+                            frameBytesIsUpperBound = frame > 0 && Settings.DeviceConfig.Mode == CommunicationMode.Serial };
+                    }).ToArray();
+            case "monitor_channel_add":
+                return ChannelResult(MonitoringConfiguration.Add(args.Number("channelId"), args.Optional("alias"),
+                    args.Optional("description"), args.OptionalNumber("samples")));
+            case "monitor_channel_update":
+                return ChannelResult(MonitoringConfiguration.Update(args.Number("channelId"), args.Optional("alias"),
+                    args.Optional("description"), args.OptionalNumber("samples")));
+            case "monitor_channel_delete":
+                return new { channelId = args.Number("channelId"), moved = MonitoringConfiguration.Delete(args.Number("channelId")) };
+            case "monitor_variable_assign":
+                MonitoringConfiguration.Assign(args.Id(), args.Number("channelId"));
+                return new { id = args.Id(), channelId = args.Number("channelId") };
             case "curve_list":
                 return DockableRegistry.CurveMonitorDocuments.Values.Select(v => new { window = v.Id,
-                    selected = v.CurvesLayout.CurvesSource.Items.Select(x => x.Id).ToArray() }).ToArray();
+                    selected = v.CurvesLayout.CurvesSource.Items.Select(x => x.Id).ToArray(),
+                    curves = v.CurvesLayout.CurvesSource.Items.Select(x =>
+                        new { x.Id, channelId = x.Runtime.Symbol.ChannelId }).ToArray() }).ToArray();
             case "curve_create":
                 var panel = main.Factory.GetOrCreateCurveMonitorDocument(Guid.NewGuid().ToString());
                 main.AddPanelToTab(panel);
@@ -90,18 +122,26 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                 await SetMonitoringAsync(operation == "monitor_start", OperationSource.Mcp);
                 break;
             case "monitor_samples":
-                var runtime = SymbolRuntimeService.MonitorSymbolRuntimesSource.KeyValues[args.Id()];
-                int end = runtime.SampleHistory.Count;
-                int count = Math.Min(end, Math.Clamp(args.Number("limit"), 1, 2048));
-                return new { count, samples = Enumerable.Range(end - count, count).Select(runtime.GetValueHistoryIndexString).ToArray() };
+                var variable = MonitoringConfiguration.GetVariable(args.Id());
+                var lookup = SymbolRuntimeService.MonitorSymbolRuntimesSource.Lookup(variable.Id);
+                string?[] samples = [];
+                if (lookup.HasValue)
+                {
+                    var runtime = lookup.Value;
+                    int end = runtime.SampleHistory.Count;
+                    int count = Math.Min(end, Math.Clamp(args.Number("limit"), 1, 2048));
+                    samples = Enumerable.Range(end - count, count).Select(runtime.GetValueHistoryIndexString).ToArray();
+                }
+                return new { id = variable.Id, channelId = variable.ChannelId, count = samples.Length, samples };
             case "monitor_export":
-                if (State.IsMonitoring) throw new InvalidOperationException("请先停止监控再保存数据");
-                var items = SymbolRuntimeService.MonitorSymbolRuntimesSource.Items;
-                return new { path = await Task.Run(() => DataSaveService.SaveToCsv(items, "data")) };
+                return await DataSaveService.ExportMonitorAsync();
             default: return await InvokeProjectToolAsync(operation, args, token);
         }
         return new { status = "ok" };
     }
+
+    private static object ChannelResult(MonitorChannel channel) =>
+        new { channelId = channel.ChannelId, alias = channel.Alias, description = channel.Description, samples = channel.Samples };
 
     private static object SearchSymbols(string query, int offset, int limit)
     {
@@ -136,27 +176,23 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
     {
         await XcpService.ConnectAsync();
         foreach (var runtime in SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items)
-        {
             runtime.ClearHistory();
-            runtime.ValueString = string.Empty;
-        }
     }
 
     internal static async Task SetMonitoringAsync(bool start, OperationSource source)
     {
-        if (_changingMonitor) throw new InvalidOperationException("监控状态切换中");
         var client = XcpService.Client ?? throw new InvalidOperationException("未连接设备");
-        _changingMonitor = true;
+        if (start ? !State.CanStartMonitor : !State.CanStopMonitor)
+            throw new InvalidOperationException(start ? "当前状态不能开始监控" : "当前状态不能停止监控");
+        using var transition = MonitoringConfiguration.BeginOperation();
         string operation = start ? "monitor_start" : "monitor_stop";
         try
         {
             if (start)
             {
-                if (!State.CanStartMonitor) throw new InvalidOperationException("当前状态不能开始监控");
-                var items = SymbolRuntimeService.MonitorSymbolRuntimesSource.Items.ToArray();
-                if (items.Length is 0 or > 255) throw new InvalidOperationException("请选择 1 至 255 个采集变量");
-                foreach (var item in items) item.ClearHistory();
-                await client.StartDaq(items);
+                if (FirmwareImportCoordinator.Instance.IsBusy)
+                    throw new InvalidOperationException("请等待固件解析完成。");
+                await client.StartDaq(SymbolRuntimeService.MonitorSymbolRuntimesSource.Items.ToArray());
             }
             else await client.StopDaq();
             DesktopAccess.Audit(source, operation, "ok").Information("监控状态切换完成");
@@ -166,7 +202,6 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
             if (source == OperationSource.Ui) DesktopAccess.Audit(source, operation, "failed").Warning("监控状态切换失败 {Reason}", ex.Message);
             throw;
         }
-        finally { _changingMonitor = false; }
     }
 }
 
@@ -178,5 +213,7 @@ internal static class PipeArguments
         args.TryGetProperty(name, out var value) ? value.GetString() : null;
     public static bool Flag(this JsonElement args, string name) => args.GetProperty(name).GetBoolean();
     public static int Number(this JsonElement args, string name) => args.GetProperty(name).GetInt32();
+    public static int? OptionalNumber(this JsonElement args, string name) =>
+        args.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetInt32() : null;
     public static Guid Id(this JsonElement args) => args.GetProperty("id").GetGuid();
 }

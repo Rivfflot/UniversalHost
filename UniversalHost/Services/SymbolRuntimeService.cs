@@ -21,30 +21,34 @@ public static class SymbolRuntimeService
                                                    new SourceCache<SymbolRuntime, Guid>(x => x.Symbol.Id);
     public static SourceCache<SymbolRuntime, Guid> CalibrateSymbolRuntimesSource => _calibrateSymbolRuntimesSource;
 
-    static SymbolRuntimeService() { }
-    private static void RebuildMonitorSymbolRuntime(Guid id)
+    private static void SynchronizeMonitorRuntimes(MonitorConfig config)
     {
-        var symbolRuntime = _monitorSymbolRuntimesSource.Lookup(id);
-        if (symbolRuntime.HasValue)
+        var configured = config.MonitoredSymbols.Items.Where(symbol => symbol.IsMonitored).ToDictionary(symbol => symbol.Id);
+        var replaced = new HashSet<Guid>();
+        _monitorSymbolRuntimesSource.Edit(cache =>
         {
-            var newRuntime = SymbolRuntime.CreateSymbolRuntime(symbolRuntime.Value.Symbol,
-                                                ProjectSaveService.Instance.Settings.MonitorConfig.MaxSaveLen);
-            _monitorSymbolRuntimesSource.AddOrUpdate(newRuntime);
-
-            //更新后刷新UI。只刷新表格监控窗口。曲线监控窗口会监听Update事件并更新。
-            var gridMonitors = DockableRegistry.GridMonitorDocuments.Values
-                    .Where(x => x.KeysSource.Items.Contains(id));
-
-            foreach (var monitor in gridMonitors)
+            foreach (var id in cache.Keys.Except(configured.Keys).ToArray())
+                cache.Remove(id);
+            foreach (var symbol in configured.Values)
             {
-                monitor.RefreshDisplay();
+                int capacity = config.Channels.Lookup(symbol.ChannelId).Value.Samples;
+                var current = cache.Lookup(symbol.Id);
+                if (current.HasValue)
+                {
+                    var runtime = current.Value;
+                    if (ReferenceEquals(runtime.Symbol, symbol) && runtime.LayoutMatches && runtime.SampleHistory.Capacity == capacity)
+                        continue;
+                    replaced.Add(symbol.Id);
+                }
+                cache.AddOrUpdate(SymbolRuntime.CreateSymbolRuntime(symbol, capacity));
             }
-        }
-        else
-        {
-            return;
-        }
+        });
+        if (replaced.Count == 0) return;
+        foreach (var monitor in DockableRegistry.GridMonitorDocuments.Values)
+            if (monitor.KeysSource.Items.Any(replaced.Contains))
+                monitor.RefreshDisplay();
     }
+
     /// <summary>
     /// 读取工程文件后重建符号表运行时
     /// </summary>
@@ -55,87 +59,44 @@ public static class SymbolRuntimeService
         _monitorSymbolRuntimesSource.Clear();
         _calibrateSymbolRuntimesSource.Clear();
         //重建SourceCache
-        ProjectSaveService.Instance.Settings.MonitorConfig.MonitoredSymbols
-                    .Connect()
-                    .AutoRefresh(symbol => symbol.IsMonitored)
-                    .Filter(symbol => symbol.IsMonitored)
-                    .Transform(symbol => SymbolRuntime.CreateSymbolRuntime(symbol,
-                                                ProjectSaveService.Instance.Settings.MonitorConfig.MaxSaveLen))
-                    .PopulateInto(_monitorSymbolRuntimesSource)
-                    .DisposeWith(_disposables);
+        var monitor = ProjectSaveService.Instance.Settings.MonitorConfig;
+        monitor.Committed
+            .Where(changes => (changes & (MonitorConfigChange.Acquisition | MonitorConfigChange.Capacity)) != 0)
+            .StartWith(MonitorConfigChange.Capacity)
+            .Subscribe(changes =>
+            {
+                SynchronizeMonitorRuntimes(monitor);
+                if (changes.HasFlag(MonitorConfigChange.Acquisition))
+                    foreach (var runtime in _monitorSymbolRuntimesSource.Items)
+                        runtime.ClearHistory();
+            })
+            .DisposeWith(_disposables);
 
-        ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols
-                    .Connect()
-                    .Transform(symbol => SymbolRuntime.CreateSymbolRuntime(symbol, 3))
-                    .PopulateInto(_calibrateSymbolRuntimesSource)
-                    .DisposeWith(_disposables);
-        //DataType改变时重建改变的符号
-        ProjectSaveService.Instance.Settings.MonitorConfig.MonitoredSymbols
-                    .Connect()
-                    .AutoRefreshOnObservable(ObserveLayoutChanges)
-                    .WhereReasonsAre(ChangeReason.Refresh)
-                    .Subscribe(changes =>
-                    {
-                        foreach (var change in changes)
-                        {
-                            RebuildMonitorSymbolRuntime(change.Current.Id);
-                        }
-                    })
-                    .DisposeWith(_disposables);
-
-        ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols
-                   .Connect()
-                   .AutoRefreshOnObservable(ObserveLayoutChanges)
-                   .WhereReasonsAre(ChangeReason.Refresh)
-                   .Subscribe(changes =>
-                   {
-                       foreach (var change in changes)
-                       {
-                           var symbolRuntime = _calibrateSymbolRuntimesSource.Lookup(change.Current.Id);
-                           if (symbolRuntime.HasValue)
-                           {
-                               var newRuntime = SymbolRuntime.CreateSymbolRuntime(symbolRuntime.Value.Symbol, 3);
-                               _calibrateSymbolRuntimesSource.AddOrUpdate(newRuntime);
-                               //更新后刷新UI。
-                               var vms = DockableRegistry.GridCalibrateDocuments.Values
-                                       .Where(x => x.KeysSource.Items.Contains(change.Current.Id));
-
-                               foreach (var view in vms)
-                               {
-                                   view.RefreshDisplay();
-                               }
-                           }
-                           else
-                           {
-                               return;
-                           }
-                       }
-                   })
-                   .DisposeWith(_disposables);
+        ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Connect()
+            .AutoRefreshOnObservable(ObserveLayoutChanges)
+            .Transform(symbol => SymbolRuntime.CreateSymbolRuntime(symbol, 3), transformOnRefresh: true)
+            .PopulateInto(_calibrateSymbolRuntimesSource)
+            .DisposeWith(_disposables);
+        _calibrateSymbolRuntimesSource.Connect()
+            .OnItemUpdated((runtime, _) =>
+            {
+                foreach (var grid in DockableRegistry.GridCalibrateDocuments.Values)
+                    if (grid.KeysSource.Items.Contains(runtime.Symbol.Id))
+                        grid.RefreshDisplay();
+            })
+            .Subscribe()
+            .DisposeWith(_disposables);
 
         //ValueString 5Hz更新
-        Observable.Interval(TimeSpan.FromMilliseconds(200), System.Reactive.Concurrency.TaskPoolScheduler.Default)
-                   .Subscribe(_ =>
-                   {
-                       UpdateMonitoredSymbolsValueString();
-                   })
-                   .DisposeWith(_disposables);
+        Observable.Interval(TimeSpan.FromMilliseconds(200))
+            .Subscribe(_ =>
+            {
+                foreach (var runtime in _monitorSymbolRuntimesSource.Items)
+                    runtime.ValueToString();
+            })
+            .DisposeWith(_disposables);
     }
 
     private static IObservable<string?> ObserveLayoutChanges(UserSymbolInfo symbol) =>
-        symbol.Changed.Select(change => change.PropertyName).Where(name => name is
-            nameof(UserSymbolInfo.DataType) or nameof(UserSymbolInfo.Address) or nameof(UserSymbolInfo.Offset) or
-            nameof(UserSymbolInfo.Mode) or nameof(UserSymbolInfo.Access) or nameof(UserSymbolInfo.MemberPath) or
-            nameof(UserSymbolInfo.Definition) or nameof(UserSymbolInfo.Target));
-
-    private static void UpdateMonitoredSymbolsValueString()
-    {
-        if (_monitorSymbolRuntimesSource.Items is IList<SymbolRuntime> monitorSymbolRuntimesList)
-        {
-            for (int i = 0; i < monitorSymbolRuntimesList.Count; i++)
-            {
-                monitorSymbolRuntimesList[i].ValueToString();
-            }
-        }
-    }
+        symbol.Changed.Select(change => change.PropertyName).Where(UserSymbolInfo.AffectsLayout);
 }

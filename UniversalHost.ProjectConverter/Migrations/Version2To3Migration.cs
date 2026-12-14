@@ -1,0 +1,49 @@
+using System.IO.Compression;
+using System.Text.Json.Nodes;
+using UniversalHost.Models;
+
+namespace UniversalHost.ProjectConverter.Migrations;
+
+internal sealed class Version2To3Migration : IProjectMigration
+{
+    public int FromVersion => 2;
+    public int ToVersion => 3;
+
+    public async Task<IReadOnlyList<ProjectConversionRemoval>> ApplyAsync(
+        ZipArchive archive, string projectPath, CancellationToken token)
+    {
+        var settings = await ProjectJson.ReadAsync(archive, "settings.json", token);
+        if (!settings.ContainsKey("MonitorConfig"))
+            settings["MonitorConfig"] = new JsonObject();
+        if (settings["MonitorConfig"] is not JsonObject monitor)
+            throw new InvalidDataException("工程缺少有效的 MonitorConfig。");
+
+        int samples = ProjectMetadata.DefaultMonitorSamples;
+        if (monitor.TryGetPropertyValue("MaxSaveLen", out var length) &&
+            (length is not JsonValue value || !value.TryGetValue(out samples) ||
+             samples is < 1 or > ProjectMetadata.MaximumMonitorSamples))
+            throw new InvalidDataException($"通道 0 的历史长度 {length?.ToJsonString() ?? "null"} 无效，应为 1 至 {ProjectMetadata.MaximumMonitorSamples}。");
+
+        if (!monitor.ContainsKey("MonitoredSymbols"))
+            monitor["MonitoredSymbols"] = new JsonArray();
+        if (monitor["MonitoredSymbols"] is not JsonArray variables)
+            throw new InvalidDataException("工程缺少有效的 MonitoredSymbols。");
+        foreach (var variable in variables)
+        {
+            if (variable is not JsonObject entry)
+                throw new InvalidDataException("监控变量配置无效。");
+            entry["ChannelId"] = 0;
+        }
+
+        monitor["Channels"] = new JsonArray(new JsonObject
+        {
+            ["ChannelId"] = 0,
+            ["Alias"] = "",
+            ["Description"] = "",
+            ["Samples"] = samples
+        });
+        monitor.Remove("MaxSaveLen");
+        await ProjectJson.WriteAsync(archive, "settings.json", settings, token);
+        return [];
+    }
+}

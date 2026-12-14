@@ -35,6 +35,11 @@ internal sealed partial class DesktopTools
     public Task<JsonElement> CurveSelect(CancellationToken ct, string window, Guid id) =>
         desktop.CallAsync(DesktopOperation.CurveSelect, new { window, id }, ct);
 
+    [McpServerTool(Name = "curve_x_axis_range"), Description("按通道查询（get）、设置（set）或恢复自动横轴范围（auto）。")]
+    public Task<JsonElement> CurveXAxisRange(CancellationToken ct, string window, int channelId,
+        string action = "get", double? minimum = null, double? maximum = null) =>
+        desktop.CallAsync(DesktopOperation.CurveXAxisRange, new { window, channelId, action, minimum, maximum }, ct);
+
     [McpServerTool(Name = "curve_auto_scale"), Description("设置曲线 Y 轴自动适应。")]
     public Task<JsonElement> CurveAutoScale(CancellationToken ct, string window, bool enabled) =>
         desktop.CallAsync(DesktopOperation.CurveAutoScale, new { window, enabled }, ct);

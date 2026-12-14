@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using DynamicData;
 using DynamicData.Binding;
 using ReactiveUI;
@@ -23,6 +24,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Services;
+using UniversalHost.Services.Communication.Serial;
 using UniversalHost.Symbols;
 
 
@@ -46,19 +48,11 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         }
     }
 
-    private bool CanChangeSymbolList(bool calibrate = false)
+    private bool CanChangeCalibrateSymbols()
     {
-        try
-        {
-            if (!calibrate) FirmwareSymbolService.EnsureSymbolEditable();
-            if (ImportCoordinator.IsBusy) throw new InvalidOperationException("请等待固件解析完成");
-            return true;
-        }
-        catch (InvalidOperationException ex)
-        {
-            NotificationService.Show("变量访问设置", ex.Message, NotificationType.Warning);
-            return false;
-        }
+        if (!ImportCoordinator.IsBusy) return true;
+        NotificationService.Show("变量访问设置", "请等待固件解析完成", NotificationType.Warning);
+        return false;
     }
     private void AddSymbol(SymbolTableEntry row, bool calibrate)
     {
@@ -125,9 +119,15 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [Reactive] private UInt16? _udpRetryTimesTemp = 10;
 
     // 监控
-    [Reactive] private int? _maxSaveLenTemp;
-    [Reactive] private int _monitoredSymbolCount;
-    [Reactive] private long _monitoredSymbolsTotalSize;
+    private readonly MonitorChannelRow _allMonitorChannels = new(null);
+    private readonly DispatcherTimer _confirmChannelDeleteTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly ObservableCollection<MonitorChannelRow> _monitorChannels = [];
+    public ReadOnlyObservableCollection<MonitorChannelRow> MonitorChannels { get; }
+    [Reactive] private MonitorChannelRow[] _monitorChannelFilters = [];
+    [Reactive] private MonitorChannelRow? _selectedMonitorChannel;
+    [Reactive] private decimal? _newMonitorChannelId = 1;
+    [Reactive] private string? _monitorSerialBudget;
+
     public static IEnumerable<ScalarType> AvailableDataTypes => Enum.GetValues<ScalarType>();
     // 监控符号表
     [Reactive] private string _monitorSymbolSearchText = string.Empty;
@@ -189,76 +189,38 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                     .WitnessOn(RxSchedulers.MainThreadScheduler)
                     .Bind(out _filteredSymbols)
                     .Subscribe().DisposeWith(_disposables);
-        // 监控符号过滤逻辑
-        var monitorSymbolFilter = this.WhenValueChanged(x => x.MonitorSymbolSearchText)
-                                     .Throttle(TimeSpan.FromMilliseconds(100))
-                                     .Select(UserSymbolInfo.CreateUserSymbolInfoSearchFilter);
+        MonitorChannels = new(_monitorChannels);
+        _confirmChannelDeleteTimer.Tick += (_, _) => ResetChannelDeleteConfirmation();
+        SelectedMonitorChannel = _allMonitorChannels;
+        MonitorChannelFilters = [_allMonitorChannels];
+
+        var monitorSymbolFilter = this.WhenAnyValue(x => x.MonitorSymbolSearchText)
+            .Throttle(TimeSpan.FromMilliseconds(100))
+            .CombineLatest(this.WhenAnyValue(x => x.SelectedMonitorChannel),
+                (query, channel) => MonitoringConfiguration.VariableFilter(channel?.FilterId, query));
 
         ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.MonitorConfig.MonitoredSymbols)
-                           .Select(source => source.Connect())
-                           .Switch()
-                           .AutoRefresh(symbol => symbol.Alias, changeSetBuffer: TimeSpan.FromSeconds(1))
-                           .AutoRefresh(symbol => symbol.Description, changeSetBuffer: TimeSpan.FromSeconds(1))
-                           .Filter(monitorSymbolFilter)
-                           .WitnessOn(RxSchedulers.MainThreadScheduler)
-                           .Bind(out _filteredMonitorSymbols)
-                           .Subscribe().DisposeWith(_disposables);
+            .Select(source => source.Connect())
+            .Switch()
+            .AutoRefresh(symbol => symbol.ChannelId)
+            .AutoRefresh(symbol => symbol.Alias, changeSetBuffer: TimeSpan.FromMilliseconds(100))
+            .AutoRefresh(symbol => symbol.Description, changeSetBuffer: TimeSpan.FromMilliseconds(100))
+            .AutoRefresh(symbol => symbol.IsMonitored, changeSetBuffer: TimeSpan.FromMilliseconds(50))
+            .Filter(monitorSymbolFilter)
+            .WitnessOn(RxSchedulers.MainThreadScheduler)
+            .Bind(out _filteredMonitorSymbols)
+            .QueryWhenChanged(cache =>
+            {
+                int enabled = cache.Items.Count(symbol => symbol.IsMonitored);
+                return enabled == 0 ? false : enabled == cache.Count ? true : (bool?)null;
+            })
+            .Subscribe(state => SelectAllMonitorSymbolsBox = state)
+            .DisposeWith(_disposables);
 
-        // 按用户指定的数据类型统计已勾选的监控变量，不受搜索筛选影响。
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.MonitorConfig.MonitoredSymbols)
-                            .Select(source => source.Connect())
-                            .Switch()
-                            .AutoRefresh(symbol => symbol.IsMonitored)
-                            .AutoRefresh(symbol => symbol.DataType)
-                            .AutoRefresh(symbol => symbol.Access)
-                            .AutoRefresh(symbol => symbol.Target)
-                            .Filter(symbol => symbol.IsMonitored)
-                            .QueryWhenChanged(cache => (Count: cache.Count, TotalSize: cache.Items.Sum(symbol => symbol.DataType switch
-                            {
-                                ScalarType.Int16 or ScalarType.Uint16 => 2L,
-                                ScalarType.Int32 or ScalarType.Uint32 or ScalarType.Float32 => 4L,
-                                ScalarType.Int64 or ScalarType.Uint64 or ScalarType.Float64 => 8L,
-                                ScalarType.Boolean => symbol.StorageBits / 8L,
-                                _ => 1L, // Int8、Uint8、Boolean，以及运行时按 byte 处理的 Unknown。
-                            })))
-                            .WitnessOn(RxSchedulers.MainThreadScheduler)
-                            .Subscribe(statistics =>
-                            {
-                                MonitoredSymbolCount = statistics.Count;
-                                MonitoredSymbolsTotalSize = statistics.TotalSize;
-                            }).DisposeWith(_disposables);
-
-        // 在 ViewModel 初始化时，订阅列表变化以自动更新“全选框”的状态
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.MonitorConfig.MonitoredSymbols)
-                            .Select(source => source.Connect())
-                            .Switch()
-                            .AutoRefresh(symbol => symbol.IsMonitored, changeSetBuffer: TimeSpan.FromMilliseconds(100))
-                            .QueryWhenChanged(cache =>
-                            {
-                                var totalCount = cache.Count;
-                                if (totalCount == 0) return false;
-
-                                // 计算当前有多少项被勾选了
-                                var monitoredCount = cache.Items.Count(x => x.IsMonitored);
-
-                                if (monitoredCount == 0)
-                                {
-                                    return false; // 全不选
-                                }
-                                else if (monitoredCount == totalCount)
-                                {
-                                    return true; // 全选
-                                }
-                                else
-                                {
-                                    return (bool?)null; // 部分选择（第三态）
-                                }
-                            })
-                            .WitnessOn(RxSchedulers.MainThreadScheduler)
-                            .Subscribe(state =>
-                            {
-                                SelectAllMonitorSymbolsBox = state;
-                            }).DisposeWith(_disposables);
+        GlobalStatusInstance.WhenAnyValue(x => x.CanEditMonitorSymbol)
+            .Where(canEdit => !canEdit)
+            .WitnessOn(RxSchedulers.MainThreadScheduler)
+            .Subscribe(_ => ResetChannelDeleteConfirmation()).DisposeWith(_disposables);
         //CAL
         var calibrateSymbolFilter = this.WhenValueChanged(x => x.CalibrateSymbolSearchText)
                                      .Throttle(TimeSpan.FromMilliseconds(100))
@@ -370,8 +332,28 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         this.BindWithDefault(x => x.UdpTimeoutTemp, v => settings.UdpConfig.TimeoutMilliseconds = v, 50).DisposeWith(_projectSubscriptions);
         this.BindWithDefault(x => x.UdpRetryTimesTemp, v => settings.UdpConfig.RetryTimes = v, (UInt16)10).DisposeWith(_projectSubscriptions);
         // 监控
-        MaxSaveLenTemp = settings.MonitorConfig.MaxSaveLen;
-        this.BindWithDefault(x => x.MaxSaveLenTemp, v => settings.MonitorConfig.MaxSaveLen = v, 100000).DisposeWith(_projectSubscriptions);
+        ResetChannelDeleteConfirmation();
+        _monitorChannels.Clear();
+        SelectedMonitorChannel = _allMonitorChannels;
+        settings.MonitorConfig.Channels.Connect()
+            .Transform(channel => new MonitorChannelRow(channel))
+            .SortAndBind(_monitorChannels, SortExpressionComparer<MonitorChannelRow>.Ascending(row => row.ChannelId))
+            .Subscribe(_ =>
+            {
+                var selected = SelectedMonitorChannel;
+                MonitorChannelFilters = [_allMonitorChannels, .. _monitorChannels];
+                SelectedMonitorChannel = selected != null && MonitorChannelFilters.Contains(selected) ? selected : _allMonitorChannels;
+            }).DisposeWith(_projectSubscriptions);
+        settings.MonitorConfig.Committed
+            .Where(changes => changes != MonitorConfigChange.Settings)
+            .Subscribe(_ => RefreshMonitorChannels()).DisposeWith(_projectSubscriptions);
+        settings.DeviceConfig.WhenAnyValue(x => x.Mode)
+            .CombineLatest(GlobalStatusInstance.WhenAnyValue(x => x.IsConnected))
+            .WitnessOn(RxSchedulers.MainThreadScheduler)
+            .Subscribe(_ => RefreshMonitorChannels()).DisposeWith(_projectSubscriptions);
+        settings.SerialConfig.WhenAnyValue(x => x.BaudRate, x => x.ParitySetting, x => x.StopBitsSetting, x => x.DuplexMode)
+            .CombineLatest(settings.DeviceConfig.WhenAnyValue(x => x.Mode))
+            .Subscribe(_ => RefreshSerialBudget(settings)).DisposeWith(_projectSubscriptions);
 
         // IAP相关
         IapFilePathTemp = settings.IapConfig.IapFilePath;
@@ -421,69 +403,117 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _confirmChannelDeleteTimer.Stop();
         _disposables.Dispose();
         _projectSubscriptions.Dispose();
         _serialPortSource.Dispose();
         _localIPSource.Dispose();
     }
     #region MEA
-    [ReactiveCommand]
-    internal void ApplyChangeSaveLength()
+    internal static void EditMonitor(Action action)
     {
-        foreach (var symbolRuntime in SymbolRuntimeService.MonitorSymbolRuntimesSource.Items)
+        try { action(); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            var newRuntime = SymbolRuntime.CreateSymbolRuntime(symbolRuntime.Symbol,
-                                                   ProjectSaveService.Instance.Settings.MonitorConfig.MaxSaveLen);
-            SymbolRuntimeService.MonitorSymbolRuntimesSource.AddOrUpdate(newRuntime);
+            NotificationService.Show("监控设置", ex.Message, NotificationType.Warning);
         }
+    }
 
-        foreach (var monitor in DockableRegistry.GridMonitorDocuments.Values)
-        {
-            monitor.RefreshDisplay();
-        }
-        NotificationService.Show("应用成功", $"记录长度已变更为{ProjectSaveService.Instance.Settings.MonitorConfig.MaxSaveLen}", NotificationType.Success);
-    }
-    [ReactiveCommand]
-    private void HeaderOfIsMonitoredChanged()
+    private void RefreshMonitorChannels()
     {
-        if (!CanChangeSymbolList()) return;
-        // CheckBox 会先切换自身状态再执行命令，因此以各行状态决定操作。
-        var symbols = ProjectSaveService.Instance.Settings.MonitorConfig.MonitoredSymbols.Items.ToArray();
-        var selectAll = symbols.Any(symbol => !symbol.IsMonitored);
-        foreach (var symbol in symbols)
-            symbol.IsMonitored = selectAll;
-        SelectAllMonitorSymbolsBox = selectAll;
+        var stats = MonitoringConfiguration.StatisticsByChannel();
+        bool serial = ProjectSaveService.Instance.Settings.DeviceConfig.Mode == CommunicationMode.Serial;
+        foreach (var row in _monitorChannels)
+            row.Refresh(stats.GetValueOrDefault(row.ChannelId, (0, 0, 0)), serial);
     }
+
+    private void RefreshSerialBudget(ProjectSettings settings)
+    {
+        var port = settings.SerialConfig;
+        MonitorSerialBudget = settings.DeviceConfig.Mode == CommunicationMode.Serial &&
+            port.DuplexMode == SerialDuplexMode.FullDuplex && port.BaudRate > 0
+            ? $"串口接收建议预算 {SerialConnectionOptions.GetSuggestedReceiveBudget(port.BaudRate, port.ParitySetting, port.StopBitsSetting):N0} 字节/秒"
+            : null;
+    }
+
+    [ReactiveCommand]
+    private void AddMonitorChannel() => EditMonitor(() =>
+    {
+        if (NewMonitorChannelId is not { } id || id != decimal.Truncate(id))
+            throw new ArgumentException("请输入整数通道编号。");
+        MonitoringConfiguration.Add((int)id);
+    });
+
+    [ReactiveCommand]
+    private void ApplyMonitorChannelSamples(MonitorChannelRow row) => EditMonitor(() =>
+    {
+        if (row.PendingSamples is not { } samples || samples != decimal.Truncate(samples))
+            throw new ArgumentException("请输入整数历史长度。");
+        if (row.Channel?.Samples == samples) return;
+        MonitoringConfiguration.Update(row.ChannelId, samples: (int)samples);
+        NotificationService.Show("应用成功", $"通道 {row.ChannelId} 的历史长度已设为 {samples} 点", NotificationType.Success);
+    });
+
+    [ReactiveCommand]
+    private void DeleteMonitorChannel(MonitorChannelRow row) => EditMonitor(() =>
+    {
+        if (!row.ConfirmDelete)
+        {
+            ResetChannelDeleteConfirmation();
+            row.ConfirmDelete = true;
+            _confirmChannelDeleteTimer.Start();
+            return;
+        }
+        ResetChannelDeleteConfirmation();
+        var moved = MonitoringConfiguration.Delete(row.ChannelId);
+        NotificationService.Show("通道已删除", $"通道 {row.ChannelId} 已删除，{moved.Length} 个变量已移至通道 0 并停用", NotificationType.Success);
+    });
+
+    private void ResetChannelDeleteConfirmation()
+    {
+        _confirmChannelDeleteTimer.Stop();
+        foreach (var row in _monitorChannels)
+            row.ConfirmDelete = false;
+    }
+
+    [ReactiveCommand]
+    private void HeaderOfIsMonitoredChanged() => EditMonitor(() =>
+    {
+        // CheckBox 会先切换自身状态再执行命令，因此以各行状态决定操作。
+        var symbols = FilteredMonitorSymbols.ToArray();
+        var selectAll = symbols.Any(symbol => !symbol.IsMonitored);
+        MonitoringConfiguration.SetEnabled(symbols, selectAll);
+        SelectAllMonitorSymbolsBox = symbols.Length > 0 && selectAll;
+    });
     [ReactiveCommand]
     private void AddMonitorSymbol(SymbolTableEntry symbol) => AddSymbol(symbol, false);
     [ReactiveCommand]
-    private void ClearMonitorSymbols()
+    private void ClearMonitorSymbols() => EditMonitor(() =>
     {
-        if (!CanChangeSymbolList()) return;
-        var count = ProjectSaveService.Instance.Settings.MonitorConfig.MonitoredSymbols.Count;
-        ProjectSaveService.Instance.Settings.MonitorConfig.MonitoredSymbols.Clear();
+        var symbols = MonitoringConfiguration.Current.MonitoredSymbols;
+        var count = symbols.Count;
+        MonitoringConfiguration.Edit(symbols.Clear);
         NotificationService.Show("监控符号列表已清空", $"移除了{count}个变量", NotificationType.Success);
-    }
+    });
     [ReactiveCommand]
-    private void RemoveDuplicateMonitorSymbols()
+    private void RemoveDuplicateMonitorSymbols() => EditMonitor(() =>
     {
-        if (!CanChangeSymbolList()) return;
-        var cnt = ProjectSaveService.Instance.Settings.MonitorConfig.RemoveDuplicateSymbols();
+        int cnt = 0;
+        MonitoringConfiguration.Edit(() => cnt = MonitoringConfiguration.Current.RemoveDuplicateSymbols());
         NotificationService.Show("移除成功", $"已移除 {cnt} 个重复变量", NotificationType.Success);
-    }
+    });
     [ReactiveCommand]
-    private void RemoveMonitorSymbol(UserSymbolInfo symbol)
+    private void RemoveMonitorSymbol(UserSymbolInfo symbol) => EditMonitor(() =>
     {
-        if (!CanChangeSymbolList()) return;
-        ProjectSaveService.Instance.Settings.MonitorConfig.MonitoredSymbols.Remove(symbol);
+        MonitoringConfiguration.Edit(() => MonitoringConfiguration.Current.MonitoredSymbols.Remove(symbol));
         NotificationService.Show("符号已移除出监控列表", $"{symbol.SourceFileName} : {symbol.Name}", NotificationType.Success);
-    }
+    });
     #endregion
     #region CAL
     [ReactiveCommand]
     private void ClearCalibrateSymbols()
     {
-        if (!CanChangeSymbolList(calibrate: true)) return;
+        if (!CanChangeCalibrateSymbols()) return;
         var count = ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Count;
         ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Clear();
         NotificationService.Show("标定符号列表已清空", $"移除了{count}个变量", NotificationType.Success);
@@ -491,7 +521,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void RemoveDuplicateCalibrateSymbols()
     {
-        if (!CanChangeSymbolList(calibrate: true)) return;
+        if (!CanChangeCalibrateSymbols()) return;
         var cnt = ProjectSaveService.Instance.Settings.CalibrateConfig.RemoveDuplicateSymbols();
         NotificationService.Show("移除成功", $"已移除 {cnt} 个重复变量", NotificationType.Success);
     }
@@ -500,7 +530,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void RemoveCalibrateSymbol(UserSymbolInfo symbol)
     {
-        if (!CanChangeSymbolList(calibrate: true)) return;
+        if (!CanChangeCalibrateSymbols()) return;
         ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Remove(symbol);
         NotificationService.Show("符号已移除出标定列表", $"{symbol.SourceFileName} : {symbol.Name}", NotificationType.Success);
     }

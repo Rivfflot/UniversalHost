@@ -96,7 +96,6 @@ public static partial class SymbolSelectionService
 
     internal static UserSymbolInfo AddConfiguredSymbol(SymbolTableEntry row, bool calibrate)
     {
-        if (!calibrate) FirmwareSymbolService.EnsureSymbolEditable();
         if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("请等待固件解析完成");
         var settings = ProjectSaveService.Instance.Settings;
         if (!settings.DeviceConfig.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException("符号快照已变化，请重新选择变量");
@@ -117,11 +116,7 @@ public static partial class SymbolSelectionService
             throw new InvalidOperationException($"{access.SourceFileName} : {access.Name} 已存在于{existingList}列表，无法添加至{targetList}列表，请先从{existingList}列表移除。");
         }
         if (calibrate) settings.CalibrateConfig.CalibratedSymbols.AddOrUpdate(access);
-        else
-        {
-            access.IsMonitored = true;
-            settings.MonitorConfig.MonitoredSymbols.AddOrUpdate(access);
-        }
+        else MonitoringConfiguration.AddVariable(access);
         return access;
     }
 
@@ -193,6 +188,14 @@ public static partial class SymbolSelectionService
     }
 
     public static void ApplyInput(DeviceConfig device, UserSymbolInfo symbol, SymbolInputKind kind, IReadOnlyList<long> values)
+    {
+        if (MonitoringConfiguration.Current.MonitoredSymbols.Lookup(symbol.Id).HasValue)
+            MonitoringConfiguration.Edit(() => ApplyInputCore(device, symbol, kind, values));
+        else
+            ApplyInputCore(device, symbol, kind, values);
+    }
+
+    private static void ApplyInputCore(DeviceConfig device, UserSymbolInfo symbol, SymbolInputKind kind, IReadOnlyList<long> values)
     {
         FirmwareSymbolService.EnsureSymbolEditable();
         if (!CanEditInput(device, symbol)) throw new InvalidOperationException("基本类型变量的偏移量/下标不可编辑");

@@ -122,7 +122,25 @@ public partial class CurveMonitorLayout : ReactiveObject
         _pendingCurves = null;
     }
     //页面布局保存项
-    public CurveAxisRange? XAxisRange { get; set; }
+    public Dictionary<ushort, CurveAxisRange> XAxisRanges { get; set; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CurveAxisRange? XAxisRange
+    {
+        get => null;
+        set
+        {
+            if (value is { IsValid: true })
+                XAxisRanges.TryAdd(0, value);
+        }
+    }
+
+    internal static CurveAxisRange FullXAxisRange(int capacity) => capacity == 1
+        ? new() { Min = -0.5, Max = 0.5 }
+        : new() { Min = 0, Max = capacity - 1 };
+
+    internal CurveAxisRange? GetManualXAxisRange(ushort channelId) =>
+        XAxisRanges.TryGetValue(channelId, out var range) && range is { IsValid: true } ? range : null;
     public CurveAxisRange? SharedYAxisRange { get; set; }
     public Guid? SelectedCurveId { get; set; }
     [JsonIgnore][Reactive] private GridLength _leftPanelLength = new(150);
@@ -153,6 +171,27 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
     public Action? RefreshCurve;
     // 激活的视图提供实时坐标快照；隐藏窗口直接使用布局中暂存的范围。
     public Action? CapturePlotState;
+    internal Action<ushort?, CurveAxisRange?>? ApplyXAxisRange;
+
+    internal void CaptureXAxisRange(ushort channelId, int capacity, double min, double max)
+    {
+        var channel = MonitoringConfiguration.Current.Channels.Lookup(channelId);
+        var full = CurveMonitorLayout.FullXAxisRange(capacity);
+        if (channel.HasValue && channel.Value.Samples == capacity && (min != full.Min || max != full.Max)
+            && CurveAxisRange.Create(min, max) is { } range)
+            CurvesLayout.XAxisRanges[channelId] = range;
+        else
+            CurvesLayout.XAxisRanges.Remove(channelId);
+    }
+
+    internal void SetXAxisRange(ushort channelId, CurveAxisRange? range)
+    {
+        if (range == null)
+            CurvesLayout.XAxisRanges.Remove(channelId);
+        else
+            CurvesLayout.XAxisRanges[channelId] = range;
+        ApplyXAxisRange?.Invoke(channelId, range);
+    }
     [Reactive] private CurveMonitorLayout.CurveItem? _selectedCurveItem;
     // 测量模式和读数属于窗口运行时状态，不写入工程布局。
     private CurveMeasurementMode _measurementMode;
@@ -215,6 +254,21 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
         Id = id;
         CurvesLayout = layout;
         CurvesLayout.RestoreRuntimes(SymbolRuntimeService.MonitorSymbolRuntimesSource);
+
+        // 隐藏的窗口没有绘图对象，也要同步丢弃已失效的横轴范围。
+        MonitoringConfiguration.Current.Channels.Connect()
+            .AutoRefresh(channel => channel.Samples)
+            .WhereReasonsAre(ChangeReason.Refresh, ChangeReason.Remove)
+            .Subscribe(changes =>
+            {
+                foreach (var change in changes)
+                    CurvesLayout.XAxisRanges.Remove(change.Key);
+            }).DisposeWith(_disposables);
+        CurvesLayout.WhenAnyValue(x => x.IsYAxisAutoScaleEnabled)
+            .Skip(1)
+            .Where(enabled => enabled)
+            .Subscribe(_ => CurvesLayout.XAxisRanges.Clear())
+            .DisposeWith(_disposables);
 
         //源移除变量时移除此窗口的相应变量
         SymbolRuntimeService.MonitorSymbolRuntimesSource.Connect()

@@ -577,39 +577,8 @@
 			</TabItem>
 			<!--  监控设置  -->
 			<TabItem Header="监控">
-				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+				<ScrollViewer IsEnabled="{Binding !ImportCoordinator.IsBusy}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
 					<StackPanel Grid.IsSharedSizeScope="True">
-						<Grid>
-							<Grid.ColumnDefinitions>
-								<ColumnDefinition Width="Auto" SharedSizeGroup="MonitorLabelGroup" />
-								<ColumnDefinition Width="*" />
-							</Grid.ColumnDefinitions>
-							<TextBlock
-								Text="记录数据长度ℹ"
-								VerticalAlignment="Center"
-								ToolTip.ShowOnDisabled="True"
-								ToolTip.Tip="上位机保存的数据长度"
-								/>
-							<StackPanel
-								Grid.Column="1"
-								IsEnabled="{Binding !GlobalStatusInstance.IsMonitoring}"
-								Orientation="Horizontal">
-								<NumericUpDown
-									Width="100"
-									HorizontalAlignment="Left"
-									Maximum="1000000"
-									Minimum="0"
-									ParsingNumberStyle="Integer"
-									ShowButtonSpinner="False"
-									Value="{Binding MaxSaveLenTemp}"/>
-								<Button
-									Content="应用ℹ"
-									ToolTip.ShowOnDisabled="True"
-									ToolTip.Tip="会删除之前的数据"
-									Command="{Binding ApplyChangeSaveLengthCommand}"
-									/>
-							</StackPanel>
-						</Grid>
 						<Grid>
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto" SharedSizeGroup="MonitorLabelGroup" />
@@ -621,7 +590,7 @@
 								Text="符号表"/>
 							<StackPanel
 								Grid.Column="1"
-								IsEnabled="{Binding !GlobalStatusInstance.IsMonitoring}"
+								IsEnabled="{Binding GlobalStatusInstance.CanEditMonitorSymbol}"
 								Orientation="Horizontal" >
 								<Button
 									Content="更新符号表"
@@ -633,7 +602,7 @@
 									Command="{Binding ClearMonitorSymbolsCommand}"/>
 								<Button
 									Content="删除重复监控变量"
-									ToolTip.Tip="名称、地址、偏移量均相同的变量仅保留一个。"
+									ToolTip.Tip="同一变量重复配置时仅保留一个。"
 									Command="{Binding RemoveDuplicateMonitorSymbolsCommand}"
 									ToolTip.ShowOnDisabled="True"/>
 								<Button
@@ -643,15 +612,6 @@
 									ToolTip.ShowOnDisabled="True"/>
 							</StackPanel>
 						</Grid>
-						<StackPanel
-							Margin="0,5,0,5"
-							Orientation="Horizontal"
-							Spacing="20"
-							ToolTip.ShowOnDisabled="True"
-							ToolTip.Tip="统计已勾选的监控变量，不受搜索筛选影响">
-							<TextBlock Text="{Binding MonitoredSymbolCount, StringFormat='当前监控变量数：{0}'}"/>
-							<TextBlock Text="{Binding MonitoredSymbolsTotalSize, StringFormat='监控变量总大小：{0} 字节'}"/>
-						</StackPanel>
 						<TabControl
 									Padding="0,12,12,12"
 									Margin="0,0,4,0" >
@@ -704,9 +664,73 @@
 									</DataGrid>
 								</StackPanel>
 							</TabItem>
+							<TabItem Header="监控通道" FontSize="15" Margin="-4">
+								<StackPanel Spacing="6">
+									<StackPanel Orientation="Horizontal" Spacing="8"
+											IsEnabled="{Binding GlobalStatusInstance.CanEditMonitorSymbol}">
+										<NumericUpDown Width="130" Minimum="0" Maximum="65535"
+												AutomationProperties.Name="通道编号" ParsingNumberStyle="Integer"
+												Value="{Binding NewMonitorChannelId}"/>
+										<Button Content="添加通道" Command="{Binding AddMonitorChannelCommand}"/>
+									</StackPanel>
+									<TextBlock Text="{Binding MonitorSerialBudget}"
+											IsVisible="{Binding MonitorSerialBudget, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+									<DataGrid ItemsSource="{Binding MonitorChannels}" AutoGenerateColumns="False"
+											CanUserResizeColumns="True" GridLinesVisibility="All"
+											IsReadOnly="{Binding !GlobalStatusInstance.CanEditMonitorSymbol}" MaxHeight="500">
+										<DataGrid.Columns>
+											<DataGridTextColumn Header="通道编号" Binding="{Binding ChannelId}" IsReadOnly="True"/>
+											<DataGridTextColumn Header="别名" Binding="{Binding Channel.Alias}" Width="140"/>
+											<DataGridTextColumn Header="描述" Binding="{Binding Channel.Description}" Width="180"/>
+											<DataGridTemplateColumn Header="历史长度" Width="200">
+												<DataGridTemplateColumn.CellTemplate>
+													<DataTemplate x:DataType="vm:MonitorChannelRow">
+														<StackPanel Orientation="Horizontal" Spacing="4" Margin="4,0"
+																IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}">
+															<NumericUpDown Width="120" Minimum="1" Maximum="1000000"
+																	AutomationProperties.Name="历史长度" ParsingNumberStyle="Integer"
+																	ShowButtonSpinner="False"
+																	Value="{Binding PendingSamples}"/>
+															<Button Content="应用" ToolTip.Tip="清除本通道已有历史"
+																	Command="{Binding $parent[views:SettingView].DataContext.ApplyMonitorChannelSamplesCommand}"
+																	CommandParameter="{Binding}"/>
+														</StackPanel>
+													</DataTemplate>
+												</DataGridTemplateColumn.CellTemplate>
+											</DataGridTemplateColumn>
+											<DataGridTextColumn Header="变量数" Binding="{Binding VariableCount}" IsReadOnly="True"/>
+											<DataGridTextColumn Header="变量字节数" Binding="{Binding VariableBytes}" IsReadOnly="True"/>
+											<DataGridTextColumn Header="单帧字节数" Binding="{Binding FrameBytes}" IsReadOnly="True"/>
+											<DataGridTemplateColumn Width="108">
+												<DataGridTemplateColumn.CellTemplate>
+													<DataTemplate x:DataType="vm:MonitorChannelRow">
+														<Panel IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}">
+															<Button Content="删除" IsVisible="{Binding !ConfirmDelete}" IsEnabled="{Binding CanDelete}"
+																	Command="{Binding $parent[views:SettingView].DataContext.DeleteMonitorChannelCommand}"
+																	CommandParameter="{Binding}"/>
+															<Button Content="确认" Classes="accent" IsVisible="{Binding ConfirmDelete}"
+																	Command="{Binding $parent[views:SettingView].DataContext.DeleteMonitorChannelCommand}"
+																	CommandParameter="{Binding}"/>
+														</Panel>
+													</DataTemplate>
+												</DataGridTemplateColumn.CellTemplate>
+											</DataGridTemplateColumn>
+										</DataGrid.Columns>
+									</DataGrid>
+								</StackPanel>
+							</TabItem>
 							<TabItem Header="监控变量" FontSize="15" Margin="-4">
 								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
 									<StackPanel Orientation="Horizontal" Spacing="8">
+										<ComboBox AutomationProperties.Name="筛选采样通道"
+												ItemsSource="{Binding MonitorChannelFilters}"
+												SelectedItem="{Binding SelectedMonitorChannel}">
+											<ComboBox.ItemTemplate>
+												<DataTemplate x:DataType="vm:MonitorChannelRow">
+													<TextBlock Text="{Binding Label}"/>
+												</DataTemplate>
+											</ComboBox.ItemTemplate>
+										</ComboBox>
 										<TextBox PlaceholderText="搜索 符号名称/地址/来源文件/别名/描述"
 												 MaxWidth="650"
 												 Text="{Binding MonitorSymbolSearchText, UpdateSourceTrigger=PropertyChanged}" />
@@ -718,6 +742,7 @@
 										ContextRequested="ShowSymbolCopyMenu"
 										Classes="symbol-settings"
 										x:Name="MonitorVariablesGrid"
+										IsReadOnly="{Binding !GlobalStatusInstance.CanEditMonitorSymbol}"
 										Classes.symbol-properties-open="{Binding #MonitorVariableProperties.IsVisible}"
 										AutoGenerateColumns="False"
 										CanUserSortColumns="True"
@@ -779,17 +804,29 @@
 															Padding="0"
 															VerticalAlignment="Center"
 															HorizontalAlignment="Center"
-															IsChecked="{Binding IsMonitored}"
+															IsChecked="{Binding IsMonitored, Mode=TwoWay}"
 															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
+													</DataTemplate>
+												</DataGridTemplateColumn.CellTemplate>
+											</DataGridTemplateColumn>
+											<DataGridTemplateColumn Header="通道" Width="72">
+												<DataGridTemplateColumn.CellTemplate>
+													<DataTemplate x:DataType="models:UserSymbolInfo">
+														<views:MonitorChannelNumber HorizontalAlignment="Stretch" AutomationProperties.Name="通道"
+																Minimum="0" Maximum="65535" ParsingNumberStyle="Integer"
+																AllowSpin="False" ShowButtonSpinner="False"
+																Value="{Binding ChannelId, Mode=OneWay}"
+																ChannelNumberCommitted="MonitorChannelNumberCommitted"
+																IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"/>
 													</DataTemplate>
 												</DataGridTemplateColumn.CellTemplate>
 											</DataGridTemplateColumn>
 											<DataGridTextColumn Header="符号名称" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
 											<DataGridTextColumn Header="类型" Binding="{Binding DataType}" IsReadOnly="True" Width="Auto" />
-											<DataGridTextColumn Header="别名" Binding="{Binding Alias}" IsReadOnly="False" Width="Auto" MaxWidth="200"/>
-											<DataGridTextColumn Header="单位" Binding="{Binding Unit}" IsReadOnly="False" Width="Auto" MaxWidth="100"/>
+											<DataGridTextColumn Header="别名" Binding="{Binding Alias}" Width="Auto" MaxWidth="200"/>
+											<DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="Auto" MaxWidth="100"/>
 											<DataGridTextColumn Header="来源文件" Binding="{Binding SourceFileName}" IsReadOnly="True" Width="Auto"/>
-											<DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="Auto" MaxWidth="500" IsReadOnly="False"/>
+											<DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="Auto" MaxWidth="500"/>
 										</DataGrid.Columns>
 									</DataGrid>
 									<ContentControl x:Name="MonitorVariableProperties" Content="{Binding #MonitorVariablesGrid.SelectedItem}">
