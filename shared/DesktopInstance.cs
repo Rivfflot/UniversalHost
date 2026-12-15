@@ -1,6 +1,6 @@
+using Microsoft.Win32.SafeHandles;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -16,16 +16,15 @@ internal sealed class DesktopInstance
     private const string SocketDirectoryPrefix = "/tmp/uh-mcp-";
     private const string RecordExtension = ".json";
 
-    private DesktopInstance(string id, int pid, string address, string recordPath)
+    private DesktopInstance(string id, string address, string recordPath)
     {
         Id = id;
-        Pid = pid;
         Address = address;
         RecordPath = recordPath;
     }
 
+    private FileStream? _registration;
     public string Id { get; }
-    public int Pid { get; }
     public string Address { get; }
     public string RecordPath { get; }
 
@@ -34,21 +33,39 @@ internal sealed class DesktopInstance
         var directory = RegistryDirectory(create: true)!;
         var key = Guid.NewGuid().ToString("N");
         var address = OperatingSystem.IsWindows() ? WindowsAddress(key) : CreateUnixAddress(key);
-        return new(id, Environment.ProcessId, address, Path.Combine(directory, key + RecordExtension));
+        return new(id, address, Path.Combine(directory, key + RecordExtension));
     }
 
     public void Register()
     {
-        var temporary = RecordPath + ".tmp";
+        // Windows 直接禁止删除。Unix 先锁定临时文件再发布，避免清理时抢先删除。
+        var path = OperatingSystem.IsWindows() ? RecordPath : RecordPath + ".tmp";
+        _registration = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new Registration(Id, Address)));
-            File.Move(temporary, RecordPath);
+            if (!OperatingSystem.IsWindows() && !TryLock(_registration.SafeFileHandle, exclusive: false))
+                throw new IOException("无法锁定 MCP 实例记录");
+
+            JsonSerializer.Serialize(_registration, new Registration(Id, Address));
+            _registration.Flush();
+            if (!OperatingSystem.IsWindows()) File.Move(path, RecordPath);
         }
-        finally { TryDelete(temporary); }
+        catch
+        {
+            _registration.Dispose();
+            _registration = null;
+            TryDelete(path);
+            throw;
+        }
     }
 
-    public void Unregister() => TryDelete(RecordPath);
+    public void Unregister()
+    {
+        if (_registration == null) return;
+        _registration.Dispose();
+        _registration = null;
+        TryDelete(RecordPath);
+    }
 
     public void RemoveSocket()
     {
@@ -64,46 +81,84 @@ internal sealed class DesktopInstance
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    public bool RemoveIfExited()
+    public static void CleanupInstances()
     {
-        try
+        foreach (var path in RecordPaths())
         {
-            using var process = Process.GetProcessById(Pid);
-            if (!process.HasExited) return false;
-        }
-        catch (ArgumentException) { }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+            if (OperatingSystem.IsWindows())
+            {
+                TryDelete(path);
+                continue;
+            }
 
-        Unregister();
-        RemoveSocket();
-        return true;
+            // Unix 允许 unlink 已打开的文件，必须持有独占锁才能清理。
+            try
+            {
+                using var stream = OpenRecord(path);
+                if (!TryLock(stream.SafeFileHandle, exclusive: true)) continue;
+                var instance = ReadRecord(stream);
+                File.Delete(path);
+                instance?.RemoveSocket();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static bool TryLock(SafeFileHandle handle, bool exclusive)
+    {
+        const int sharedLock = 1, exclusiveLock = 2, nonBlocking = 4;
+        int operation = (exclusive ? exclusiveLock : sharedLock) | nonBlocking;
+        return (OperatingSystem.IsMacOS() ? FlockMacOS(handle, operation) : FlockLinux(handle, operation)) == 0;
+    }
+
+    [DllImport("libc.so.6", EntryPoint = "flock")]
+    private static extern int FlockLinux(SafeFileHandle handle, int operation);
+
+    [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "flock")]
+    private static extern int FlockMacOS(SafeFileHandle handle, int operation);
+
+    private static IEnumerable<string> RecordPaths()
+    {
+        var directory = RegistryDirectory(create: false);
+        if (directory == null) yield break;
+        foreach (var path in Directory.EnumerateFiles(directory, "*" + RecordExtension))
+            if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _))
+                yield return path;
     }
 
     public static IEnumerable<DesktopInstance> ReadAll()
     {
-        var directory = RegistryDirectory(create: false);
-        if (directory == null) yield break;
-
-        foreach (var path in Directory.GetFiles(directory, "*" + RecordExtension))
+        foreach (var path in RecordPaths())
         {
-            var key = Path.GetFileNameWithoutExtension(path);
-            if (!Guid.TryParseExact(key, "N", out _)) continue;
-            Registration? record;
+            DesktopInstance? instance;
             try
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                record = JsonSerializer.Deserialize<Registration>(stream);
+                using var stream = OpenRecord(path);
+                instance = ReadRecord(stream);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { continue; }
-
-            if (record?.Instance == null || record.Address == null) continue;
-            var id = record.Instance.AsSpan();
-            int separator = id.IndexOf('-');
-            if (separator < 1 || !int.TryParse(id[..separator], NumberStyles.None, CultureInfo.InvariantCulture, out int pid)
-                || pid <= 0 || !Guid.TryParseExact(id[(separator + 1)..], "N", out _)) continue;
-            if (OperatingSystem.IsWindows() ? record.Address != WindowsAddress(key) : !IsUnixAddress(record.Address, key)) continue;
-            yield return new(record.Instance, pid, record.Address, path);
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            if (instance != null) yield return instance;
         }
+    }
+
+    private static FileStream OpenRecord(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    private static DesktopInstance? ReadRecord(FileStream stream)
+    {
+        Registration? record;
+        try { record = JsonSerializer.Deserialize<Registration>(stream); }
+        catch (JsonException) { return null; }
+
+        if (record?.Instance == null || record.Address == null) return null;
+        var id = record.Instance.AsSpan();
+        int separator = id.IndexOf('-');
+        if (separator < 1 || !int.TryParse(id[..separator], NumberStyles.None, CultureInfo.InvariantCulture, out int prefix)
+            || prefix <= 0 || !Guid.TryParseExact(id[(separator + 1)..], "N", out _)) return null;
+        var key = Path.GetFileNameWithoutExtension(stream.Name);
+        if (OperatingSystem.IsWindows() ? record.Address != WindowsAddress(key) : !IsUnixAddress(record.Address, key))
+            return null;
+        return new(record.Instance, record.Address, stream.Name);
     }
 
     private static string? RegistryDirectory(bool create)

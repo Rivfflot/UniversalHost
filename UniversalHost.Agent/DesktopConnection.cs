@@ -19,7 +19,6 @@ internal sealed class DesktopConnection : IDisposable
     {
         var probes = DesktopInstance.ReadAll().Select(async endpoint =>
         {
-            if (endpoint.RemoveIfExited()) return null;
             try
             {
                 await DescribeAsync(endpoint, ct);
@@ -28,7 +27,6 @@ internal sealed class DesktopConnection : IDisposable
             catch (Exception ex) when (!ct.IsCancellationRequested && ex is
                 IOException or InvalidDataException or TimeoutException or OperationCanceledException or UnauthorizedAccessException or JsonException)
             {
-                endpoint.RemoveIfExited();
                 return null;
             }
         });
@@ -43,7 +41,7 @@ internal sealed class DesktopConnection : IDisposable
     }
 
     private static DesktopInstance Find(string instance) =>
-        DesktopInstance.ReadAll().FirstOrDefault(endpoint => endpoint.Id == instance && !endpoint.RemoveIfExited())
+        DesktopInstance.ReadAll().FirstOrDefault(endpoint => endpoint.Id == instance)
         ?? throw new McpException("实例已关闭或停用，请重新选择");
 
     private static NamedPipeClientStream OpenPipe(DesktopInstance endpoint) => new(".", endpoint.Address,

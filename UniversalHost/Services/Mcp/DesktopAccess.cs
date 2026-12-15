@@ -44,6 +44,7 @@ public sealed partial class DesktopAccess : ReactiveObject
     public async Task InitializeAsync(MainWindowViewModel main)
     {
         _operations = new(main);
+        var cleanup = Task.Run(CleanupInstances);
         try
         {
             _settings = await LocalUserFiles.LoadSettingsAsync();
@@ -51,6 +52,19 @@ public sealed partial class DesktopAccess : ReactiveObject
         }
         catch (Exception ex) { SetState(McpAccessState.Failed, "接入设置读取失败：" + ex.Message); }
         Initialized = !_shutdown;
+        await cleanup;
+    }
+
+    private static void CleanupInstances()
+    {
+        try
+        {
+            DesktopInstance.CleanupInstances();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Audit(OperationSource.Ui, "mcp_cleanup", "failed").Warning("清理 MCP 实例记录失败：{Reason}", ex.Message);
+        }
     }
 
     [ReactiveCommand(CanExecute = nameof(CanToggle))]
