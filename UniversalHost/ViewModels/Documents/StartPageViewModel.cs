@@ -3,6 +3,7 @@ using ReactiveUI.SourceGenerators;
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Local;
 using UniversalHost.Services;
@@ -27,6 +28,21 @@ public partial class StartPageViewModel : ReactiveObject
     internal async Task RecordAsync(string path)
     {
         RecentProjects = RecentProjects.Prepend(Path.GetFullPath(path)).Distinct(PathComparer).Take(Limit).ToArray();
+        await SaveAsync();
+    }
+
+    [ReactiveCommand]
+    private async Task RemoveRecentProjectAsync(string path)
+    {
+        RecentProjects = RecentProjects.Where(item => !PathComparer.Equals(item, path)).ToArray();
+        await SaveAsync();
+    }
+
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
+
+    private async Task SaveAsync()
+    {
+        await _saveLock.WaitAsync();
         try
         {
             await LocalUserFiles.SaveRecentProjectsAsync(RecentProjects);
@@ -35,6 +51,10 @@ public partial class StartPageViewModel : ReactiveObject
         {
             OperationContext.Ui("recent_projects", "failed", LogModule.Project)
                 .Warning("无法更新最近工程列表 {Reason}", ex.Message);
+        }
+        finally
+        {
+            _saveLock.Release();
         }
     }
 }
