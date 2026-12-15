@@ -108,10 +108,7 @@ internal sealed class DesktopInstance
 
     private static string? RegistryDirectory(bool create)
     {
-        var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
-            Environment.SpecialFolderOption.DoNotVerify);
-        if (!Path.IsPathFullyQualified(localData)) throw new IOException("无法找到当前用户的本地应用数据目录");
-        var path = Path.Combine(localData, "UniversalHost", "mcp-instances");
+        var path = LocalUserFiles.McpInstances;
         if (OperatingSystem.IsWindows())
         {
             if (create) Directory.CreateDirectory(path);

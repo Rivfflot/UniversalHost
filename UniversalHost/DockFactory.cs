@@ -18,9 +18,23 @@ public class DockFactory : Factory
     {
         HideToolsOnClose = true;
     }
-    public override IRootDock CreateLayout()
+    public override IRootDock CreateLayout() => CreateLayout(CreateTab());
+
+    internal StartPageViewModel StartPage { get; } = new();
+
+    internal IRootDock CreateStartLayout() => CreateLayout(new Document
     {
-        var defaultTab = CreateTab();
+        Id = "StartPage",
+        Title = "起始页",
+        CanClose = false,
+        CanDrag = false,
+        CanFloat = false,
+        CanPin = false,
+        Context = (object)StartPage
+    });
+
+    private IRootDock CreateLayout(IDockable defaultTab)
+    {
         var tabDock = new DocumentDock
         {
             Id = "RootTabDock",

@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UniversalHost.ViewModels"
+             xmlns:documents="using:UniversalHost.ViewModels.Documents"
+             x:Class="UniversalHost.Views.Documents.StartPageView"
+             x:DataType="documents:StartPageViewModel">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ProjectLinkBrush">#005EA8</SolidColorBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ProjectLinkBrush">#75C9FF</SolidColorBrush>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="Button.project">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,10"/>
+        </Style>
+    </UserControl.Styles>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <Grid MaxWidth="900" Margin="32,64,32,32" RowDefinitions="Auto,Auto,Auto"
+              ColumnDefinitions="2*,3*" ColumnSpacing="32" RowSpacing="16">
+            <TextBlock Grid.ColumnSpan="2" Margin="0,0,0,20" Text="UniversalHost"
+                       FontSize="36" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="1" Text="启动" FontSize="20" FontWeight="SemiBold"/>
+            <StackPanel Grid.Row="2" Spacing="12" MaxWidth="200" HorizontalAlignment="Left">
+                <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).NewProjectFileCommand}"
+                        CommandParameter="{Binding $parent[Window]}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <PathIcon Width="18" Height="18" Data="M10,2 H12 V10 H20 V12 H12 V20 H10 V12 H2 V10 H10 Z"/>
+                        <TextBlock Text="新建工程"/>
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenProjectFileCommand}"
+                        CommandParameter="{Binding $parent[Window]}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <PathIcon Width="18" Height="18" Data="M1,4 H9 L12,7 H21 V9 H5 L1,19 Z M6,11 H24 L20,21 H2 Z"/>
+                        <TextBlock Text="打开工程"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <TextBlock Grid.Row="1" Grid.Column="1" Margin="10,0" Text="最近工程" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="2" Grid.Column="1" Margin="10,10" Opacity="0.65"
+                       Text="暂无最近工程" IsVisible="{Binding !RecentProjects.Length}"/>
+            <ItemsControl Grid.Row="2" Grid.Column="1" ItemsSource="{Binding RecentProjects}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <Button Classes="project" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenProjectCommand}"
+                                CommandParameter="{Binding}" ToolTip.Tip="{Binding}">
+                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" FontSize="15"
+                                       Foreground="{DynamicResource ProjectLinkBrush}" TextDecorations="Underline"/>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

@@ -10,6 +10,7 @@
     <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
     <Compile Include="../shared/DesktopPipe.cs" Link="DesktopPipe.cs" />
     <Compile Include="../shared/DesktopInstance.cs" Link="DesktopInstance.cs" />
+    <Compile Include="../shared/LocalUserFiles.cs" Link="LocalUserFiles.cs" />
     <Compile Include="../shared/DesktopOperation.cs" Link="DesktopOperation.cs" />
   </ItemGroup>
   <Target Name="GetAgentFiles" Returns="@(_AgentFile)">

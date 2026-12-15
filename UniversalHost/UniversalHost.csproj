@@ -69,6 +69,7 @@
 		</ProjectReference>
 		<Compile Include="../shared/DesktopPipe.cs" Link="Services/Mcp/DesktopPipe.cs" />
 		<Compile Include="../shared/DesktopInstance.cs" Link="Services/Mcp/DesktopInstance.cs" />
+		<Compile Include="../shared/LocalUserFiles.cs" Link="Services/LocalUserFiles.cs" />
 		<Compile Include="../shared/DesktopOperation.cs" Link="Services/Mcp/DesktopOperation.cs" />
 		<Compile Include="../shared/ProjectMetadata.cs" Link="Models/ProjectMetadata.cs" />
 		<Compile Include="../shared/ProjectConversionResult.cs" Link="Models/ProjectConversionResult.cs" />

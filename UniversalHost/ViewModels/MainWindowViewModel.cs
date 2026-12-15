@@ -60,7 +60,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         }
         _factory = new DockFactory();
 
-        _layout = _factory.CreateLayout()!;
+        _layout = _factory.CreateStartLayout();
 
         _factory.InitLayout(_layout);
         #region 文件选项卡
@@ -102,8 +102,8 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             .WitnessOn(RxSchedulers.MainThreadScheduler));
         StartMonitorCommand = ReactiveCommand.CreateFromTask(() => RunMonitorAsync(true));
         StopMonitorCommand = ReactiveCommand.CreateFromTask(() => RunMonitorAsync(false));
-        DesktopAccess.Instance.Initialize(this);
     }
+
     private static async Task RunMonitorAsync(bool start)
     {
         try
@@ -200,6 +200,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             await OpenProjectAsync(files[0].Path.LocalPath);
     }
 
+    [ReactiveCommand]
     public async Task OpenProjectAsync(string projectPath)
     {
         try
@@ -252,6 +253,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         Factory.InitLayout(Layout);
 
         GlobalStatus.Instance.IsProjectOpened = true;
+        await Factory.StartPage.RecordAsync(path);
         NotificationService.Show("读取成功", conversion?.BackupPath == null
             ? $"已加载文件: {path}"
             : $"已转换并加载文件: {path}\n原工程备份: {conversion.BackupPath}", NotificationType.Success);
@@ -272,6 +274,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             Layout = layout;
             Factory.InitLayout(Layout);
             GlobalStatus.Instance.IsProjectOpened = true;
+            await Factory.StartPage.RecordAsync(path);
         }
         finally { _changingProject = false; }
     }

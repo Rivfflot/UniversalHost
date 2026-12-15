@@ -289,8 +289,17 @@ public class ProjectSaveService : ReactiveObject
             return (ReadProjectEntries(convertedArchive), conversion);
         });
 
-    private static FileStream OpenProjectFile(string path) =>
-        new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+    private static FileStream OpenProjectFile(string path)
+    {
+        try
+        {
+            return new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new FileNotFoundException($"找不到工程文件，请确认文件位置：{path}", path, ex);
+        }
+    }
 
     private static LoadedProject ReadProjectEntries(ZipArchive archive)
     {

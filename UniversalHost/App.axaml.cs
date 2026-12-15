@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using System.Threading.Tasks;
 using UniversalHost.Services;
 using UniversalHost.ViewModels;
 using UniversalHost.Views;
@@ -30,17 +31,18 @@ namespace UniversalHost
                 };
                 desktop.MainWindow = mainWindow;
                 desktop.Exit += (_, _) => DesktopAccess.Instance.Shutdown();
-                if (startup.ProjectPath != null || startup.Error != null)
+                mainWindow.Opened += async (_, _) =>
                 {
-                    mainWindow.Opened += async (_, _) =>
-                    {
-                        NotificationService.Register(mainWindow);
-                        if (startup.Error != null)
-                            NotificationService.Show("启动参数错误", startup.Error, NotificationType.Error);
-                        else
-                            await viewModel.OpenProjectAsync(startup.ProjectPath!);
-                    };
-                }
+                    NotificationService.Register(mainWindow);
+                    await Task.WhenAll(
+                        viewModel.Factory.StartPage.LoadAsync(),
+                        DesktopAccess.Instance.InitializeAsync(viewModel));
+
+                    if (startup.Error != null)
+                        NotificationService.Show("启动参数错误", startup.Error, NotificationType.Error);
+                    else if (startup.ProjectPath != null)
+                        await viewModel.OpenProjectAsync(startup.ProjectPath);
+                };
             }
 
             base.OnFrameworkInitializationCompleted();

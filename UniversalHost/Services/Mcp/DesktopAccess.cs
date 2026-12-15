@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using ReactiveUI;
+using ReactiveUI.Binding;
 using ReactiveUI.SourceGenerators;
 using System;
 using System.Collections.Generic;
@@ -18,8 +19,10 @@ public enum McpAccessState { Disabled, Waiting, Connected, Failed }
 public sealed partial class DesktopAccess : ReactiveObject
 {
     public static DesktopAccess Instance { get; } = new();
-    private static readonly string Preference = Path.Combine(Environment.GetFolderPath(
-        Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "UniversalHost", "mcp-enabled.json");
+    private LocalUserFiles.UserSettings _settings = new();
+    private bool _shutdown;
+    [Reactive] private bool _initialized;
+    private IObservable<bool> CanToggle => this.WhenAnyValue(x => x.Initialized);
     private Listener? _listener;
     private DesktopOperations? _operations;
     private readonly HashSet<Guid> _sessions = [];
@@ -28,24 +31,7 @@ public sealed partial class DesktopAccess : ReactiveObject
     [Reactive] private McpAccessState _state = McpAccessState.Disabled;
     [Reactive] private string _status = "已停用";
 
-    public bool Enabled
-    {
-        get => _enabled;
-        set
-        {
-            if (_enabled == value) return;
-            Apply(value);
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(Preference)!);
-                string temp = Preference + "." + InstanceId + ".tmp";
-                File.WriteAllText(temp, JsonSerializer.Serialize(value));
-                File.Move(temp, Preference, true);
-            }
-            catch (Exception ex) { Status += "（设置保存失败：" + ex.Message + "）"; }
-            Audit(OperationSource.Ui, "mcp_enable", Status).Information("MCP 接入设置变更 {Enabled}", value);
-        }
-    }
+    public bool Enabled => _enabled;
 
     public string ConnectionInfo => JsonSerializer.Serialize(new
     {
@@ -55,17 +41,34 @@ public sealed partial class DesktopAccess : ReactiveObject
             args = new[] { "--stdio" } } }
     }, new JsonSerializerOptions { WriteIndented = true });
 
-    public void Initialize(MainWindowViewModel main)
+    public async Task InitializeAsync(MainWindowViewModel main)
     {
         _operations = new(main);
-        try { Apply(!File.Exists(Preference) || JsonSerializer.Deserialize<bool>(File.ReadAllText(Preference))); }
+        try
+        {
+            _settings = await LocalUserFiles.LoadSettingsAsync();
+            if (!_shutdown) Apply(_settings.McpEnabled);
+        }
         catch (Exception ex) { SetState(McpAccessState.Failed, "接入设置读取失败：" + ex.Message); }
+        Initialized = !_shutdown;
     }
 
-    [ReactiveCommand]
-    private void Toggle() => Enabled = !Enabled;
+    [ReactiveCommand(CanExecute = nameof(CanToggle))]
+    private async Task ToggleAsync()
+    {
+        _settings.McpEnabled = !Enabled;
+        Apply(_settings.McpEnabled);
+        try { await LocalUserFiles.SaveSettingsAsync(_settings); }
+        catch (Exception ex) { Status += "（设置保存失败：" + ex.Message + "）"; }
+        Audit(OperationSource.Ui, "mcp_enable", Status).Information("MCP 接入设置变更 {Enabled}", _settings.McpEnabled);
+    }
 
-    internal void Shutdown() => Apply(false);
+    internal void Shutdown()
+    {
+        _shutdown = true;
+        Initialized = false;
+        Apply(false);
+    }
 
     private void SetState(McpAccessState state, string status)
     {
