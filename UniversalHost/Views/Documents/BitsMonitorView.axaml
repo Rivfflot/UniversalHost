@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:UniversalHost.ViewModels.Documents"
+             xmlns:models="using:UniversalHost.Models"
              xmlns:controls="using:UniversalHost.Views.Controls"
              x:Class="UniversalHost.Views.Documents.BitsMonitorView"
              x:DataType="vm:BitsMonitorViewModel"
@@ -80,57 +81,18 @@
                             </StackPanel>
                         </Expander.Header>
 
-                        <!--  第二层：Bits  -->
-                        <ItemsControl ItemsSource="{Binding Bits}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <controls:BitColumnPanel RowsPerColumn="16"
-                                                             HorizontalAlignment="Left"
-                                                             VerticalAlignment="Top"
-                                                             MinWidth="20"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border
-                                        Padding="0"
-                                        HorizontalAlignment="Stretch"
-                                        BorderThickness="0,0,1,0.6"
-                                        Background="{Binding BackgroundBrush}"
-                                        BorderBrush="{DynamicResource SystemControlBackgroundBaseLowBrush}">
-
-                                        <StackPanel Orientation="Horizontal">
-                                            <!-- Name -->
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{Binding Name}"
-                                                       Width="36"
-                                                       VerticalAlignment="Center"
-                                                       TextAlignment="Left"                                                           IsVisible="{Binding $parent[UserControl].DataContext.Layout.IsNameVisible}"/>
-                                            <!-- Alias -->
-                                            <TextBox Grid.Column="1"
-                                                     Width="110"
-                                                     MinHeight="18.6"
-                                                     Height="18.6"
-                                                     IsReadOnly="False"
-                                                     Padding="0,0"
-                                                     BorderBrush="{DynamicResource SystemControlBackgroundBaseLowBrush}"
-                                                     CornerRadius="0"
-                                                     BorderThickness="0.5,0,0.5,0"
-                                                     Text="{Binding AliasInfo.Alias, Mode=TwoWay}"
-                                                     IsVisible="{Binding $parent[UserControl].DataContext.Layout.IsAliasVisible}"/>
-                                            <!-- Value -->
-                                            <TextBlock
-                                                Grid.Column="2"
-                                                Text="{Binding ValueString}"
-                                                Width="10"
-                                                TextAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                IsVisible="{Binding $parent[UserControl].DataContext.Layout.IsValueVisible}"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <controls:BitColumnPanel
+                            HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="20"
+                            BorderBrush="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                            ShowName="{Binding $parent[UserControl].DataContext.Layout.IsNameVisible}"
+                            ShowAlias="{Binding $parent[UserControl].DataContext.Layout.IsAliasVisible}"
+                            ShowValue="{Binding $parent[UserControl].DataContext.Layout.IsValueVisible}">
+                            <TextBox x:DataType="models:SymbolBitAlias" DataContext="{x:Null}"
+                                     IsVisible="False" MinHeight="0" Padding="0"
+                                     BorderBrush="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                                     CornerRadius="0" BorderThickness="0.5,0,0.5,0"
+                                     Text="{Binding Alias, Mode=TwoWay}"/>
+                        </controls:BitColumnPanel>
                     </Expander>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>

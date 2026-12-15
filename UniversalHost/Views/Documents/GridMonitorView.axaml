@@ -19,12 +19,26 @@
 		<Style Selector="DataGridCell.draggable-column">
 			<Setter Property="Cursor" Value="Hand"/>
 		</Style>
+		<!-- 非当前单元格只需要文本和分隔线。当前单元格仍使用主题的焦点及编辑模板。 -->
+		<Style Selector="DataGridCell:not(:current):not(:editing):not(:invalid)">
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Grid Name="PART_CellRoot" ColumnDefinitions="*,Auto" Background="{TemplateBinding Background}">
+						<ContentPresenter Content="{TemplateBinding Content}"
+										  ContentTemplate="{TemplateBinding ContentTemplate}"
+										  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+										  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+						<Rectangle Name="PART_RightGridLine" Grid.Column="1" Width="1"/>
+					</Grid>
+				</ControlTemplate>
+			</Setter>
+		</Style>
 	</UserControl.Styles>
 
 
-	<StackPanel Orientation="Vertical">
+	<DockPanel>
 		<!--  顶部菜单栏  -->
-		<Menu Padding="0" Height="25" HorizontalAlignment="Left">
+		<Menu DockPanel.Dock="Top" Padding="0" Height="25" HorizontalAlignment="Left">
 			<MenuItem Header="🔽" Padding="1" ToolTip.Tip="选择显示列">
 				<CheckBox Content="变量名" IsChecked="{Binding IsNameColumnVisible}"/>
 				<CheckBox Content="别名" IsChecked="{Binding IsAliasColumnVisible}"/>
@@ -40,7 +54,7 @@
 		</Menu>
 		<!--  描述显示及编辑区域  -->
 		<TextBox
-		PlaceholderText="变量描述"
+		DockPanel.Dock="Top" PlaceholderText="变量描述"
 		FontSize="12"
 		Text="{Binding SelectedSymbolRuntime.Symbol.Description}"
 		TextWrapping="Wrap"
@@ -53,7 +67,7 @@
 		PointerPressed="Grid_PointerPressed"
 		DragDrop.DragOver="Grid_DragOver"
 		DragDrop.Drop="Grid_Drop"
-		VerticalScrollBarVisibility="Disabled"
+		VerticalScrollBarVisibility="Auto"
 		HorizontalScrollBarVisibility="Disabled"
 		CanUserResizeColumns="True"
 		CanUserSortColumns="True"
@@ -120,5 +134,5 @@
 				IsVisible="{Binding IsUnitColumnVisible}"/>
 			</DataGrid.Columns>
 		</DataGrid>
-	</StackPanel>
+	</DockPanel>
 </UserControl>

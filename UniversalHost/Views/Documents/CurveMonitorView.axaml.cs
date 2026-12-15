@@ -237,9 +237,11 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
 
             foreach (var item in viewModel.CurvesLayout.CurvesSource.Items)
             {
-                AddCurve(item);
+                AttachCurve(item);
             }
+            // 恢复整组曲线后统一更新坐标轴、数据范围和主题。
             UpdateYAxisAssignments();
+            UpdateCurveRenderRanges();
             if (viewModel.CurvesLayout.IsSharedYAxisEnabled)
             {
                 if (!sharedYAxisInitialized) AutoScaleSharedYAxis();
@@ -632,7 +634,15 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
 
     private void AddCurve(CurveMonitorLayout.CurveItem item)
     {
-        if (_curves.ContainsKey(item)) return;
+        if (!AttachCurve(item)) return;
+        UpdateYAxisAssignments();
+        UpdateCurveRenderRanges();
+        ApplyPlotTheme();
+    }
+
+    private bool AttachCurve(CurveMonitorLayout.CurveItem item)
+    {
+        if (_curves.ContainsKey(item)) return false;
 
         bool isFirst = _curves.Count == 0;
         // 首次添加时自动配色，重新激活或重建视图时复用曲线项的颜色。
@@ -661,9 +671,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         }
         _curves.Add(item, renderState);
         _sharedYAxisDirty = true;
-        UpdateYAxisAssignments();
-        UpdateCurveRenderRanges();
-        ApplyPlotTheme();
+        return true;
     }
     private void RemoveCurve(CurveMonitorLayout.CurveItem item)
     {
