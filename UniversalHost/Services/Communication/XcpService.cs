@@ -126,7 +126,6 @@ public class XcpClient : IAsyncDisposable
 
     private readonly record struct DaqFrame(ReadOnlyMemory<byte> Data, ReceiveSlab Slab) : IDisposable
     {
-        public byte Pid => Data.Span[4];
         public void Dispose() => Slab.Release();
     }
     private sealed record DaqInput(ChannelWriter<DaqFrame> Writer, Task Completion, string Channels);
@@ -512,20 +511,14 @@ public class XcpClient : IAsyncDisposable
             foreach (var layout in layouts)
                 await Run("SET_DAQ_LIST_MODE", () => Daq.SetDaqListModeAsync(layout.List, layout.ChannelId), layout);
 
-            Dictionary<byte, XcpDaqLayout> routes = [];
+            // XCPlite 的 FIRST_PID 可以重复，DTO 中的 List 编号就是 layouts 下标。
             foreach (var layout in layouts)
-            {
-                byte pid = await Run("START_STOP_DAQ_LIST (Select)", () => Daq.SelectDaqListAsync(layout.List), layout);
-                if (pid >= XcpDaqLayout.ReservedPid)
-                    throw new InvalidOperationException($"FIRST_PID 0x{pid:X2} 为保留值。");
-                if (!routes.TryAdd(pid, layout))
-                    throw new InvalidOperationException($"FIRST_PID 0x{pid:X2} 与通道 {routes[pid].ChannelId} 重复。");
-            }
+                await Run("START_STOP_DAQ_LIST (Select)", () => Daq.SelectDaqListAsync(layout.List), layout);
 
             foreach (var layout in layouts)
                 foreach (var entry in layout.Entries)
                     entry.Runtime.ClearHistory();
-            OpenDaqInput(routes, channels);
+            OpenDaqInput(layouts, channels);
             await Run("START_STOP_SYNCH (Start)", Daq.StartSynchAsync);
             GlobalStatus.Instance.IsMonitoring = true;
         }
@@ -590,8 +583,8 @@ public class XcpClient : IAsyncDisposable
         finally { _daqOperation.Release(); }
     }
 
-    // 每轮采集独占队列和 PID 表。关闭写端后，读端处理完已入队的帧才允许导出或再次启动。
-    private void OpenDaqInput(Dictionary<byte, XcpDaqLayout> routes, string channels)
+    // 每轮采集独占队列和采集布局。关闭写端后，读端处理完已入队的帧才允许导出或再次启动。
+    private void OpenDaqInput(XcpDaqLayout[] layouts, string channels)
     {
         var queue = Channel.CreateBounded<DaqFrame>(new BoundedChannelOptions(1024)
         {
@@ -602,7 +595,7 @@ public class XcpClient : IAsyncDisposable
             ReceiveStatistics.RecordQueueDrop();
             frame.Dispose();
         });
-        var completion = Task.Run(() => RunLoopAsync(() => DaqLoop(queue.Reader, routes)));
+        var completion = Task.Run(() => RunLoopAsync(() => DaqLoop(queue.Reader, layouts)));
         _daqInput = new(queue.Writer, completion, channels);
     }
 
@@ -741,18 +734,25 @@ public class XcpClient : IAsyncDisposable
         }
     }
 
-    private async Task DaqLoop(ChannelReader<DaqFrame> reader, Dictionary<byte, XcpDaqLayout> routes)
+    private async Task DaqLoop(ChannelReader<DaqFrame> reader, XcpDaqLayout[] layouts)
     {
         await foreach (var frame in reader.ReadAllAsync())
         {
             try
             {
-                if (!routes.TryGetValue(frame.Pid, out var layout))
+                if (!XcpDaqLayout.TryReadList(frame.Data.Span, out ushort list))
                 {
-                    ReceiveStatistics.RecordUnknownPid();
+                    ReceiveStatistics.RecordParseError();
                     continue;
                 }
 
+                if (list >= layouts.Length)
+                {
+                    ReceiveStatistics.RecordUnknownDaqList();
+                    continue;
+                }
+
+                var layout = layouts[list];
                 if (!layout.MatchesPacketLength(frame.Data.Length, _serialOptions != null))
                 {
                     ReceiveStatistics.RecordParseError();
@@ -809,13 +809,13 @@ public class XcpClient : IAsyncDisposable
                     LogService.ForModule(LogModule.Xcp).Verbose("XCP 监控未运行时忽略 DTO：累计={Ignored}", stats.InactiveDaqFrames);
                 }
                 long errorCount = stats.CounterGapFrames + stats.DuplicateOrReorderedFrames +
-                    stats.QueueDrops + stats.UnknownPidFrames + stats.ParseErrors + stats.MalformedDatagrams;
+                    stats.QueueDrops + stats.UnknownDaqListFrames + stats.ParseErrors + stats.MalformedDatagrams;
                 if (errorCount != lastErrorCount)
                 {
                     lastErrorCount = errorCount;
-                    LogService.ForModule(LogModule.Xcp).Warning("XCP 接收累计诊断：CTR前向缺口={CounterGaps}，重复/乱序={Reordered}，DAQ队列丢帧={QueueDrops}，未知PID={UnknownPid}，解析失败={ParseErrors}，无效数据报文={Malformed}，DAQ接收/解析={Received}/{Decoded}",
+                    LogService.ForModule(LogModule.Xcp).Warning("XCP 接收累计诊断：CTR前向缺口={CounterGaps}，重复/乱序={Reordered}，DAQ队列丢帧={QueueDrops}，未知DAQ列表={UnknownDaqList}，解析失败={ParseErrors}，无效数据报文={Malformed}，DAQ接收/解析={Received}/{Decoded}",
                         stats.CounterGapFrames, stats.DuplicateOrReorderedFrames, stats.QueueDrops,
-                        stats.UnknownPidFrames, stats.ParseErrors, stats.MalformedDatagrams,
+                        stats.UnknownDaqListFrames, stats.ParseErrors, stats.MalformedDatagrams,
                         stats.DaqReceived, stats.DaqDecoded);
                 }
             }

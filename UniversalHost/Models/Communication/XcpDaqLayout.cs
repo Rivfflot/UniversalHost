@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using static UniversalHost.Models.Communication.XcpProtocol;
@@ -10,6 +11,20 @@ internal sealed record XcpDaqLayout(ushort ChannelId, ushort List, int DtoLength
     internal const int DtoHeaderLength = 8;
     internal const int TransportHeaderLength = 4;
     internal const byte ReservedPid = 0xFC;
+
+    internal static bool TryReadList(ReadOnlySpan<byte> packet, out ushort list)
+    {
+        list = 0;
+        if (packet.Length < TransportHeaderLength + DtoHeaderLength)
+            return false;
+
+        // XCPlite：每个 List 仅分配 ODT 0，后接填充字节、List 编号和 4 字节时间戳。
+        var dto = packet[TransportHeaderLength..];
+        if (dto[0] != 0 || dto[1] != 0xAA)
+            return false;
+        list = BinaryPrimitives.ReadUInt16LittleEndian(dto[2..]);
+        return true;
+    }
 
     // UDP 下位机可以把整个 DTO 补齐到 4 字节，并将尾部填充计入 LEN。
     private static int AlignUdpDto(int length) => (length + 3) & ~3;
@@ -43,8 +58,8 @@ internal sealed record XcpDaqLayout(ushort ChannelId, ushort List, int DtoLength
         var channels = runtimes.GroupBy(runtime => runtime.Symbol.ChannelId).OrderBy(group => group.Key).ToArray();
         if (channels.Length == 0)
             throw new InvalidOperationException("请至少启用一个采集变量。");
-        if (channels.Length > ReservedPid)
-            throw new InvalidOperationException($"启用通道数 {channels.Length} 超过可用绝对 PID 数量 {ReservedPid}。");
+        if (channels.Length > ushort.MaxValue)
+            throw new InvalidOperationException($"启用通道数超过 DAQ List 数量上限 {ushort.MaxValue}。");
 
         var layouts = new XcpDaqLayout[channels.Length];
         for (int i = 0; i < channels.Length; i++)
