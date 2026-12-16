@@ -18,10 +18,8 @@ internal sealed record XcpDaqLayout(ushort ChannelId, ushort List, int DtoLength
         if (packet.Length < TransportHeaderLength + DtoHeaderLength)
             return false;
 
-        // XCPlite：每个 List 仅分配 ODT 0，后接填充字节、List 编号和 4 字节时间戳。
+        // DTO 前两个字节之后为小端 List 编号和 4 字节时间戳。
         var dto = packet[TransportHeaderLength..];
-        if (dto[0] != 0 || dto[1] != 0xAA)
-            return false;
         list = BinaryPrimitives.ReadUInt16LittleEndian(dto[2..]);
         return true;
     }
