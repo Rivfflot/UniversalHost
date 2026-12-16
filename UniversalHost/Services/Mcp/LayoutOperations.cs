@@ -1,3 +1,5 @@
+using Avalonia;
+using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.ReactiveUI.Controls;
 using System;
@@ -22,39 +24,95 @@ internal sealed partial class DesktopOperations
         }
     }
 
+    private DocumentDock? GetWorkspaceTab(IDockable window)
+    {
+        if (main.Layout.DefaultDockable is not DocumentDock tabDock) return null;
+        for (var owner = window.Owner; owner is not null; owner = owner.Owner)
+            if (owner.Owner == tabDock)
+                return owner as DocumentDock;
+        return null;
+    }
+
+    private static IMdiDocument? GetMdiWindow(IDockable window, DocumentDock? tab) =>
+        tab is not null && window.Owner is DocumentDock { LayoutMode: DocumentLayoutMode.Mdi }
+            ? window as IMdiDocument : null;
+
+    private object ListWindows()
+    {
+        var tabDock = main.Layout.DefaultDockable as DocumentDock;
+        return Children(main.Layout)
+            .Where(w => w is Document or Tool or DocumentDock && w != tabDock)
+            .Select(w =>
+            {
+                var tab = GetWorkspaceTab(w);
+                var mdi = GetMdiWindow(w, tab);
+                var bounds = mdi?.MdiBounds ?? default;
+                var position = mdi is not null &&
+                    double.IsFinite(bounds.X) && double.IsFinite(bounds.Y) &&
+                    double.IsFinite(bounds.Width) && double.IsFinite(bounds.Height)
+                    ? new { x = bounds.X, y = bounds.Y, width = bounds.Width, height = bounds.Height }
+                    : null;
+                return new
+                {
+                    window = w.Id,
+                    w.Title,
+                    active = (w.Owner as IDock)?.ActiveDockable == w,
+                    kind = w.Context?.GetType().Name ?? w.GetType().Name,
+                    isTab = w is DocumentDock && w.Owner == tabDock,
+                    tab = tab?.Id,
+                    tabTitle = tab?.Title,
+                    position,
+                    state = mdi?.MdiState.ToString()
+                };
+            }).ToArray();
+    }
+
+    private object CreateWorkspaceWindow(string kind, string? tabId)
+    {
+        if (kind == "tab")
+        {
+            if (tabId is not null)
+                throw new ArgumentException("新建标签页时不能指定目标标签页。");
+            var newTab = main.Factory.CreateNewTab(main.Layout)
+                ?? throw new InvalidOperationException("当前工作区不能创建标签页。");
+            return new { window = newTab.Id };
+        }
+
+        DocumentDock? tab = null;
+        if (tabId is not null)
+        {
+            var tabDock = main.Layout.DefaultDockable as DocumentDock;
+            tab = tabDock?.VisibleDockables?.OfType<DocumentDock>().FirstOrDefault(t => t.Id == tabId)
+                ?? throw new ArgumentException("找不到指定的工作区标签页，请使用 window_list 返回的标签页 ID。");
+        }
+
+        if (kind is "iap" or "fault")
+        {
+            string tool = kind == "iap" ? DockableRegistry.IapToolId : DockableRegistry.FaultRecordToolId;
+            main.Factory.ShowOrCreateTool(main.Layout, tool, toggleVisible: false, workspaceTab: tab);
+            return new { window = tool };
+        }
+
+        string id = Guid.NewGuid().ToString();
+        var panel = kind switch
+        {
+            "grid" => main.Factory.GetOrCreateGridMonitorDocument(id),
+            "curve" => main.Factory.GetOrCreateCurveMonitorDocument(id),
+            "bits" => main.Factory.GetOrCreateBitsMonitorDocument(id),
+            "calibration" => main.Factory.GetOrCreateGridCalibrateDocument(id),
+            "commands" => main.Factory.GetOrCreateUserCommandDocument(id),
+            _ => throw new ArgumentException("未知窗口类型")
+        };
+        main.AddPanelToTab(panel, workspaceTab: tab);
+        return new { window = id };
+    }
+
     private object InvokeLayoutTool(string op, JsonElement a)
     {
         if (op == "window_list")
-            return Children(main.Layout).Where(w => w is Document or Tool or DocumentDock && w.Id != "RootTabDock")
-                .Select(w => new { window = w.Id, w.Title, active = (w.Owner as IDock)?.ActiveDockable == w,
-                    kind = w.Context?.GetType().Name ?? w.GetType().Name }).ToArray();
+            return ListWindows();
         if (op == "window_create")
-        {
-            string id = Guid.NewGuid().ToString();
-            var kind = a.Text("kind");
-            if (kind == "tab")
-            {
-                main.Factory.CreateNewTab(main.Layout);
-                return new { window = ((IDock)main.Layout.DefaultDockable!).VisibleDockables!.Last().Id };
-            }
-            if (kind is "iap" or "fault")
-            {
-                string tool = kind == "iap" ? DockableRegistry.IapToolId : DockableRegistry.FaultRecordToolId;
-                main.Factory.ShowOrCreateTool(main.Layout, tool, toggleVisible: false);
-                return new { window = tool };
-            }
-            var panel = kind switch
-            {
-                "grid" => main.Factory.GetOrCreateGridMonitorDocument(id),
-                "curve" => main.Factory.GetOrCreateCurveMonitorDocument(id),
-                "bits" => main.Factory.GetOrCreateBitsMonitorDocument(id),
-                "calibration" => main.Factory.GetOrCreateGridCalibrateDocument(id),
-                "commands" => main.Factory.GetOrCreateUserCommandDocument(id),
-                _ => throw new ArgumentException("未知窗口类型")
-            };
-            main.AddPanelToTab(panel);
-            return new { window = id };
-        }
+            return CreateWorkspaceWindow(a.Text("kind"), a.Optional("tab"));
         if (op == "workspace_reset")
         {
             main.ResetDockLayout();
@@ -69,6 +127,28 @@ internal sealed partial class DesktopOperations
             case "window_activate":
                 if (w.Owner is DocumentDock owner) main.Factory.SetActiveDockable(owner);
                 main.Factory.SetActiveDockable(w);
+                break;
+            case "window_set_position":
+                if (GetMdiWindow(w, GetWorkspaceTab(w)) is null)
+                    throw new ArgumentException("只能设置工作区内窗口的位置。");
+                double x = a.GetProperty("x").GetDouble();
+                double y = a.GetProperty("y").GetDouble();
+                if (!double.IsFinite(x) || !double.IsFinite(y))
+                    throw new ArgumentException("窗口坐标必须是有限数值。");
+                DockFactory.SetMdiPosition(w, new Point(x, y));
+                break;
+            case "window_set_size":
+                var mdi = GetMdiWindow(w, GetWorkspaceTab(w))
+                    ?? throw new ArgumentException("只能设置工作区内窗口的大小。");
+                double width = a.GetProperty("width").GetDouble();
+                double height = a.GetProperty("height").GetDouble();
+                if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0)
+                    throw new ArgumentException("窗口宽度和高度必须是有限正数。");
+                if (width < w.MinWidth || width > w.MaxWidth || height < w.MinHeight || height > w.MaxHeight)
+                    throw new ArgumentException("指定的宽度或高度超出此窗口允许的范围。");
+                mdi.MdiState = MdiWindowState.Normal;
+                var bounds = mdi.MdiBounds;
+                mdi.MdiBounds = new DockRect(bounds.X, bounds.Y, width, height);
                 break;
             case "window_rename":
                 string title = a.Text("title").Trim();

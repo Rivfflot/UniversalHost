@@ -71,6 +71,8 @@ internal enum DesktopOperation
     MonitorChannelDelete,
     MonitorVariableAssign,
     CurveXAxisRange,
+    WindowSetPosition,
+    WindowSetSize,
 }
 
 internal static class DesktopOperationNames

@@ -103,9 +103,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                     curves = v.CurvesLayout.CurvesSource.Items.Select(x =>
                         new { x.Id, channelId = x.Runtime.Symbol.ChannelId }).ToArray() }).ToArray();
             case "curve_create":
-                var panel = main.Factory.GetOrCreateCurveMonitorDocument(Guid.NewGuid().ToString());
-                main.AddPanelToTab(panel);
-                return new { window = panel.Id };
+                return CreateWorkspaceWindow("curve", args.Optional("tab"));
             case "curve_display":
                 var curve = DockableRegistry.CurveMonitorDocuments[args.Text("window")];
                 if (curve.Contains(args.Id()) != args.Flag("visible")) curve.AddOrRemoveSymbol(args.Id());

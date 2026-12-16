@@ -62,9 +62,10 @@ internal sealed partial class DesktopTools(DesktopConnection desktop)
     public Task<JsonElement> CurveList(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.CurveList, new {  }, ct);
 
-    [McpServerTool(Name = "curve_create"), Description("在当前工作区新建曲线窗口。")]
-    public Task<JsonElement> CurveCreate(CancellationToken ct) =>
-        desktop.CallAsync(DesktopOperation.CurveCreate, new {  }, ct);
+    [McpServerTool(Name = "curve_create"), Description("在指定标签页新建曲线窗口。省略标签页时使用当前工作区。")]
+    public Task<JsonElement> CurveCreate(CancellationToken ct,
+        [Description("window_list 返回的工作区标签页 ID。")] string? tab = null) =>
+        desktop.CallAsync(DesktopOperation.CurveCreate, new { tab }, ct);
 
     [McpServerTool(Name = "curve_display"), Description("设置曲线窗口中显示的变量。")]
     public Task<JsonElement> CurveDisplay(CancellationToken ct, string window, Guid id, bool visible) =>

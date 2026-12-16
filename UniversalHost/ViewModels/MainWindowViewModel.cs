@@ -466,10 +466,12 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         Factory.InitLayout(Layout!);
     }
     #region 新建各种窗口
-    internal void AddPanelToTab(IDockable panel, Point? position = null)
+    internal void AddPanelToTab(IDockable panel, Point? position = null, DocumentDock? workspaceTab = null)
     {
-        var tab = Factory.ActivateWorkspaceTab(Layout);
+        var tab = workspaceTab ?? Factory.ActivateWorkspaceTab(Layout);
         if (tab == null) return;
+        if (workspaceTab is not null)
+            Factory.SetActiveDockable(workspaceTab);
         DockFactory.SetMdiPosition(panel, position);
         Factory.AddDockable(tab, panel);
         Factory.SetActiveDockable(panel);

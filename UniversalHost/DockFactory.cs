@@ -78,11 +78,12 @@ public class DockFactory : Factory
             EmptyContent = null,
         };
     }
-    public void CreateNewTab(IRootDock layout)
+    public DocumentDock? CreateNewTab(IRootDock layout)
     {
+        if (layout.DefaultDockable is not DocumentDock tabDock) return null;
         var newTab = CreateTab();
-        if (layout.DefaultDockable is not DocumentDock tabDock) return;
-        tabDock.VisibleDockables!.Add(newTab);
+        AddDockable(tabDock, newTab);
+        return newTab;
     }
     /// <summary>
     /// 打开面板时切换到工作区标签页，必要时创建工作区。
@@ -321,16 +322,21 @@ public class DockFactory : Factory
     {
         if (dockable is IMdiDocument document && position is { } point)
         {
+            if (document.MdiState != MdiWindowState.Normal)
+                document.MdiState = MdiWindowState.Normal;
             var bounds = document.MdiBounds;
             document.MdiBounds = new DockRect(point.X, point.Y, bounds.Width, bounds.Height);
         }
     }
 
-    public void ShowOrCreateTool(IRootDock layout, string id, Point? position = null, bool toggleVisible = true)
+    public void ShowOrCreateTool(IRootDock layout, string id, Point? position = null, bool toggleVisible = true,
+        DocumentDock? workspaceTab = null)
     {
         var isSettings = id == DockableRegistry.SettingsToolId;
-        var targetDock = isSettings ? layout.DefaultDockable as DocumentDock : ActivateWorkspaceTab(layout);
+        var targetDock = isSettings ? layout.DefaultDockable as DocumentDock : workspaceTab ?? ActivateWorkspaceTab(layout);
         if (targetDock is null) return;
+        if (!isSettings && workspaceTab is not null)
+            SetActiveDockable(workspaceTab);
 
         var tool = isSettings
             ? targetDock.VisibleDockables?.FirstOrDefault(item => item.Id == id)
@@ -362,12 +368,8 @@ public class DockFactory : Factory
         }
 
         ApplyToolSize(tool);
-        if (!isSettings && position is { } point)
-        {
-            if (tool is IMdiDocument { MdiState: not MdiWindowState.Normal } document)
-                document.MdiState = MdiWindowState.Normal;
-            SetMdiPosition(tool, point);
-        }
+        if (!isSettings)
+            SetMdiPosition(tool, position);
 
         if (tool.Owner is not IDock owner || owner.VisibleDockables?.Contains(tool) != true)
             AddDockable(targetDock, tool);
