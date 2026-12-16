@@ -12,6 +12,20 @@
 	x:DataType="vm:MainWindowViewModel"
 	>
 
+	<Window.KeyBindings>
+		<KeyBinding Gesture="Ctrl+S" Command="{Binding SaveProjectCommand}"/>
+		<KeyBinding Gesture="Ctrl+R" Command="{Binding ReloadSymbolsCommand}"/>
+		<KeyBinding Gesture="Ctrl+," Command="{Binding OpenSettingTabCommand}">
+			<KeyBinding.CommandParameter>
+				<x:Int32>0</x:Int32>
+			</KeyBinding.CommandParameter>
+		</KeyBinding>
+		<KeyBinding Gesture="Ctrl+L" Command="{Binding OpenLogViewerCommand}"/>
+		<KeyBinding Gesture="Ctrl+D" Command="{Binding DownloadValuesCommand}"/>
+		<KeyBinding Gesture="Ctrl+F" Command="{Binding UploadValuesCommand}"/>
+		<KeyBinding Gesture="Ctrl+E" Command="{Binding ToggleAllCurveYAxisAutoScaleCommand}"/>
+	</Window.KeyBindings>
+
 	<Window.Resources>
 		<ResourceDictionary>
 			<ResourceDictionary.ThemeDictionaries>
@@ -127,9 +141,7 @@
 				<MenuItem
 					Command="{Binding SaveProjectCommand}"
 					Header="保存"
-					InputGesture="Ctrl+S"
-					HotKey="Ctrl+S"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}"/>
+					InputGesture="Ctrl+S"/>
 				<MenuItem
 					Header="另存为"
 					Command="{Binding SaveAsProjectFileCommand}"
@@ -138,8 +150,7 @@
 				<MenuItem
 					Command="{Binding ReloadSymbolsCommand}"
 					Header="重载符号表"
-					InputGesture="Ctrl+R"
-					HotKey="Ctrl+R" />
+					InputGesture="Ctrl+R" />
 				<Separator />
 				<MenuItem
 					Header="日志查看器"
@@ -150,10 +161,8 @@
 				Command="{Binding OpenSettingTabCommand}"
 				Header="设置"
 				InputGesture="Ctrl+,"
-				HotKey="Ctrl+,"
 				ToolTip.Tip="Ctrl + ,"
-				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}">
+				ToolTip.ShowOnDisabled="True">
 				<MenuItem.CommandParameter>
 					<x:Int32>0</x:Int32>
 				</MenuItem.CommandParameter>
@@ -223,12 +232,10 @@
 				<MenuItem
 					Header="参数下发"
 					Command="{Binding DownloadValuesCommand}"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}"
 					InputGesture="Ctrl+D"/>
 				<MenuItem
 					Header="参数回传"
 					Command="{Binding UploadValuesCommand}"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}"
 					InputGesture="Ctrl+F"/>
 				<MenuItem
 					Command="{Binding OpenSettingTabCommand}"
@@ -348,9 +355,7 @@
 				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="切换所有曲线窗口的坐标轴自动适应（状态不一致时全部开启）"
-				ToolTip.ShowOnDisabled="True"
-				HotKey="Ctrl+E"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}" />
+				ToolTip.ShowOnDisabled="True" />
 
 			<MenuItem
 				Command="{Binding AddGridMonitorPanelCommand}"
@@ -448,9 +453,7 @@
 				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="下载标定变量至设备"
-				ToolTip.ShowOnDisabled="True"
-				HotKey="Ctrl+D"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}" />
+				ToolTip.ShowOnDisabled="True" />
 
 			<MenuItem
 				Command="{Binding UploadValuesCommand}"
@@ -460,9 +463,7 @@
 				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="从设备上传标定变量"
-				ToolTip.ShowOnDisabled="True"
-				HotKey="Ctrl+F"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}" />
+				ToolTip.ShowOnDisabled="True" />
 
 			<MenuItem
 				Command="{Binding SaveCalibrateParametersCommand}"
@@ -558,7 +559,6 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				HotKey="Ctrl+L"
 				ToolTip.Tip="打开日志窗口">
 			</MenuItem>
 

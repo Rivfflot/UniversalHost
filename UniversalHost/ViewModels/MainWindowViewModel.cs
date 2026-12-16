@@ -41,6 +41,12 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<RxVoid, RxVoid> ReloadSymbolsCommand { get; }
     //设置窗口
     public ReactiveCommand<int, RxVoid> OpenSettingTabCommand { get; }
+    private readonly IObservable<bool> _canUseProjectCommands = GlobalStatus.Instance
+        .WhenAnyValue(x => x.IsProjectOpened)
+        .WitnessOn(RxSchedulers.MainThreadScheduler);
+    private readonly IObservable<bool> _canTransferCalibration = GlobalStatus.Instance
+        .WhenAnyValue(x => x.IsConnected)
+        .WitnessOn(RxSchedulers.MainThreadScheduler);
     private LogViewerWindow? _logViewerWindow;
     public ReactiveCommand<RxVoid, RxVoid> StartMonitorCommand { get; }
     public ReactiveCommand<RxVoid, RxVoid> StopMonitorCommand { get; }
@@ -89,7 +95,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                 OperationContext.Ui("project_save", "failed", LogModule.Project).Warning("保存失败 {Reason}", ex.Message);
                 NotificationService.Show("保存错误", $"{ex.Message}", NotificationType.Error);
             }
-        }));
+        }), _canUseProjectCommands);
         ReloadSymbolsCommand = ReactiveCommand.CreateFromTask(FirmwareImportCoordinator.Instance.ReloadAsync,
             GlobalStatus.Instance.WhenAnyValue(x => x.CanEditFirmwareSymbols)
                 .WitnessOn(RxSchedulers.MainThreadScheduler));
@@ -98,8 +104,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         {
             SettingViewModel.Instance.SelectedSettingTab = tabIndex;
             Factory.ShowOrCreateTool(Layout, DockableRegistry.SettingsToolId);
-        }), GlobalStatus.Instance.WhenAnyValue(x => x.IsProjectOpened)
-            .WitnessOn(RxSchedulers.MainThreadScheduler));
+        }), _canUseProjectCommands);
         StartMonitorCommand = ReactiveCommand.CreateFromTask(() => RunMonitorAsync(true));
         StopMonitorCommand = ReactiveCommand.CreateFromTask(() => RunMonitorAsync(false));
     }
@@ -114,7 +119,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         catch (Exception ex) { NotificationService.Show("监控", ex.Message, NotificationType.Warning); }
     }
 
-    [ReactiveCommand]
+    [ReactiveCommand(CanExecute = nameof(_canUseProjectCommands))]
     private void ToggleAllCurveYAxisAutoScale()
     {
         var curveWindows = DockableRegistry.CurveMonitorDocuments.Values;
@@ -520,7 +525,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     }
     #endregion
     #region CAL command
-    [ReactiveCommand]
+    [ReactiveCommand(CanExecute = nameof(_canTransferCalibration))]
     private async Task DownloadValuesAsync()
     {
         var items = SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items
@@ -541,7 +546,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         }
 
     }
-    [ReactiveCommand]
+    [ReactiveCommand(CanExecute = nameof(_canTransferCalibration))]
     private async Task UploadValuesAsync()
     {
         var unknownItems = SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items.Where(item =>
