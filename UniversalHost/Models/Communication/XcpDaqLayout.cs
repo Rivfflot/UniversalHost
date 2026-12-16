@@ -33,18 +33,16 @@ internal sealed record XcpDaqLayout(ushort ChannelId, ushort List, int DtoLength
 
     internal readonly record struct Entry(SymbolRuntime Runtime, uint Address, byte SizeInAg, int Offset, byte Width);
 
-    internal static (int Count, int VariableBytes, int? FrameBytes) Measure(
-        IEnumerable<byte> widths, Std.AddressGranularity? granularity, bool serial)
+    internal static (int Count, int VariableBytes, int FrameBytes) Measure(
+        IEnumerable<byte> widths, bool serial)
     {
-        int count = 0, variables = 0, dto = DtoHeaderLength;
+        int count = 0, variables = 0;
         foreach (byte width in widths)
         {
             count++;
             variables += width;
-            if (granularity is { } ag)
-                dto += CalculateByteLenOfValue(ag, width);
         }
-        return (count, variables, count == 0 ? 0 : granularity == null ? null : GetFrameLength(dto, serial));
+        return (count, variables, count == 0 ? 0 : GetFrameLength(DtoHeaderLength + variables, serial));
     }
 
     internal static XcpDaqLayout[] Create(IEnumerable<SymbolRuntime> runtimes,

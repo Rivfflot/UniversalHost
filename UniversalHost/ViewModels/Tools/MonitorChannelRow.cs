@@ -27,7 +27,7 @@ public partial class MonitorChannelRow : ReactiveObject
     [Reactive] private string _frameBytes = "0";
     [Reactive] private bool _confirmDelete;
 
-    internal void Refresh((int Count, int VariableBytes, int? FrameBytes) statistics, bool serial)
+    internal void Refresh((int Count, int VariableBytes, int FrameBytes) statistics, bool serial)
     {
         if (Channel == null) return;
         this.RaisePropertyChanged(nameof(Label));
@@ -40,7 +40,6 @@ public partial class MonitorChannelRow : ReactiveObject
         VariableBytes = statistics.VariableBytes;
         FrameBytes = statistics.FrameBytes switch
         {
-            null => "—",
             0 => "0",
             var bytes => serial ? $"≤{bytes}" : $"{bytes}"
         };

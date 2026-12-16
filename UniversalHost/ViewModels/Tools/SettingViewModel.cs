@@ -348,7 +348,6 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
             .Where(changes => changes != MonitorConfigChange.Settings)
             .Subscribe(_ => RefreshMonitorChannels()).DisposeWith(_projectSubscriptions);
         settings.DeviceConfig.WhenAnyValue(x => x.Mode)
-            .CombineLatest(GlobalStatusInstance.WhenAnyValue(x => x.IsConnected))
             .WitnessOn(RxSchedulers.MainThreadScheduler)
             .Subscribe(_ => RefreshMonitorChannels()).DisposeWith(_projectSubscriptions);
         settings.SerialConfig.WhenAnyValue(x => x.BaudRate, x => x.ParitySetting, x => x.StopBitsSetting, x => x.DuplexMode)

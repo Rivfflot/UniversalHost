@@ -680,8 +680,8 @@
 											IsReadOnly="{Binding !GlobalStatusInstance.CanEditMonitorSymbol}" MaxHeight="500">
 										<DataGrid.Columns>
 											<DataGridTextColumn Header="通道编号" Binding="{Binding ChannelId}" IsReadOnly="True"/>
-											<DataGridTextColumn Header="别名" Binding="{Binding Channel.Alias}" Width="140"/>
-											<DataGridTextColumn Header="描述" Binding="{Binding Channel.Description}" Width="180"/>
+											<DataGridTextColumn Header="别名" Binding="{Binding Channel.Alias, Mode=TwoWay}" IsReadOnly="False" Width="140"/>
+											<DataGridTextColumn Header="描述" Binding="{Binding Channel.Description, Mode=TwoWay}" IsReadOnly="False" Width="180"/>
 											<DataGridTemplateColumn Header="历史长度" Width="200">
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate x:DataType="vm:MonitorChannelRow">
@@ -823,10 +823,10 @@
 											</DataGridTemplateColumn>
 											<DataGridTextColumn Header="符号名称" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
 											<DataGridTextColumn Header="类型" Binding="{Binding DataType}" IsReadOnly="True" Width="Auto" />
-											<DataGridTextColumn Header="别名" Binding="{Binding Alias}" Width="Auto" MaxWidth="200"/>
-											<DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="Auto" MaxWidth="100"/>
+											<DataGridTextColumn Header="别名" Binding="{Binding Alias, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="200"/>
+											<DataGridTextColumn Header="单位" Binding="{Binding Unit, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="100"/>
 											<DataGridTextColumn Header="来源文件" Binding="{Binding SourceFileName}" IsReadOnly="True" Width="Auto"/>
-											<DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="Auto" MaxWidth="500"/>
+											<DataGridTextColumn Header="描述" Binding="{Binding Description, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="500"/>
 										</DataGrid.Columns>
 									</DataGrid>
 									<ContentControl x:Name="MonitorVariableProperties" Content="{Binding #MonitorVariablesGrid.SelectedItem}">
@@ -1011,12 +1011,12 @@
 											<DataGridTextColumn Header="符号名称" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
 											<DataGridTextColumn Header="类型" Binding="{Binding DataType}" IsReadOnly="True" Width="Auto" />
 
-											<DataGridTextColumn Header="别名" Binding="{Binding Alias}" IsReadOnly="False" Width="Auto" MaxWidth="200"/>
+											<DataGridTextColumn Header="别名" Binding="{Binding Alias, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="200"/>
 
-											<DataGridTextColumn Header="单位" Binding="{Binding Unit}" IsReadOnly="False" Width="Auto" MaxWidth="100"/>
+											<DataGridTextColumn Header="单位" Binding="{Binding Unit, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="100"/>
 
 											<DataGridTextColumn Header="来源文件" Binding="{Binding SourceFileName}" Width="Auto"/>
-											<DataGridTextColumn Header="描述" Binding="{Binding Description}" Width="Auto" MaxWidth="500" IsReadOnly="False"/>
+											<DataGridTextColumn Header="描述" Binding="{Binding Description, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="500"/>
 										</DataGrid.Columns>
 									</DataGrid>
 									<ContentControl x:Name="CalibrateVariableProperties" Content="{Binding #CalibrateVariablesGrid.SelectedItem}"

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using UniversalHost.Models;
 using UniversalHost.Models.Communication;
-using UniversalHost.Services.Communication;
 
 namespace UniversalHost.Services;
 
@@ -125,14 +124,12 @@ internal static class MonitoringConfiguration
         return symbol => (channelId == null || symbol.ChannelId == channelId) && search(symbol);
     }
 
-    internal static Dictionary<ushort, (int Count, int VariableBytes, int? FrameBytes)> StatisticsByChannel()
+    internal static Dictionary<ushort, (int Count, int VariableBytes, int FrameBytes)> StatisticsByChannel()
     {
         var settings = ProjectSaveService.Instance.Settings;
-        bool connected = GlobalStatus.Instance.IsConnected;
-        var granularity = connected ? XcpService.Client?.DeviceStatus.ConnectRes.Granularity : null;
         bool serial = settings.DeviceConfig.Mode == CommunicationMode.Serial;
         return settings.MonitorConfig.MonitoredSymbols.Items.Where(symbol => symbol.IsMonitored)
             .GroupBy(symbol => symbol.ChannelId).ToDictionary(group => group.Key,
-                group => XcpDaqLayout.Measure(group.Select(SymbolRuntime.GetValueWidth), granularity, serial));
+                group => XcpDaqLayout.Measure(group.Select(SymbolRuntime.GetValueWidth), serial));
     }
 }
