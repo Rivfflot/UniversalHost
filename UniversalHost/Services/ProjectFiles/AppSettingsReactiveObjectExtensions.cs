@@ -57,60 +57,57 @@ public static class AppSettingsReactiveObjectExtensions
         }
 
         if (obj is ISourceList<string> paths)
+        {
             yield return paths.Connect().Select(_ => RxVoid.Default);
-
-        //添加SourceCache
-        if (obj is ISourceCache<UserSymbolInfo, Guid> userSymbolCache)
-        {
-            yield return Observable.Merge(
-                userSymbolCache.Connect().Select(_ => RxVoid.Default),
-                userSymbolCache.Connect()
-                    .MergeMany(item => item.Changed.Select(_ => RxVoid.Default))
-            );
+            yield break;
         }
 
-        if (obj is ISourceCache<UserCommand, byte> userCommandCache)
+        if (obj is ISourceCache<UserSymbolInfo, Guid> symbols)
         {
-            yield return Observable.Merge(
-                userCommandCache.Connect().Select(_ => RxVoid.Default),
-                userCommandCache.Connect()
-                    .MergeMany(item => item.Changed.Select(_ => RxVoid.Default))
-            );
+            yield return ObserveCache(symbols);
+            yield break;
         }
 
-        //添加其他项
-        var properties = obj.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
-
-        foreach (var prop in properties)
+        if (obj is ISourceCache<UserCommand, byte> commands)
         {
-            // 根符号列表由已持久化的固件快照派生，不应为每个根符号建立自动保存订阅。
-            if (obj is DeviceConfig && prop.Name == nameof(DeviceConfig.Symbols))
+            yield return ObserveCache(commands);
+            yield break;
+        }
+
+        // 只读取可订阅的子配置和集合，避免执行序列化快照等无关 getter。
+        foreach (var prop in obj.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var type = prop.PropertyType;
+            if (!typeof(ReactiveObject).IsAssignableFrom(type) &&
+                !typeof(ISourceList<string>).IsAssignableFrom(type) &&
+                !typeof(ISourceCache<UserSymbolInfo, Guid>).IsAssignableFrom(type) &&
+                !typeof(ISourceCache<UserCommand, byte>).IsAssignableFrom(type))
                 continue;
-            if (prop.GetIndexParameters().Length > 0)
+            if (!prop.CanRead || prop.GetIndexParameters().Length != 0)
                 continue;
 
-            if (prop.DeclaringType?.IsGenericParameter == true)
-                continue;
-
-            object? value;
+            object? child;
             try
             {
-                value = prop.GetValue(obj);
+                child = prop.GetValue(obj);
             }
             catch
             {
                 continue;
             }
+            if (child == null)
+                continue;
 
-            if (value != null)
-            {
-                foreach (var observable in GetAllChanges(value, visited))
-                {
-                    yield return observable;
-                }
-            }
+            foreach (var observable in GetAllChanges(child, visited))
+                yield return observable;
         }
     }
 
-
+    // 集合变更和成员变更共用一次连接，移除成员时由 MergeMany 释放订阅。
+    private static IObservable<RxVoid> ObserveCache<T, TKey>(ISourceCache<T, TKey> cache)
+        where T : ReactiveObject
+        where TKey : notnull =>
+        cache.Connect().Publish(changes => Observable.Merge(
+            changes.Select(_ => RxVoid.Default),
+            changes.MergeMany(item => item.Changed.Select(_ => RxVoid.Default))));
 }

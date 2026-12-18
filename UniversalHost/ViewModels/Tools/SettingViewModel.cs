@@ -14,7 +14,6 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Ports;
 using System.Linq;
-using System.Linq.Expressions;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reactive.Disposables;
@@ -282,11 +281,16 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         SerialRetryTimesTemp = settings.SerialConfig.RetryTimes;
         SerialTurnaroundDelayTemp = settings.SerialConfig.TurnaroundDelayMilliseconds;
 
-        this.BindWithDefault(x => x.DeviceIDTemp, v => settings.DeviceConfig.DeviceID = v, (byte)0).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.BaudRateTemp, v => settings.SerialConfig.BaudRate = v, 115200).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.SerialTimeoutTemp, v => settings.SerialConfig.TimeoutMilliseconds = v, (UInt16)50).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.SerialRetryTimesTemp, v => settings.SerialConfig.RetryTimes = v, (UInt16)10).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.SerialTurnaroundDelayTemp, v => settings.SerialConfig.TurnaroundDelayMilliseconds = v, (UInt16)2).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.DeviceIDTemp)
+            .BindWithDefault(v => DeviceIDTemp = v, v => settings.DeviceConfig.DeviceID = v, (byte)0).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.BaudRateTemp)
+            .BindWithDefault(v => BaudRateTemp = v, v => settings.SerialConfig.BaudRate = v, 115200).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.SerialTimeoutTemp)
+            .BindWithDefault(v => SerialTimeoutTemp = v, v => settings.SerialConfig.TimeoutMilliseconds = v, (UInt16)50).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.SerialRetryTimesTemp)
+            .BindWithDefault(v => SerialRetryTimesTemp = v, v => settings.SerialConfig.RetryTimes = v, (UInt16)10).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.SerialTurnaroundDelayTemp)
+            .BindWithDefault(v => SerialTurnaroundDelayTemp = v, v => settings.SerialConfig.TurnaroundDelayMilliseconds = v, (UInt16)2).DisposeWith(_projectSubscriptions);
 
         // UDP相关
         // 工程地址可能不属于当前网卡，仍须作为选项保留，避免双向绑定将其清空。
@@ -325,12 +329,18 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         UdpRetryTimesTemp = settings.UdpConfig.RetryTimes;
 
         // check
-        this.BindWithDefault(x => x.IapLocalPortTemp, v => settings.UdpConfig.IapLocalPort = v, 50002).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.IapRemotePortTemp, v => settings.UdpConfig.IapRemotePort = v, 50001).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.XcpLocalPortTemp, v => settings.UdpConfig.XcpLocalPort = v, 50010).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.XcpRemotePortTemp, v => settings.UdpConfig.XcpRemotePort = v, 50011).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.UdpTimeoutTemp, v => settings.UdpConfig.TimeoutMilliseconds = v, 50).DisposeWith(_projectSubscriptions);
-        this.BindWithDefault(x => x.UdpRetryTimesTemp, v => settings.UdpConfig.RetryTimes = v, (UInt16)10).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.IapLocalPortTemp)
+            .BindWithDefault(v => IapLocalPortTemp = v, v => settings.UdpConfig.IapLocalPort = v, 50002).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.IapRemotePortTemp)
+            .BindWithDefault(v => IapRemotePortTemp = v, v => settings.UdpConfig.IapRemotePort = v, 50001).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.XcpLocalPortTemp)
+            .BindWithDefault(v => XcpLocalPortTemp = v, v => settings.UdpConfig.XcpLocalPort = v, 50010).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.XcpRemotePortTemp)
+            .BindWithDefault(v => XcpRemotePortTemp = v, v => settings.UdpConfig.XcpRemotePort = v, 50011).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.UdpTimeoutTemp)
+            .BindWithDefault(v => UdpTimeoutTemp = v, v => settings.UdpConfig.TimeoutMilliseconds = v, 50).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.UdpRetryTimesTemp)
+            .BindWithDefault(v => UdpRetryTimesTemp = v, v => settings.UdpConfig.RetryTimes = v, (UInt16)10).DisposeWith(_projectSubscriptions);
         // 监控
         ResetChannelDeleteConfirmation();
         _monitorChannels.Clear();
@@ -384,15 +394,20 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         WaitForCheckTimeoutSecondsTemp = settings.IapConfig.WaitForCheckTimeoutSeconds;
         WaitForRebootTimeoutSecondsTemp = settings.IapConfig.WaitForRebootTimeoutSeconds;
 
-        this.BindWithDefault(x => x.WaitForHandshakeTimeoutSecondsTemp, v => settings.IapConfig.WaitForHandshakeTimeoutSeconds = v, (UInt16)5).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.WaitForHandshakeTimeoutSecondsTemp)
+            .BindWithDefault(v => WaitForHandshakeTimeoutSecondsTemp = v, v => settings.IapConfig.WaitForHandshakeTimeoutSeconds = v, (UInt16)5).DisposeWith(_projectSubscriptions);
 
-        this.BindWithDefault(x => x.WaitForEraseTimeoutSecondsTemp, v => settings.IapConfig.WaitForEraseTimeoutSeconds = v, (UInt16)10).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.WaitForEraseTimeoutSecondsTemp)
+            .BindWithDefault(v => WaitForEraseTimeoutSecondsTemp = v, v => settings.IapConfig.WaitForEraseTimeoutSeconds = v, (UInt16)10).DisposeWith(_projectSubscriptions);
 
-        this.BindWithDefault(x => x.WaitForWriteTimeoutSecondsTemp, v => settings.IapConfig.WaitForWriteTimeoutSeconds = v, (UInt16)10).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.WaitForWriteTimeoutSecondsTemp)
+            .BindWithDefault(v => WaitForWriteTimeoutSecondsTemp = v, v => settings.IapConfig.WaitForWriteTimeoutSeconds = v, (UInt16)10).DisposeWith(_projectSubscriptions);
 
-        this.BindWithDefault(x => x.WaitForCheckTimeoutSecondsTemp, v => settings.IapConfig.WaitForCheckTimeoutSeconds = v, (UInt16)10).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.WaitForCheckTimeoutSecondsTemp)
+            .BindWithDefault(v => WaitForCheckTimeoutSecondsTemp = v, v => settings.IapConfig.WaitForCheckTimeoutSeconds = v, (UInt16)10).DisposeWith(_projectSubscriptions);
 
-        this.BindWithDefault(x => x.WaitForRebootTimeoutSecondsTemp, v => settings.IapConfig.WaitForRebootTimeoutSeconds = v, (UInt16)30).DisposeWith(_projectSubscriptions);
+        this.WhenAnyValue(x => x.WaitForRebootTimeoutSecondsTemp)
+            .BindWithDefault(v => WaitForRebootTimeoutSecondsTemp = v, v => settings.IapConfig.WaitForRebootTimeoutSeconds = v, (UInt16)30).DisposeWith(_projectSubscriptions);
 
         // 升级工具也可以选择文件，设置窗口同步显示同一份路径。
         settings.IapConfig.WhenAnyValue(x => x.IapFilePath)
@@ -782,27 +797,18 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
 
 public static class ReactiveExtensions
 {
-    public static IDisposable BindWithDefault<TViewModel, TProperty>(
-        this TViewModel vm,
-        Expression<Func<TViewModel, TProperty?>> sourceExpr,
+    public static IDisposable BindWithDefault<TProperty>(
+        this IObservable<TProperty?> source,
+        Action<TProperty> writeBack,
         Action<TProperty> apply,
         TProperty defaultValue)
-        where TViewModel : ReactiveObject
         where TProperty : struct
     {
-        var memberExpr = (MemberExpression)sourceExpr.Body;
-        var propertyName = memberExpr.Member.Name;
-
-        // 泛型辅助方法接收运行时表达式，无法使用绑定源生成器的编译期分派。
-        var subscription = vm.WhenAnyValueUnsafe(sourceExpr)
-            .Subscribe(x =>
-            {
-                apply(x ?? defaultValue);
-                if (x == null)
-                {
-                    typeof(TViewModel).GetProperty(propertyName)?.SetValue(vm, defaultValue);
-                }
-            });
-        return subscription;
+        return source.Subscribe(value =>
+        {
+            apply(value ?? defaultValue);
+            if (value is null)
+                writeBack(defaultValue);
+        });
     }
 }
