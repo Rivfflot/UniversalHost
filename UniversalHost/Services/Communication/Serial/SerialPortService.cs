@@ -18,7 +18,8 @@ public sealed class SerialPortService : ICommService
     private readonly CancellationTokenSource _shutdown = new();
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly SemaphoreSlim _receiveGate = new(1, 1);
-    private readonly byte[] _readBuffer = new byte[4096];
+    private const int ReadChunkSize = 4096;
+    private byte[]? _readBuffer;
     private readonly Lock _disposeGate = new();
     private Task? _disposeTask;
     private int _receiveError;
@@ -134,6 +135,9 @@ public sealed class SerialPortService : ICommService
             if (buffer.IsEmpty)
                 return 0;
 
+            bool direct = MemoryMarshal.TryGetArray((ReadOnlyMemory<byte>)buffer, out var segment);
+            byte[] target = direct ? segment.Array! : _readBuffer ??= new byte[ReadChunkSize];
+            int limit = Math.Min(buffer.Length, ReadChunkSize);
             while (true)
             {
                 linked.Token.ThrowIfCancellationRequested();
@@ -141,13 +145,13 @@ public sealed class SerialPortService : ICommService
                     throw new SerialReceiveException("串口接收溢出、校验或帧错误，需要重新同步");
                 if (!_serialPort.IsOpen)
                     throw new IOException("串口已关闭");
-                int count = Math.Min(_serialPort.BytesToRead, Math.Min(buffer.Length, _readBuffer.Length));
+                int count = Math.Min(_serialPort.BytesToRead, limit);
                 if (count > 0)
                 {
                     try
                     {
-                        int read = _serialPort.Read(_readBuffer, 0, count);
-                        _readBuffer.AsMemory(0, read).CopyTo(buffer);
+                        int read = _serialPort.Read(target, segment.Offset, count);
+                        if (!direct) target.AsMemory(0, read).CopyTo(buffer);
                         return read;
                     }
                     catch (TimeoutException) { }

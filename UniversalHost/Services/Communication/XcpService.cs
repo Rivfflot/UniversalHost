@@ -124,11 +124,96 @@ public class XcpClient : IAsyncDisposable
         }
     }
 
-    private readonly record struct DaqFrame(ReadOnlyMemory<byte> Data, ReceiveSlab Slab) : IDisposable
+    // 只包含连续且已校验 LEN 的 DTO，共享同一块接收内存。
+    private readonly record struct DaqBatch(ReadOnlyMemory<byte> Data, int Count, ReceiveSlab Slab)
     {
-        public void Dispose() => Slab.Release();
+        public DaqBatch Skip(int count)
+        {
+            var remaining = Data.Span;
+            for (int i = 0; i < count; i++)
+                remaining = remaining[(BinaryPrimitives.ReadUInt16LittleEndian(remaining) + 4)..];
+            return this with { Data = Data[(Data.Length - remaining.Length)..], Count = Count - count };
+        }
     }
-    private sealed record DaqInput(ChannelWriter<DaqFrame> Writer, Task Completion, string Channels);
+
+    // 容量按帧计算。批次大小不固定，溢出时可能只需丢弃最旧批次的前几帧。
+    private sealed class DaqQueue(XcpReceiveStatistics statistics)
+    {
+        private const int Capacity = 1024;
+        private readonly DaqBatch[] _items = new DaqBatch[Capacity];
+        private readonly Lock _gate = new();
+        private readonly Channel<bool> _ready = Channel.CreateBounded<bool>(1);
+        private int _head, _tail, _frames;
+        private bool _closed;
+
+        public void Enqueue(DaqBatch batch)
+        {
+            lock (_gate)
+            {
+                if (_closed)
+                {
+                    statistics.RecordInactiveDaq(batch.Count);
+                    return;
+                }
+                int excess = _frames + batch.Count - Capacity;
+                if (excess > 0) statistics.RecordQueueDrop(excess);
+                while (excess > 0)
+                {
+                    ref var oldest = ref _items[_head];
+                    if (excess < oldest.Count)
+                    {
+                        oldest = oldest.Skip(excess);
+                        _frames -= excess;
+                        break;
+                    }
+                    excess -= oldest.Count;
+                    RemoveFirst().Slab.Release();
+                }
+                batch.Slab.Retain();
+                _items[_tail] = batch;
+                _tail = (_tail + 1) % Capacity;
+                if (_frames == 0) _ready.Writer.TryWrite(true);
+                _frames += batch.Count;
+            }
+        }
+
+        private DaqBatch RemoveFirst()
+        {
+            var batch = _items[_head];
+            _items[_head] = default;
+            _head = (_head + 1) % Capacity;
+            _frames -= batch.Count;
+            return batch;
+        }
+
+        public async IAsyncEnumerable<DaqBatch> ReadAllAsync()
+        {
+            await foreach (var _ in _ready.Reader.ReadAllAsync())
+            {
+                while (true)
+                {
+                    DaqBatch batch;
+                    lock (_gate)
+                    {
+                        if (_frames == 0) break;
+                        batch = RemoveFirst();
+                    }
+                    yield return batch;
+                }
+            }
+        }
+
+        public void Complete()
+        {
+            lock (_gate)
+            {
+                _closed = true;
+                _ready.Writer.TryComplete();
+            }
+        }
+    }
+
+    private sealed record DaqInput(DaqQueue Queue, Task Completion, string Channels);
     private volatile DaqInput? _daqInput;
     private readonly SemaphoreSlim _daqOperation = new(1, 1);
 
@@ -586,17 +671,9 @@ public class XcpClient : IAsyncDisposable
     // 每轮采集独占队列和采集布局。关闭写端后，读端处理完已入队的帧才允许导出或再次启动。
     private void OpenDaqInput(XcpDaqLayout[] layouts, string channels)
     {
-        var queue = Channel.CreateBounded<DaqFrame>(new BoundedChannelOptions(1024)
-        {
-            SingleReader = true,
-            FullMode = BoundedChannelFullMode.DropOldest
-        }, frame =>
-        {
-            ReceiveStatistics.RecordQueueDrop();
-            frame.Dispose();
-        });
-        var completion = Task.Run(() => RunLoopAsync(() => DaqLoop(queue.Reader, layouts)));
-        _daqInput = new(queue.Writer, completion, channels);
+        var queue = new DaqQueue(ReceiveStatistics);
+        var completion = Task.Run(() => RunLoopAsync(() => DaqLoop(queue, layouts)));
+        _daqInput = new(queue, completion, channels);
     }
 
     private async Task CloseDaqInputAsync()
@@ -604,7 +681,7 @@ public class XcpClient : IAsyncDisposable
         var input = _daqInput;
         if (input == null) return;
         _daqInput = null;
-        input.Writer.TryComplete();
+        input.Queue.Complete();
         await input.Completion;
     }
 
@@ -675,7 +752,8 @@ public class XcpClient : IAsyncDisposable
         ReceiveStatistics.RecordDatagram();
 
         // 下位机会将多个带 LEN/CTR 的 XCP 帧合并在同一个 UDP 数据报中。
-        int offset = 0;
+        int offset = 0, start = 0, count = 0;
+        DaqInput? input = null;
         while (offset < len)
         {
             if (len - offset < 5)
@@ -701,79 +779,106 @@ public class XcpClient : IAsyncDisposable
             byte pid = frame.Span[4];
             ResetHeartbeatTimer();
 
+            if (pid < XcpDaqLayout.ReservedPid)
+            {
+                if (count == 0)
+                {
+                    start = offset;
+                    input = _daqInput;
+                }
+                count++;
+                offset += frameLength;
+                // 限制单次占用解析线程的帧数，不跨数据报等待拼批。
+                if (count == 64)
+                {
+                    SubmitDaq(input, datagram[start..offset], count, slab);
+                    count = 0;
+                }
+                continue;
+            }
+
+            if (count > 0)
+            {
+                SubmitDaq(input, datagram[start..offset], count, slab);
+                count = 0;
+            }
             if (pid == 0xFF || pid == 0xFE)
                 HandleCto(frame[4..]);
-            else if (pid < XcpDaqLayout.ReservedPid)
-                HandleDaq(frame, slab);
             // EV (0xFD) 和 SERV (0xFC) 是异步消息，不能完成正在等待的命令。
-
-            // 此下位机的对齐填充已包含在 LEN 中，不再额外补齐。
             offset += frameLength;
         }
+        // 尾部损坏时仍提交此前已完整校验的帧。
+        if (count > 0) SubmitDaq(input, datagram[start..offset], count, slab);
     }
     private void HandleCto(ReadOnlyMemory<byte> data)
     {
         var tcs = Interlocked.Exchange(ref _ctoTcs, null);
         tcs?.TrySetResult(data.ToArray());
     }
-    private void HandleDaq(ReadOnlyMemory<byte> data, ReceiveSlab slab)
+    private void SubmitDaq(DaqInput? input, ReadOnlyMemory<byte> data, int count, ReceiveSlab slab)
     {
-        var input = _daqInput;
         if (input == null)
         {
-            ReceiveStatistics.RecordInactiveDaq();
+            ReceiveStatistics.RecordInactiveDaq(count);
             return;
         }
 
-        ReceiveStatistics.RecordDaqReceived();
-        slab.Retain();
-        if (!input.Writer.TryWrite(new DaqFrame(data, slab)))
-        {
-            slab.Release();
-            ReceiveStatistics.RecordInactiveDaq();
-        }
+        ReceiveStatistics.RecordDaqReceived(count);
+        input.Queue.Enqueue(new DaqBatch(data, count, slab));
     }
 
-    private async Task DaqLoop(ChannelReader<DaqFrame> reader, XcpDaqLayout[] layouts)
+    private async Task DaqLoop(DaqQueue queue, XcpDaqLayout[] layouts)
     {
-        await foreach (var frame in reader.ReadAllAsync())
+        await foreach (var batch in queue.ReadAllAsync())
         {
             try
             {
-                if (!XcpDaqLayout.TryReadList(frame.Data.Span, out ushort list))
+                var remaining = batch.Data.Span;
+                while (!remaining.IsEmpty)
                 {
-                    ReceiveStatistics.RecordParseError();
-                    continue;
+                    int length = BinaryPrimitives.ReadUInt16LittleEndian(remaining) + 4;
+                    DecodeDaq(remaining[..length], layouts);
+                    remaining = remaining[length..];
                 }
-
-                if (list >= layouts.Length)
-                {
-                    ReceiveStatistics.RecordUnknownDaqList();
-                    continue;
-                }
-
-                var layout = layouts[list];
-                if (!layout.MatchesPacketLength(frame.Data.Length, _serialOptions != null))
-                {
-                    ReceiveStatistics.RecordParseError();
-                    continue;
-                }
-
-                foreach (var entry in layout.Entries)
-                    entry.Runtime.UpdateValueFromBytes(frame.Data.Span.Slice(entry.Offset, entry.Width), true);
-
-                ReceiveStatistics.RecordDaqDecoded();
-            }
-            catch (Exception ex)
-            {
-                ReceiveStatistics.RecordParseError();
-                NotificationService.Show("DAQ解析错误", ex.Message, NotificationType.Warning);
-                Debug.WriteLine(ex);
             }
             finally
             {
-                frame.Dispose();
+                batch.Slab.Release();
             }
+        }
+    }
+
+    private void DecodeDaq(ReadOnlySpan<byte> frame, XcpDaqLayout[] layouts)
+    {
+        try
+        {
+            if (!XcpDaqLayout.TryReadList(frame, out ushort list))
+            {
+                ReceiveStatistics.RecordParseError();
+                return;
+            }
+            if (list >= layouts.Length)
+            {
+                ReceiveStatistics.RecordUnknownDaqList();
+                return;
+            }
+
+            var layout = layouts[list];
+            if (!layout.MatchesPacketLength(frame.Length, _serialOptions != null))
+            {
+                ReceiveStatistics.RecordParseError();
+                return;
+            }
+
+            foreach (var entry in layout.Entries)
+                entry.Runtime.UpdateValueFromBytes(frame.Slice(entry.Offset, entry.Width), true);
+            ReceiveStatistics.RecordDaqDecoded();
+        }
+        catch (Exception ex)
+        {
+            ReceiveStatistics.RecordParseError();
+            NotificationService.Show("DAQ解析错误", ex.Message, NotificationType.Warning);
+            Debug.WriteLine(ex);
         }
     }
 

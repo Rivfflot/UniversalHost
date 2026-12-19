@@ -33,10 +33,10 @@ public sealed class XcpReceiveStatistics
 
     internal void RecordDatagram() => Interlocked.Increment(ref _datagrams);
     internal void RecordMalformedDatagram() => Interlocked.Increment(ref _malformedDatagrams);
-    internal void RecordDaqReceived() => Interlocked.Increment(ref _daqReceived);
+    internal void RecordDaqReceived(int count) => Interlocked.Add(ref _daqReceived, count);
     internal void RecordDaqDecoded() => Interlocked.Increment(ref _daqDecoded);
-    internal void RecordInactiveDaq() => Interlocked.Increment(ref _inactiveDaqFrames);
-    internal void RecordQueueDrop() => Interlocked.Increment(ref _queueDrops);
+    internal void RecordInactiveDaq(int count) => Interlocked.Add(ref _inactiveDaqFrames, count);
+    internal void RecordQueueDrop(int count) => Interlocked.Add(ref _queueDrops, count);
     internal void RecordUnknownDaqList() => Interlocked.Increment(ref _unknownDaqListFrames);
     internal void RecordParseError() => Interlocked.Increment(ref _parseErrors);
 

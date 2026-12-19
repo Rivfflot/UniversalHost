@@ -13,6 +13,10 @@ public abstract class SampleHistoryBuffer
     private const int BlockSize = 32;
     protected abstract double ReadPhysical(int index);
     private SampleHistoryRange[] _ranges = [];
+    // 仅写入线程使用。当前块首次覆盖旧极值后，按写入顺序合并新前缀和未覆盖的旧后缀。
+    private SampleHistoryRange[] _suffixRanges = [];
+    private SampleHistoryRange _prefixRange;
+    private bool _hasSuffixRanges;
     private readonly int _leafCount;
     private int _writeIndex;
     private int _count;
@@ -43,6 +47,7 @@ public abstract class SampleHistoryBuffer
     {
         if (_ranges.Length != 0) return;
         // 叶节点汇总 32 点，父节点逐级汇总。
+        _suffixRanges = new SampleHistoryRange[Math.Min(Capacity, BlockSize)];
         _ranges = new SampleHistoryRange[_leafCount * 2];
         Array.Fill(_ranges, SampleHistoryRange.Empty);
     }
@@ -63,6 +68,7 @@ public abstract class SampleHistoryBuffer
         Interlocked.Increment(ref _mutationVersion);
         _writeIndex = 0;
         _count = 0;
+        _hasSuffixRanges = false;
         Array.Fill(_ranges, SampleHistoryRange.Empty);
         _version++;
         _lastClearVersion = _version;
@@ -76,7 +82,10 @@ public abstract class SampleHistoryBuffer
         bool overwriting = _count == Capacity;
         if (_count < Capacity) _count++;
         _writeIndex = index + 1 == Capacity ? 0 : index + 1;
-        if (overwriting && value.Equals(previousValue))
+        int offset = index % BlockSize;
+        if (offset == 0) _hasSuffixRanges = false;
+        // 缓存启用后，即使新旧值相同，也必须把该点纳入前缀。
+        if (!_hasSuffixRanges && overwriting && value.Equals(previousValue))
         {
             _version++;
             Interlocked.Increment(ref _mutationVersion);
@@ -87,12 +96,15 @@ public abstract class SampleHistoryBuffer
         var ranges = _ranges;
         SampleHistoryRange previousRange = ranges[node];
         SampleHistoryRange range;
-        if (overwriting && double.IsFinite(previousValue) &&
+        if (_hasSuffixRanges)
+        {
+            _prefixRange = _prefixRange.Include(value);
+            range = _prefixRange.Combine(_suffixRanges[offset]);
+        }
+        else if (overwriting && double.IsFinite(previousValue) &&
             (previousValue == previousRange.Minimum || previousValue == previousRange.Maximum))
         {
-            // 被覆盖的点可能是旧极值，只重算所在小块，正确移除已过期的尖峰。
-            int first = index / BlockSize * BlockSize;
-            range = ScanRange(first, Math.Min(first + BlockSize, _count));
+            range = BuildBlockRanges(index, offset);
         }
         else
         {
@@ -181,11 +193,23 @@ public abstract class SampleHistoryBuffer
         return result;
     }
 
-    private SampleHistoryRange ScanRange(int first, int end)
+    private SampleHistoryRange BuildBlockRanges(int index, int offset)
     {
-        SampleHistoryRange range = SampleHistoryRange.Empty;
-        for (int i = first; i < end; i++) range = range.Include(ReadPhysical(i));
-        return range;
+        int first = index - offset;
+        int length = Math.Min(BlockSize, Capacity - first);
+        _prefixRange = SampleHistoryRange.Empty;
+        for (int i = first; i <= index; i++)
+            _prefixRange = _prefixRange.Include(ReadPhysical(i));
+
+        // 槽位 i 保存块内 i 之后的旧数据极值，不包含将被覆盖的第 i 点。
+        var suffix = SampleHistoryRange.Empty;
+        for (int i = length - 1; i > offset; i--)
+        {
+            _suffixRanges[i] = suffix;
+            suffix = suffix.Include(ReadPhysical(first + i));
+        }
+        _hasSuffixRanges = true;
+        return _prefixRange.Combine(suffix);
     }
 }
 
