@@ -128,7 +128,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                     var runtime = lookup.Value;
                     int end = runtime.SampleHistory.Count;
                     int count = Math.Min(end, Math.Clamp(args.Number("limit"), 1, 2048));
-                    samples = Enumerable.Range(end - count, count).Select(runtime.GetValueHistoryIndexString).ToArray();
+                    samples = Enumerable.Range(end - count, count).Select(runtime.FormatHistoryValue).ToArray();
                 }
                 return new { id = variable.Id, channelId = variable.ChannelId, count = samples.Length, samples };
             case "monitor_export":

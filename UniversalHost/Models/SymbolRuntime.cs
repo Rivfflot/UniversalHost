@@ -53,7 +53,10 @@ public abstract partial class SymbolRuntime : ReactiveObject
     public abstract bool MatchesDeviceValue(ReadOnlySpan<byte> encoded);
     public abstract string ValueToString();
     public abstract string ValueToStringWithoutUpdate();
-    public abstract string? GetValueHistoryIndexString(int index);
+    /// <summary>按时间顺序格式化采样值，最旧值为 0。采样缺失时返回 null。</summary>
+    public abstract string? FormatHistoryValue(int index);
+    /// <summary>将采样值写为 CSV 使用的 UTF-8 格式，布尔值写为 1 或 0。缺失采样写入零字节，无法直接写入时返回 false。</summary>
+    public abstract bool FormatHistoryValue(int index, Span<byte> destination, out int written);
     public abstract bool TryGetBitsValue(Span<byte> data);
     //TEST
     public abstract void AddRandomData();
@@ -94,21 +97,35 @@ public partial class SymbolRuntime<T> : SymbolRuntime where T : struct
     {
         _sampleHistory = new SampleHistoryBuffer<T>(maxSaveLen);
     }
-    /// <summary>
-    /// 获取指定位置的String。保存CSV使用。
-    /// </summary>
-    /// <param name="index">最旧值为0</param>
-    /// <returns></returns>
-    public override string? GetValueHistoryIndexString(int index)
+
+    public override string? FormatHistoryValue(int index) =>
+        (uint)index < (uint)_sampleHistory.Count ? _sampleHistory.GetChronologicalValue(index).ToString() : null;
+
+    public override bool FormatHistoryValue(int index, Span<byte> destination, out int written)
     {
-        if (index < _sampleHistory.Count)
+        written = 0;
+        if ((uint)index >= (uint)_sampleHistory.Count) return true;
+
+        var value = _sampleHistory.GetChronologicalValue(index);
+        if (typeof(T) == typeof(bool))
         {
-            return _sampleHistory.GetChronologicalValue(index).ToString();
+            if (destination.IsEmpty) return false;
+            destination[0] = Unsafe.As<T, bool>(ref value) ? (byte)'1' : (byte)'0';
+            written = 1;
+            return true;
         }
-        else
-        {
-            return null;
-        }
+        // JIT 会消除无关类型分支，直接调用具体类型的 TryFormat，避免接口装箱。
+        if (typeof(T) == typeof(double)) return Unsafe.As<T, double>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(float)) return Unsafe.As<T, float>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(int)) return Unsafe.As<T, int>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(uint)) return Unsafe.As<T, uint>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(short)) return Unsafe.As<T, short>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(ushort)) return Unsafe.As<T, ushort>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(long)) return Unsafe.As<T, long>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(ulong)) return Unsafe.As<T, ulong>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(byte)) return Unsafe.As<T, byte>(ref value).TryFormat(destination, out written);
+        if (typeof(T) == typeof(sbyte)) return Unsafe.As<T, sbyte>(ref value).TryFormat(destination, out written);
+        return false;
     }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static double ConvertToDouble(T value)

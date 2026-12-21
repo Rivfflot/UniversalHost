@@ -3,6 +3,7 @@ using ReactiveUI;
 using ReactiveUI.Binding;
 using ReactiveUI.SourceGenerators;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -470,26 +471,74 @@ public static class DataSaveService
         int maxLen = runtimes.Count == 0 ? 0 : runtimes.Max(runtime => runtime.SampleHistory.Count);
         if (maxLen == 0) throw new InvalidOperationException("暂无采样数据");
 
-        using var fs = new FileStream(savePath, FileMode.Create, FileAccess.Write,
-            FileShare.Read, bufferSize: 131072);
-        using var writer = new StreamWriter(fs, new UTF8Encoding(false), 131072);
-        writer.WriteLine(string.Join(",", runtimes.Select(runtime => GetCsvVariableName(runtime.Symbol.Name))));
-        var rowBuilder = new StringBuilder();
-        for (int i = 0; i < maxLen; i++)
+        var columns = runtimes as SymbolRuntime[] ?? runtimes.ToArray();
+        using var file = new FileStream(savePath, FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 1);
+        string header = string.Join(",", columns.Select(runtime => GetCsvVariableName(runtime.Symbol.Name)));
+        file.Write(Encoding.UTF8.GetBytes(header + Environment.NewLine));
+
+        var buffer = ArrayPool<byte>.Shared.Rent(131072);
+        try
         {
-            rowBuilder.Clear();
-
-            for (int j = 0; j < runtimes.Count; j++)
+            ReadOnlySpan<byte> newline = Environment.NewLine == "\r\n" ? "\r\n"u8 : "\n"u8;
+            const int fieldSize = 120;
+            const int reserved = 1 + 2 + 2; // 逗号、两侧引号、最长行尾
+            int used = 0;
+            for (int i = 0; i < maxLen; i++)
             {
-                if (j > 0) rowBuilder.Append(',');
-                var value = runtimes[j].GetValueHistoryIndexString(i);
-                if (value != null && value.AsSpan().IndexOfAny(",\"\r\n") >= 0)
-                    rowBuilder.Append('"').Append(value.Replace("\"", "\"\"")).Append('"');
-                else
-                    rowBuilder.Append(value);
-            }
+                for (int j = 0; j < columns.Length; j++)
+                {
+                    // 为分隔符、引号和行尾留出空间，超长的自定义区域格式走字符串路径。
+                    if (buffer.Length - used < fieldSize + reserved)
+                    {
+                        file.Write(buffer.AsSpan(0, used));
+                        used = 0;
+                    }
+                    if (j > 0) buffer[used++] = (byte)',';
+                    var field = buffer.AsSpan(used, fieldSize);
+                    if (!columns[j].FormatHistoryValue(i, field, out int length))
+                    {
+                        file.Write(buffer.AsSpan(0, used));
+                        used = 0;
+                        WriteEscapedValue(file, columns[j].FormatHistoryValue(i));
+                        continue;
+                    }
 
-            writer.WriteLine(rowBuilder);
+                    var value = field[..length];
+                    int special = value.IndexOfAny(",\"\r\n"u8);
+                    if (special < 0)
+                    {
+                        used += length;
+                    }
+                    else if (value[special..].Contains((byte)'"'))
+                    {
+                        file.Write(buffer.AsSpan(0, used));
+                        used = 0;
+                        WriteEscapedValue(file, Encoding.UTF8.GetString(value));
+                    }
+                    else
+                    {
+                        value.CopyTo(buffer.AsSpan(used + 1));
+                        buffer[used++] = (byte)'"';
+                        used += length;
+                        buffer[used++] = (byte)'"';
+                    }
+                }
+                newline.CopyTo(buffer.AsSpan(used));
+                used += newline.Length;
+            }
+            file.Write(buffer.AsSpan(0, used));
         }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static void WriteEscapedValue(Stream file, string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+        if (value.AsSpan().IndexOfAny(",\"\r\n") >= 0)
+            value = "\"" + value.Replace("\"", "\"\"") + "\"";
+        file.Write(Encoding.UTF8.GetBytes(value));
     }
 }
