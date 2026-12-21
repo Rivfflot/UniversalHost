@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Services;
@@ -40,8 +41,54 @@ public partial class SettingView : UserControl
 
     public SettingView()
     {
-
         InitializeComponent();
+        UseRowShortcuts(MonitorSymbolsGrid);
+        UseRowShortcuts(CalibrateSymbolsGrid);
+        UseRowShortcuts(MonitorVariablesGrid);
+        UseRowShortcuts(CalibrateVariablesGrid);
+    }
+
+    private void UseRowShortcuts(DataGrid grid)
+    {
+        var symbolTable = grid == MonitorSymbolsGrid || grid == CalibrateSymbolsGrid;
+        var monitor = grid == MonitorVariablesGrid || grid == MonitorSymbolsGrid;
+        bool CanHandle(Key key) => symbolTable
+            ? key == Key.Enter
+            : !grid.IsReadOnly && (key == Key.Delete || (monitor && key == Key.Space));
+
+        Key? pending = null;
+        grid.LostFocus += (_, _) => pending = null;
+        grid.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Source != grid || e.KeyModifiers != KeyModifiers.None ||
+                !CanHandle(e.Key) || grid.SelectedItems.Count == 0) return;
+
+            pending = e.Key;
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+
+        // 松键时执行一次，避免长按重复操作。
+        grid.AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (e.Key != pending) return;
+            pending = null;
+            if (e.Source != grid || !CanHandle(e.Key) || grid.SelectedItems.Count == 0 ||
+                DataContext is not SettingViewModel vm) return;
+
+            e.Handled = true;
+            if (symbolTable)
+            {
+                if (monitor && !vm.GlobalStatusInstance.CanEditMonitorSymbol) return;
+                foreach (SymbolTableEntry row in grid.SelectedItems)
+                    if (row.CanAdd) vm.AddSymbol(row, calibrate: !monitor);
+                return;
+            }
+
+            var symbols = grid.SelectedItems.Cast<UserSymbolInfo>().ToArray();
+            if (e.Key == Key.Space) vm.ToggleMonitorSymbols(symbols);
+            else if (monitor) vm.RemoveMonitorSymbols(symbols);
+            else vm.RemoveCalibrateSymbols(symbols);
+        }, RoutingStrategies.Tunnel);
     }
 
     private const string McpConnectionNotes = """

@@ -622,7 +622,7 @@
 										MaxWidth="650"
 										HorizontalAlignment="Left"
 										Text="{Binding SymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
-									<DataGrid
+									<DataGrid x:Name="MonitorSymbolsGrid"
 										ItemsSource="{Binding FilteredSymbols}"
 										ContextRequested="ShowSymbolCopyMenu"
 										AutoGenerateColumns="False"
@@ -742,6 +742,7 @@
 										ContextRequested="ShowSymbolCopyMenu"
 										Classes="symbol-settings"
 										x:Name="MonitorVariablesGrid"
+										SelectionMode="Extended"
 										IsReadOnly="{Binding !GlobalStatusInstance.CanEditMonitorSymbol}"
 										Classes.symbol-properties-open="{Binding #MonitorVariableProperties.IsVisible}"
 										AutoGenerateColumns="False"
@@ -920,7 +921,7 @@
 										MaxWidth="650"
 										HorizontalAlignment="Left"
 										Text="{Binding SymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
-									<DataGrid
+									<DataGrid x:Name="CalibrateSymbolsGrid"
 										IsEnabled="{Binding !ImportCoordinator.IsBusy}"
 										ItemsSource="{Binding FilteredSymbols}"
 										ContextRequested="ShowSymbolCopyMenu"
@@ -972,6 +973,7 @@
 										ContextRequested="ShowSymbolCopyMenu"
 										Classes="symbol-settings"
 										x:Name="CalibrateVariablesGrid"
+										SelectionMode="Extended"
 										Classes.symbol-properties-open="{Binding #CalibrateVariableProperties.IsVisible}"
 										AutoGenerateColumns="False"
 										CanUserSortColumns="True"

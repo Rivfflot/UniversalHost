@@ -53,7 +53,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         NotificationService.Show("变量访问设置", "请等待固件解析完成", NotificationType.Warning);
         return false;
     }
-    private void AddSymbol(SymbolTableEntry row, bool calibrate)
+    internal void AddSymbol(SymbolTableEntry row, bool calibrate)
     {
         try
         {
@@ -499,6 +499,10 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         MonitoringConfiguration.SetEnabled(symbols, selectAll);
         SelectAllMonitorSymbolsBox = symbols.Length > 0 && selectAll;
     });
+
+    internal void ToggleMonitorSymbols(UserSymbolInfo[] symbols) => EditMonitor(() =>
+        MonitoringConfiguration.SetEnabled(symbols, symbols.Any(symbol => !symbol.IsMonitored)));
+
     [ReactiveCommand]
     private void AddMonitorSymbol(SymbolTableEntry symbol) => AddSymbol(symbol, false);
     [ReactiveCommand]
@@ -517,10 +521,12 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         NotificationService.Show("移除成功", $"已移除 {cnt} 个重复变量", NotificationType.Success);
     });
     [ReactiveCommand]
-    private void RemoveMonitorSymbol(UserSymbolInfo symbol) => EditMonitor(() =>
+    private void RemoveMonitorSymbol(UserSymbolInfo symbol) => RemoveMonitorSymbols([symbol]);
+
+    internal void RemoveMonitorSymbols(UserSymbolInfo[] symbols) => EditMonitor(() =>
     {
-        MonitoringConfiguration.Edit(() => MonitoringConfiguration.Current.MonitoredSymbols.Remove(symbol));
-        NotificationService.Show("符号已移除出监控列表", $"{symbol.SourceFileName} : {symbol.Name}", NotificationType.Success);
+        MonitoringConfiguration.Edit(() => MonitoringConfiguration.Current.MonitoredSymbols.Remove(symbols));
+        NotifySymbolsRemoved(symbols, "监控");
     });
     #endregion
     #region CAL
@@ -542,13 +548,23 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void AddCalibrateSymbol(SymbolTableEntry symbol) => AddSymbol(symbol, true);
     [ReactiveCommand]
-    private void RemoveCalibrateSymbol(UserSymbolInfo symbol)
+    private void RemoveCalibrateSymbol(UserSymbolInfo symbol) => RemoveCalibrateSymbols([symbol]);
+
+    internal void RemoveCalibrateSymbols(UserSymbolInfo[] symbols)
     {
         if (!CanChangeCalibrateSymbols()) return;
-        ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Remove(symbol);
-        NotificationService.Show("符号已移除出标定列表", $"{symbol.SourceFileName} : {symbol.Name}", NotificationType.Success);
+        ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Remove(symbols);
+        NotifySymbolsRemoved(symbols, "标定");
     }
     #endregion
+
+    private static void NotifySymbolsRemoved(UserSymbolInfo[] symbols, string listName)
+    {
+        var message = symbols.Length == 1
+            ? $"{symbols[0].SourceFileName} : {symbols[0].Name}"
+            : $"移除了 {symbols.Length} 个变量";
+        NotificationService.Show($"符号已移除出{listName}列表", message, NotificationType.Success);
+    }
 
     [ReactiveCommand]
     private void ClearBitAliases(UserSymbolInfo symbol) => symbol.BitAliasesStorage = null;
