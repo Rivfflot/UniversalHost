@@ -154,25 +154,19 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     }
 
     [ReactiveCommand]
-    private async Task OpenDirectoryAsync()
-    {
-        try
-        {
-            var path = await PickDirectory.Handle(RxVoid.Default);
-            if (!_disposed && path != null) OpenDirectory(path);
-        }
-        catch (Exception ex) { if (!_disposed) StatusText = $"打开目录失败：{ex.Message}"; }
-    }
+    private Task OpenDirectoryAsync() => PickAndOpenAsync(PickDirectory, OpenDirectory, "打开目录失败");
 
     [ReactiveCommand]
-    private async Task OpenFileAsync()
+    private Task OpenFileAsync() => PickAndOpenAsync(PickFile, OpenFile, "打开文件失败");
+
+    private async Task PickAndOpenAsync(Interaction<RxVoid, string?> picker, Action<string> open, string error)
     {
         try
         {
-            var path = await PickFile.Handle(RxVoid.Default);
-            if (!_disposed && path != null) OpenFile(path);
+            var path = await picker.Handle(RxVoid.Default);
+            if (!_disposed && path != null) open(path);
         }
-        catch (Exception ex) { if (!_disposed) StatusText = $"打开文件失败：{ex.Message}"; }
+        catch (Exception ex) { if (!_disposed) StatusText = $"{error}：{ex.Message}"; }
     }
 
     public void OpenDirectory(string folder)
@@ -536,8 +530,9 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
 
     private async Task FinishCleanupAsync(Task[] work)
     {
-        try { await Task.WhenAll(work); }
-        catch (Exception) { /* 各任务错误已由 ObserveWorkAsync 处理。 */ }
+        // ObserveWorkAsync 已处理各任务的异常，等待结束后回到 UI 线程清理。
+        await Task.WhenAll(work).ConfigureAwait(
+            ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         _cleanupDisposables.Dispose();
         _snapshot = LogSnapshot.Empty;
         _visibleSnapshot = LogSnapshot.Empty;

@@ -40,8 +40,10 @@ internal sealed class Version1To2Migration : IProjectMigration
             {
                 images.Add((await parser.ParseAsync(fullPath, token)) with { SourcePath = key });
             }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { throw new InvalidDataException($"固件转换失败 ({key}): {ex.Message}", ex); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new InvalidDataException($"固件转换失败 ({key}): {ex.Message}", ex);
+            }
         }
 
         // 1 曾同时用于旧符号表和类型快照结构。按行识别，避免破坏过渡版本的自动访问。

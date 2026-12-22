@@ -222,13 +222,7 @@ public class ProjectSaveService : ReactiveObject
         {
             _saveGate.Release();
             if (temporaryCreated)
-            {
-                try { File.Delete(temporaryPath); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    LogService.ForModule(LogModule.Project).Warning(ex, "清理工程临时文件失败: {TemporaryPath}", temporaryPath);
-                }
-            }
+                TemporaryFile.TryDelete(temporaryPath, LogModule.Project, "清理工程临时文件失败: {TemporaryPath}");
         }
     }
 
@@ -389,6 +383,18 @@ public class ProjectSaveService : ReactiveObject
     }
 }
 
+file static class TemporaryFile
+{
+    public static void TryDelete(string path, LogModule module, string messageTemplate)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogService.ForModule(module).Warning(ex, messageTemplate, path);
+        }
+    }
+}
+
 public static class DataSaveService
 {
     private static string GetCsvVariableName(string name)
@@ -456,11 +462,7 @@ public static class DataSaveService
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 failures.Add(new(group.Key, ex.Message));
-                try { File.Delete(temporary); }
-                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
-                {
-                    LogService.ForModule(LogModule.Monitoring).Warning(cleanup, "清理监控 CSV 临时文件失败 {Path}", temporary);
-                }
+                TemporaryFile.TryDelete(temporary, LogModule.Monitoring, "清理监控 CSV 临时文件失败 {Path}");
             }
         }
         return new(files.ToArray(), failures.ToArray());

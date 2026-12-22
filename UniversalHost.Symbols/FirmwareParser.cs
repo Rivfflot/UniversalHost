@@ -42,18 +42,15 @@ public sealed class FirmwareParser(ParseOptions? options = null)
             // Kill the isolated parser on cancellation or resource-limit failure,
             // including when its pipe is full. Always reap it before returning.
             using var registration = timeout.Token.Register(() => Kill(process));
-            async Task<string> ReadPipe(StreamReader reader, int limit)
+            async Task<T> ReadPipeAsync<T>(Func<Task<T>> read)
             {
-                try { return await ReadBoundedAsync(reader, limit, timeout.Token).ConfigureAwait(false); }
+                try { return await read().ConfigureAwait(false); }
                 catch { Kill(process); throw; }
             }
-            async Task<ArrayBufferWriter<byte>> ReadOutputAsync()
-            {
-                try { return await ReadOutputBoundedAsync(process.StandardOutput.BaseStream, _options.MaxOutputBytes, timeout.Token).ConfigureAwait(false); }
-                catch { Kill(process); throw; }
-            }
-            var outputTask = ReadOutputAsync();
-            var errorTask = ReadPipe(process.StandardError, 64 * 1024);
+            var outputTask = ReadPipeAsync(() => ReadOutputBoundedAsync(
+                process.StandardOutput.BaseStream, _options.MaxOutputBytes, timeout.Token));
+            var errorReader = process.StandardError;
+            var errorTask = ReadPipeAsync(() => ReadBoundedAsync(errorReader, 64 * 1024, timeout.Token));
             var memory = MonitorMemoryAsync(process, _options.MaxWorkerMemoryBytes, monitorCancellation.Token);
             async Task WaitForExitAsync()
             {
@@ -90,10 +87,7 @@ public sealed class FirmwareParser(ParseOptions? options = null)
                 process.Refresh();
                 if (process.HasExited) return;
                 if (process.PrivateMemorySize64 > limit)
-                {
-                    Kill(process);
                     throw new InvalidDataException("解析工具内存使用超过限制");
-                }
                 await Task.Delay(50, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
@@ -107,8 +101,7 @@ public sealed class FirmwareParser(ParseOptions? options = null)
     private static void Kill(Process process)
     {
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-        catch (InvalidOperationException) { }
-        catch (System.ComponentModel.Win32Exception) { }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
     private static async Task<string> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token)

@@ -891,14 +891,7 @@ public class XcpClient : IAsyncDisposable
 
         while (!_cts.IsCancellationRequested && Volatile.Read(ref _disconnecting) == 0)
         {
-            try
-            {
-                await Task.Delay(50, _cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
+            await Task.Delay(50, _cts.Token);
 
             if (Volatile.Read(ref _disconnecting) != 0)
                 break;
@@ -943,40 +936,41 @@ public class XcpClient : IAsyncDisposable
 
                 // 心跳本身也是一次有效通信，更新时间戳避免连续发送
                 Interlocked.Exchange(ref _lastActivityTimestamp, Stopwatch.GetTimestamp());
+                continue;
             }
             catch (OperationCanceledException) when (_cts.IsCancellationRequested)
             {
                 break;
             }
-            catch (Exception ex) when (ex is TimeoutException || ex is OperationCanceledException)
+            catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
             {
                 LogService.ForModule(LogModule.Xcp).Warning(ex, "[心跳警告] GET_STATUS 响应超时，正在尝试通过 SYNCH 命令重新同步。{Reason}", ex.Message);
-
-                try
-                {
-                    await Std.SyncAsync();
-                    _cts.Token.ThrowIfCancellationRequested();
-                    LogService.ForModule(LogModule.Xcp).Information("[心跳恢复] SYNCH 命令重新同步成功，链路已恢复。");
-                    GlobalStatus.Instance.IsConnected = true;
-
-                    Interlocked.Exchange(ref _lastActivityTimestamp, Stopwatch.GetTimestamp());
-                }
-                catch (OperationCanceledException) when (_cts.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception syncEx)
-                {
-                    NotificationService.Show("设备断开", $"设备连接超时, {syncEx.Message}", NotificationType.Error);
-                    LogService.ForModule(LogModule.Xcp).Error(syncEx, "[心跳错误] SYNCH 命令重新同步失败。下位机失联。{Reason}", syncEx.Message);
-                    GlobalStatus.Instance.IsConnected = false;
-                    break;
-                }
             }
             catch (Exception unknownEx)
             {
                 NotificationService.Show("设备断开", $"[心跳未知错误] 通信组件发生异常: {unknownEx.Message}", NotificationType.Error);
                 LogService.ForModule(LogModule.Xcp).Error(unknownEx, "[心跳未知错误] 通信组件发生异常: {Reason}", unknownEx.Message);
+                GlobalStatus.Instance.IsConnected = false;
+                break;
+            }
+
+            try
+            {
+                await Std.SyncAsync();
+                _cts.Token.ThrowIfCancellationRequested();
+                LogService.ForModule(LogModule.Xcp).Information("[心跳恢复] SYNCH 命令重新同步成功，链路已恢复。");
+                GlobalStatus.Instance.IsConnected = true;
+
+                Interlocked.Exchange(ref _lastActivityTimestamp, Stopwatch.GetTimestamp());
+            }
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception syncEx)
+            {
+                NotificationService.Show("设备断开", $"设备连接超时, {syncEx.Message}", NotificationType.Error);
+                LogService.ForModule(LogModule.Xcp).Error(syncEx, "[心跳错误] SYNCH 命令重新同步失败。下位机失联。{Reason}", syncEx.Message);
                 GlobalStatus.Instance.IsConnected = false;
                 break;
             }

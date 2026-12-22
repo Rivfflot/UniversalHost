@@ -123,8 +123,7 @@ public static class FirmwareSymbolService
             try
             {
                 path = ProjectFilePathService.ResolvePath(key, projectPath);
-                try { File.GetAttributes(path); }
-                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                if (IsFirmwareMissing(path))
                 {
                     missingFiles.Add($"{path}：找不到原固件文件，已跳过");
                     continue;
@@ -133,8 +132,10 @@ public static class FirmwareSymbolService
                 EnsureUsableImage(image);
                 snapshots.Add(image);
             }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { failures.Add(new(path, ex)); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                failures.Add(new(path, ex));
+            }
         }
         token.ThrowIfCancellationRequested();
         if (stillCurrent != null && !stillCurrent()) throw new OperationCanceledException("解析期间已切换工程");
@@ -143,6 +144,13 @@ public static class FirmwareSymbolService
         report.Diagnostics.AddRange(missingFiles);
         report.Failures.AddRange(failures);
         return report;
+    }
+
+    private static bool IsFirmwareMissing(string path)
+    {
+        // 仅跳过缺失的固件，权限错误和解析工具缺失仍需报告。
+        try { File.GetAttributes(path); return false; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return true; }
     }
 
     internal static void EnsureUsableImage(FirmwareImage image)
