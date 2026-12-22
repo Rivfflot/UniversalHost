@@ -1,9 +1,9 @@
+using CsvHelper;
 using Dock.Model.Controls;
 using ReactiveUI;
 using ReactiveUI.Binding;
 using ReactiveUI.SourceGenerators;
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -434,37 +434,38 @@ public static class DataSaveService
     {
         MonitoringConfiguration.EnsureEditable();
         using var operation = MonitoringConfiguration.BeginOperation();
-        var runtimes = SymbolRuntimeService.MonitorSymbolRuntimesSource.Items.ToArray();
         var directory = Path.GetDirectoryName(ProjectSaveService.Instance.ProjectFilePath)!;
         var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", System.Globalization.CultureInfo.InvariantCulture);
-        return await Task.Run(() => SaveMonitorChannels(runtimes, directory, stamp));
+        return await Task.Run(() => SaveMonitorChannels(directory, stamp));
     }
 
-    internal static ExportResult SaveMonitorChannels(IReadOnlyList<SymbolRuntime> runtimes, string directory, string stamp)
+    private static ExportResult SaveMonitorChannels(string directory, string stamp)
     {
-        var groups = runtimes.GroupBy(runtime => runtime.Symbol.ChannelId)
-            .Where(group => group.Any(runtime => runtime.SampleHistory.Count != 0))
-            .OrderBy(group => group.Key).ToArray();
-        if (groups.Length == 0) throw new InvalidOperationException("暂无采样数据");
+        var channels = SymbolRuntimeService.MonitorSymbolRuntimesSource.Items
+            .GroupBy(runtime => runtime.Symbol.ChannelId)
+            .Where(channel => channel.Any(runtime => runtime.SampleHistory.Count != 0))
+            .OrderBy(channel => channel.Key);
 
         List<ChannelFile> files = [];
         List<ChannelFailure> failures = [];
-        foreach (var group in groups)
+        foreach (var channel in channels)
         {
-            string path = Path.Combine(directory, $"data_{stamp}_ch{group.Key}.csv");
+            ushort channelId = channel.Key;
+            string path = Path.Combine(directory, $"data_{stamp}_ch{channelId}.csv");
             string temporary = Path.Combine(directory, $".{Guid.NewGuid():N}.csv.tmp");
             try
             {
-                WriteCsv(group.OrderBy(runtime => runtime.Symbol.Id).ToArray(), temporary);
+                WriteCsv(channel.ToList(), temporary);
                 File.Move(temporary, path);
-                files.Add(new(group.Key, path));
+                files.Add(new(channelId, path));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                failures.Add(new(group.Key, ex.Message));
+                failures.Add(new(channelId, ex.Message));
                 TemporaryFile.TryDelete(temporary, LogModule.Monitoring, "清理监控 CSV 临时文件失败 {Path}");
             }
         }
+        if (files.Count == 0 && failures.Count == 0) throw new InvalidOperationException("暂无采样数据");
         return new(files.ToArray(), failures.ToArray());
     }
 
@@ -472,75 +473,48 @@ public static class DataSaveService
     {
         int maxLen = runtimes.Count == 0 ? 0 : runtimes.Max(runtime => runtime.SampleHistory.Count);
         if (maxLen == 0) throw new InvalidOperationException("暂无采样数据");
+        var columns = runtimes.Select(runtime => CreateCsvColumn(runtime.SampleHistory)).ToArray();
+        using var writer = CsvWriter.ToFile(savePath);
+        foreach (var runtime in runtimes)
+            writer.WriteField(GetCsvVariableName(runtime.Symbol.Name));
+        writer.EndRecord();
 
-        var columns = runtimes as SymbolRuntime[] ?? runtimes.ToArray();
-        using var file = new FileStream(savePath, FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 1);
-        string header = string.Join(",", columns.Select(runtime => GetCsvVariableName(runtime.Symbol.Name)));
-        file.Write(Encoding.UTF8.GetBytes(header + Environment.NewLine));
-
-        var buffer = ArrayPool<byte>.Shared.Rent(131072);
-        try
+        writer.ParallelWrite(Enumerable.Range(0, maxLen), (csv, row) =>
         {
-            ReadOnlySpan<byte> newline = Environment.NewLine == "\r\n" ? "\r\n"u8 : "\n"u8;
-            const int fieldSize = 120;
-            const int reserved = 1 + 2 + 2; // 逗号、两侧引号、最长行尾
-            int used = 0;
-            for (int i = 0; i < maxLen; i++)
-            {
-                for (int j = 0; j < columns.Length; j++)
-                {
-                    // 为分隔符、引号和行尾留出空间，超长的自定义区域格式走字符串路径。
-                    if (buffer.Length - used < fieldSize + reserved)
-                    {
-                        file.Write(buffer.AsSpan(0, used));
-                        used = 0;
-                    }
-                    if (j > 0) buffer[used++] = (byte)',';
-                    var field = buffer.AsSpan(used, fieldSize);
-                    if (!columns[j].FormatHistoryValue(i, field, out int length))
-                    {
-                        file.Write(buffer.AsSpan(0, used));
-                        used = 0;
-                        WriteEscapedValue(file, columns[j].FormatHistoryValue(i));
-                        continue;
-                    }
-
-                    var value = field[..length];
-                    int special = value.IndexOfAny(",\"\r\n"u8);
-                    if (special < 0)
-                    {
-                        used += length;
-                    }
-                    else if (value[special..].Contains((byte)'"'))
-                    {
-                        file.Write(buffer.AsSpan(0, used));
-                        used = 0;
-                        WriteEscapedValue(file, Encoding.UTF8.GetString(value));
-                    }
-                    else
-                    {
-                        value.CopyTo(buffer.AsSpan(used + 1));
-                        buffer[used++] = (byte)'"';
-                        used += length;
-                        buffer[used++] = (byte)'"';
-                    }
-                }
-                newline.CopyTo(buffer.AsSpan(used));
-                used += newline.Length;
-            }
-            file.Write(buffer.AsSpan(0, used));
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
+            foreach (var writeField in columns)
+                writeField(csv, row);
+            csv.EndRecord();
+        }, Math.Min(12, Environment.ProcessorCount));
     }
 
-    private static void WriteEscapedValue(Stream file, string? value)
+    // 每列只匹配一次类型，保留原始整数精度，避免逐个采样装箱。
+    private static Action<CsvWriter, int> CreateCsvColumn(SampleHistoryBuffer history)
     {
-        if (string.IsNullOrEmpty(value)) return;
-        if (value.AsSpan().IndexOfAny(",\"\r\n") >= 0)
-            value = "\"" + value.Replace("\"", "\"\"") + "\"";
-        file.Write(Encoding.UTF8.GetBytes(value));
+        return history switch
+        {
+            SampleHistoryBuffer<sbyte> values => Numeric(values),
+            SampleHistoryBuffer<byte> values => Numeric(values),
+            SampleHistoryBuffer<short> values => Numeric(values),
+            SampleHistoryBuffer<ushort> values => Numeric(values),
+            SampleHistoryBuffer<int> values => Numeric(values),
+            SampleHistoryBuffer<uint> values => Numeric(values),
+            SampleHistoryBuffer<long> values => Numeric(values),
+            SampleHistoryBuffer<ulong> values => Numeric(values),
+            SampleHistoryBuffer<float> values => Numeric(values),
+            SampleHistoryBuffer<double> values => Numeric(values),
+            SampleHistoryBuffer<bool> values => (csv, row) =>
+            {
+                if (row < values.Count) csv.WriteField(values.GetChronologicalValue(row) ? 1 : 0);
+                else csv.WriteField(string.Empty);
+            },
+            _ => throw new NotSupportedException(history.GetType().Name)
+        };
+
+        static Action<CsvWriter, int> Numeric<T>(SampleHistoryBuffer<T> values) where T : struct, IUtf8SpanFormattable =>
+            (csv, row) =>
+            {
+                if (row < values.Count) csv.WriteField(values.GetChronologicalValue(row));
+                else csv.WriteField(string.Empty);
+            };
     }
 }
