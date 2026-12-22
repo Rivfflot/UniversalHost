@@ -36,7 +36,7 @@ public sealed partial class DesktopAccess : ReactiveObject
     public string ConnectionInfo => JsonSerializer.Serialize(new
     {
         mcpServers = new { UniversalHost = new { type = "stdio",
-            command = Path.Combine(AppContext.BaseDirectory, "dependencies", "agent",
+            command = Path.Combine(AppContext.BaseDirectory,
                 OperatingSystem.IsWindows() ? "UniversalHost.Agent.exe" : "UniversalHost.Agent"),
             args = new[] { "--stdio" } } }
     }, new JsonSerializerOptions { WriteIndented = true });

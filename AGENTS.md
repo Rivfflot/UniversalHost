@@ -35,6 +35,6 @@
 dotnet build UniversalHost.slnx --configuration Debug
 ```
 
-应用构建/发布仅需 .NET 10 SDK，辅助项目统一放在 `dependencies/`，主程序和转换器共用一份 `dependencies/symbol-tools/`；发布的转换器为单文件 EXE。按目标 RID 校验并复制仓库内 `UniversalHost.Symbols/Native/dist/` 的预编译工具，不调用 Go。修改 Go 解析器后，维护者使用固定 Go 1.26.8 执行 `pwsh build/Build-SymbolWorkers.ps1`（可用 `-GoExe` 指定路径）；脚本先运行 Go 测试，再交叉构建六个 RID。源码、二进制、SHA256 和 manifest 必须一起提交。测试程序临时创建于 `tests/`，验证后删除，不纳入解决方案或 Git。
+应用构建/发布仅需 .NET 10 SDK，主程序、转换器和 Agent 使用默认 .NET apphost，同级放置并共用 `symbol-tools/`。默认多文件发布，共用 DLL 只保留一份。指定 `PublishSingleFile=true` 时各程序分别打包，非托管 DLL 与可执行文件同级。按目标 RID 校验并复制仓库内 `UniversalHost.Symbols/Native/dist/` 的预编译工具，不调用 Go。修改 Go 解析器后，维护者使用固定 Go 1.26.8 执行 `pwsh build/Build-SymbolWorkers.ps1`（可用 `-GoExe` 指定路径）；脚本先运行 Go 测试，再交叉构建六个 RID。源码、二进制、SHA256 和 manifest 必须一起提交。测试程序临时创建于 `tests/`，验证后删除，不纳入解决方案或 Git。
 
 项目启用了 Avalonia 编译绑定，XAML 绑定修改应符合现有编译绑定要求。测试相关文件放在 `tests/` 内。发布时执行 `build/Verify-SymbolPackage.ps1`；跨主机打包 Unix 产物使用 `build/Package-Release.ps1` 保留可执行权限。静态架构检查不能替代对应平台运行验证。

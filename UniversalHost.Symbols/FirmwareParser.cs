@@ -16,7 +16,7 @@ public sealed class FirmwareParser(ParseOptions? options = null)
 
     public async Task<FirmwareImage> ParseAsync(string path, CancellationToken cancellationToken = default)
     {
-        var worker = _options.WorkerPath ?? GetWorkerPath(Path.Combine(AppContext.BaseDirectory, "dependencies"));
+        var worker = _options.WorkerPath ?? GetWorkerPath(AppContext.BaseDirectory);
         if (!Path.IsPathFullyQualified(worker)) throw new ArgumentException("解析工具路径必须为绝对路径");
         if (!File.Exists(worker)) throw new FileNotFoundException($"缺少 {HostRid} 固件解析工具，请检查发布包", worker);
         if (_options.Timeout <= TimeSpan.Zero || _options.MaxOutputBytes < 1024) throw new ArgumentOutOfRangeException(nameof(options));

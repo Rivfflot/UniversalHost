@@ -13,9 +13,9 @@
     <Compile Include="../shared/LocalUserFiles.cs" Link="LocalUserFiles.cs" />
     <Compile Include="../shared/DesktopOperation.cs" Link="DesktopOperation.cs" />
   </ItemGroup>
-  <Target Name="GetAgentFiles" Returns="@(_AgentFile)">
+  <Target Name="GetDesktopToolFiles" Returns="@(_ToolFiles)">
     <ItemGroup>
-      <_AgentFile Include="$(TargetDir)*" Exclude="$(TargetDir)*.pdb" />
+      <_ToolFiles Include="$(TargetDir)*" Exclude="$(TargetDir)*.pdb" />
     </ItemGroup>
   </Target>
 </Project>

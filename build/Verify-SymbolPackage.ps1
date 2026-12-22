@@ -7,8 +7,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $PublishDirectory).Path
-$dependencyRoot = Join-Path $root 'dependencies'
-$toolRoot = Join-Path $dependencyRoot 'symbol-tools'
+
+$toolRoot = Join-Path $root 'symbol-tools'
 $name = if ($Rid.StartsWith('win-')) { 'symbols-worker.exe' } else { 'symbols-worker' }
 $tool = Join-Path (Join-Path $toolRoot $Rid) $name
 if (!(Test-Path -LiteralPath $tool)) { throw "Missing worker for $Rid" }
@@ -124,27 +124,28 @@ if (!(Test-Path -LiteralPath $checksumFile)) { throw 'Missing worker SHA256 chec
 $expectedHash = (Get-Content -LiteralPath $checksumFile -Raw).Trim()
 if ($expectedHash -notmatch '^[a-fA-F0-9]{64}$' -or $hash -ne $expectedHash) { throw 'Worker SHA256 mismatch' }
 $converterName = if ($Rid.StartsWith('win-')) { 'UniversalHost.ProjectConverter.exe' } else { 'UniversalHost.ProjectConverter' }
-$converter = Join-Path $dependencyRoot $converterName
+$converter = Join-Path $root $converterName
 if (!(Test-Path -LiteralPath $converter)) { throw 'Missing project converter executable' }
-foreach ($legacyDirectory in @('project-converter', 'project-tools', 'symbol-tools')) {
+foreach ($legacyDirectory in @('project-converter', 'project-tools', 'dependencies')) {
     if (Test-Path -LiteralPath (Join-Path $root $legacyDirectory)) { throw "Obsolete dependency directory remains: $legacyDirectory" }
 }
 $toolDirectories = @(Get-ChildItem -LiteralPath $root -Directory -Recurse -Filter 'symbol-tools')
 if ($toolDirectories.Count -ne 1 -or $toolDirectories[0].FullName -ne $toolRoot) {
-    throw 'Package must contain exactly one shared symbol-tools directory under dependencies'
+    throw 'Package must contain exactly one shared symbol-tools directory at the package root'
 }
-$dependencyFiles = @(Get-ChildItem -LiteralPath $dependencyRoot -File -Recurse)
-$agentName = 'agent/UniversalHost.Agent' + $(if ($Rid.StartsWith('win-')) { '.exe' } else { '' })
-$expectedDependencyFiles = @($agentName, $converterName, "symbol-tools/$Rid/$name", 'symbol-tools/licenses/Go-LICENSE',
-    'symbol-tools/licenses/Go-PATENTS', 'symbol-tools/licenses/ThirdPartyNotices.md')
-if ($dependencyFiles.Count -ne $expectedDependencyFiles.Count) { throw 'Unexpected or duplicated dependency files' }
-foreach ($file in $dependencyFiles) {
-    if ([IO.Path]::GetRelativePath($dependencyRoot, $file.FullName).Replace('\', '/') -notin $expectedDependencyFiles) {
-        throw "Unexpected dependency file: $($file.FullName)"
+$extension = if ($Rid.StartsWith('win-')) { '.exe' } else { '' }
+$agentName = "UniversalHost.Agent$extension"
+$multi = Test-Path -LiteralPath (Join-Path $root 'UniversalHost.dll')
+foreach ($app in 'UniversalHost', 'UniversalHost.Agent', 'UniversalHost.ProjectConverter') {
+    if (!(Test-Path -LiteralPath (Join-Path $root "$app$extension") -PathType Leaf)) { throw "Missing executable: $app" }
+    foreach ($suffix in '.dll', '.deps.json', '.runtimeconfig.json') {
+        if ((Test-Path -LiteralPath (Join-Path $root "$app$suffix")) -ne $multi) { throw "Inconsistent publish mode: $app$suffix" }
     }
 }
+if ((Test-Path -LiteralPath (Join-Path $root 'UniversalHost.Symbols.dll')) -ne $multi) { throw 'Invalid shared symbols assembly layout' }
+if (@(Get-ChildItem -LiteralPath $toolRoot -File -Recurse).Count -ne 4) { throw 'Unexpected symbol-tools contents' }
 if (!$IsWindows -and !$Rid.StartsWith('win-')) {
-    foreach ($file in @($converter, (Join-Path $dependencyRoot $agentName))) {
+    foreach ($file in @($converter, (Join-Path $root $agentName))) {
         if (([IO.File]::GetUnixFileMode($file) -band [IO.UnixFileMode]::UserExecute) -eq 0) { throw "Dependency file lost executable permission: $file" }
     }
 }

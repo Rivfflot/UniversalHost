@@ -83,15 +83,11 @@
 	<Import Project="../build/Documentation.targets" />
 	<!-- Native tools follow the executable's RID. SDK project references strip
 	     RuntimeIdentifier from class libraries, so packaging belongs here. -->
-	<PropertyGroup>
-		<SymbolWorkerDestinationPrefix>dependencies/</SymbolWorkerDestinationPrefix>
-	</PropertyGroup>
 	<Import Project="../build/SymbolWorker.targets" />
-	<Import Project="../build/ProjectConverter.targets" />
-	<Import Project="../build/Agent.targets" />
+	<Import Project="../build/DesktopTools.targets" />
 	
 	<!-- 发布后删除pdb文件 -->
-	<Target Name="RemoveNativePdbFiles" AfterTargets="Publish" Condition="'$(Configuration)'=='Release'">
+	<Target Name="RemoveNativePdbFiles" AfterTargets="PublishDesktopTools" Condition="'$(Configuration)'=='Release'">
 		<ItemGroup>
 			<NativePdbFiles Include="$(PublishDir)**\*.pdb" />
 		</ItemGroup>

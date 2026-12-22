@@ -14,12 +14,9 @@
     <ProjectReference Include="../UniversalHost.Symbols/UniversalHost.Symbols.csproj" />
   </ItemGroup>
   <Import Project="../build/SymbolWorker.targets" />
-  <Target Name="GetProjectConverterFiles" Returns="@(_ProjectConverterFiles)">
+  <Target Name="GetDesktopToolFiles" Returns="@(_ToolFiles)">
     <ItemGroup>
-      <_ProjectConverterFiles Include="$(TargetDir)*" Exclude="$(TargetDir)*.pdb" />
-      <_ProjectConverterFiles Update="@(_ProjectConverterFiles)">
-        <TargetPath>$([MSBuild]::MakeRelative('$(TargetDir)', '%(_ProjectConverterFiles.FullPath)'))</TargetPath>
-      </_ProjectConverterFiles>
+      <_ToolFiles Include="$(TargetDir)*" Exclude="$(TargetDir)*.pdb" />
     </ItemGroup>
   </Target>
 </Project>

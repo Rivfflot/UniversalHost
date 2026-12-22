@@ -16,7 +16,7 @@ internal static class ProjectConversionService
 {
     public static async Task<ProjectConversionResult> ConvertAsync(string path, int fromVersion, CancellationToken token = default)
     {
-        var executable = Path.Combine(AppContext.BaseDirectory, "dependencies",
+        var executable = Path.Combine(AppContext.BaseDirectory,
             OperatingSystem.IsWindows() ? "UniversalHost.ProjectConverter.exe" : "UniversalHost.ProjectConverter");
         if (!File.Exists(executable))
             throw new FileNotFoundException("缺少工程转换器，请恢复完整发布包后重试。", executable);

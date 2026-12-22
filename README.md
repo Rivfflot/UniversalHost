@@ -49,11 +49,15 @@ UniversalHost 是面向嵌入式设备开发与调试的通用桌面上位机，
    cd UniversalHost
    ```
 
-2. 运行 `dotnet build UniversalHost.slnx --configuration Debug` 构建。按主机发布，例如 `dotnet publish UniversalHost/UniversalHost.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true`。
+2. 运行 `dotnet build UniversalHost.slnx --configuration Debug` 构建。
+3. 以 win-x64 为例，默认多文件发布。单文件发布时，三个程序分别打包托管依赖。
 
+   ```powershell
+   dotnet publish UniversalHost/UniversalHost.csproj -c Release -r win-x64 --self-contained false -o publish/multi
+   dotnet publish UniversalHost/UniversalHost.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish/single
+   ```
 
-   
-3. 保留发布目录中的 `dependencies/` 及其中的许可证文件后运行。
+4. 请完整分发发布目录。主程序、工程转换器、Agent 和非托管 DLL 同级放置，多文件发布时共用的 DLL 只保留一份。保留同级的 `symbol-tools/` 及其许可证文件。
 
 ## TODO
 

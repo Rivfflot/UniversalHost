@@ -18,8 +18,7 @@ internal sealed class Version1To2Migration : IProjectMigration
         var device = settings["DeviceConfig"] as JsonObject
             ?? throw new InvalidDataException("工程缺少设备设置。");
         List<FirmwareImage> images = [];
-        // 转换器与主程序共享 dependencies 下唯一的一份解析工具。
-        var parser = new FirmwareParser(new ParseOptions { WorkerPath = FirmwareParser.GetWorkerPath(AppContext.BaseDirectory) });
+        var parser = new FirmwareParser();
         if (device["SymbolFilePaths"] is not null and not JsonArray)
             throw new InvalidDataException("工程固件路径列表格式无效。");
         var paths = device["SymbolFilePaths"] as JsonArray ?? [];

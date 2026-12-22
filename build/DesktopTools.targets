@@ -1,0 +1,33 @@
+<Project>
+  <ItemGroup>
+    <DesktopTool Include="$(MSBuildThisFileDirectory)../UniversalHost.Agent/UniversalHost.Agent.csproj;$(MSBuildThisFileDirectory)../UniversalHost.ProjectConverter/UniversalHost.ProjectConverter.csproj" />
+  </ItemGroup>
+
+  <Target Name="CopyDesktopTools" AfterTargets="Build">
+    <RemoveDir Directories="$(TargetDir)dependencies"
+               Condition="Exists('$(TargetDir)dependencies/UniversalHost.ProjectConverter.dll') And Exists('$(TargetDir)dependencies/symbol-tools')" />
+    <MSBuild Projects="@(DesktopTool)" Targets="GetDesktopToolFiles"
+             Properties="Configuration=$(Configuration);SelfContained=$(SelfContained);PublishSelfContained=$(SelfContained);PublishSingleFile=false">
+      <Output TaskParameter="TargetOutputs" ItemName="_DesktopToolFiles" />
+    </MSBuild>
+    <ItemGroup>
+      <!-- 主程序已经复制的依赖以主程序版本为准。 -->
+      <_DesktopToolFiles Remove="@(ReferenceCopyLocalPaths)" MatchOnMetadata="Filename;Extension" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DesktopToolFiles)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+
+  <!-- 各程序使用 SDK 自身的发布清单和 apphost，依次写入同一个目录。 -->
+  <Target Name="PublishDesktopTools" AfterTargets="Publish">
+    <PropertyGroup>
+      <_DesktopPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_DesktopPublishDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_DesktopPublishDir)dependencies"
+               Condition="Exists('$(_DesktopPublishDir)dependencies/UniversalHost.ProjectConverter$(SymbolWorkerExtension)') And Exists('$(_DesktopPublishDir)dependencies/symbol-tools')" />
+    <MSBuild Projects="@(DesktopTool)" Targets="Publish" BuildInParallel="false"
+             RemoveProperties="PublishProfile;PublishProfileFullPath"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishSelfContained=$(SelfContained);PublishSingleFile=$(PublishSingleFile);IncludeSymbolWorkerContent=false;PublishDir=$(_DesktopPublishDir)" />
+  </Target>
+</Project>
