@@ -139,6 +139,30 @@
 					</MenuItem.IsEnabled>
 				</MenuItem>
 				<MenuItem
+					Header="历史工程"
+					ItemsSource="{Binding Factory.StartPage.RecentProjects}">
+					<MenuItem.IsEnabled>
+						<MultiBinding Converter="{x:Static BoolConverters.And}">
+							<Binding Path="!!Factory.StartPage.RecentProjects.Length" />
+							<Binding Source="{x:Static services:GlobalStatus.Instance}" Path="!IsConnected" />
+							<Binding Source="{x:Static services:GlobalStatus.Instance}" Path="!IsIapRunning" />
+						</MultiBinding>
+					</MenuItem.IsEnabled>
+					<MenuItem.ItemContainerTheme>
+						<ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="x:String">
+							<Setter Property="Header" Value="{Binding}" />
+							<Setter Property="Command" Value="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenProjectCommand}" />
+							<Setter Property="CommandParameter" Value="{Binding}" />
+							<Setter Property="ToolTip.Tip" Value="{Binding}" />
+							<Setter Property="HeaderTemplate">
+								<DataTemplate x:DataType="x:String">
+									<TextBlock Text="{Binding}" MaxWidth="500" TextTrimming="CharacterEllipsis" />
+								</DataTemplate>
+							</Setter>
+						</ControlTheme>
+					</MenuItem.ItemContainerTheme>
+				</MenuItem>
+				<MenuItem
 					Command="{Binding SaveProjectCommand}"
 					Header="保存"
 					InputGesture="Ctrl+S"/>

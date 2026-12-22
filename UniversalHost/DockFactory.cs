@@ -20,7 +20,7 @@ public class DockFactory : Factory
     }
     public override IRootDock CreateLayout() => CreateLayout(CreateTab());
 
-    internal StartPageViewModel StartPage { get; } = new();
+    public StartPageViewModel StartPage { get; } = new();
 
     internal IRootDock CreateStartLayout() => CreateLayout(new Document
     {
