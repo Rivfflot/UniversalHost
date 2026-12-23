@@ -14,9 +14,13 @@ public partial class GridMonitorView : UserControl
     private DataGridRow? _currentHoveredRow;
     private static readonly DataFormat<SymbolRuntime> RowFormat =
     DataFormat<SymbolRuntime>.CreateInProcessFormat<SymbolRuntime>("SymbolRuntimeRow");
+    private readonly DataGridColumn _nameColumn, _aliasColumn;
+
     public GridMonitorView()
     {
         InitializeComponent();
+        _nameColumn = Grid.Columns[0];
+        _aliasColumn = Grid.Columns[1];
         Grid.AddHandler(PointerPressedEvent, Grid_PointerPressed, handledEventsToo: true);
         Grid.AddHandler(DragDrop.DragOverEvent, DataGrid_DragOver);
         Grid.AddHandler(DragDrop.DragLeaveEvent, DataGrid_DragLeave);
@@ -91,12 +95,8 @@ public partial class GridMonitorView : UserControl
             // 安全边界拦截
             if (columnIndex < 0 || columnIndex >= grid.Columns.Count) return;
 
-            // 拿到对应的列对象，并对其 Header 进行强判定
             var column = grid.Columns[columnIndex];
-            string? headerText = column.Header?.ToString();
-
-            // 仅允许在 "变量名" 和 "别名" 列上触发拖拽，其余列（值、单位）直接拦截拒绝
-            if (headerText != "变量名" && headerText != "别名")
+            if (column != _nameColumn && column != _aliasColumn)
             {
                 return;
             }

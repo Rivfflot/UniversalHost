@@ -421,11 +421,22 @@ public static class DataSaveService
         [property: JsonPropertyName("path")] string Path);
     internal sealed record ChannelFailure([property: JsonPropertyName("channelId")] ushort ChannelId,
         [property: JsonPropertyName("reason")] string Reason);
+    internal enum ExportOutcome { Success, Partial, Failed }
     internal sealed record ExportResult([property: JsonPropertyName("files")] ChannelFile[] Files,
         [property: JsonPropertyName("failures")] ChannelFailure[] Failures)
     {
+        [JsonIgnore]
+        public ExportOutcome Outcome => Failures.Length == 0 ? ExportOutcome.Success
+            : Files.Length == 0 ? ExportOutcome.Failed : ExportOutcome.Partial;
+
         [JsonPropertyName("status")]
-        public string Status => Failures.Length == 0 ? "ok" : Files.Length == 0 ? "failed" : "partial";
+        public string Status => Outcome switch
+        {
+            ExportOutcome.Success => "ok",
+            ExportOutcome.Partial => "partial",
+            _ => "failed"
+        };
+
         [JsonPropertyName("path"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Path => Files.Length == 1 ? Files[0].Path : null;
     }

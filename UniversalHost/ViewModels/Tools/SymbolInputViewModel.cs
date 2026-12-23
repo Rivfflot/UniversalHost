@@ -41,10 +41,10 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
 {
     private readonly UserSymbolInfo _symbol;
     private readonly ProjectSettings _settings;
-    private string _kind = "偏移", _error = "";
+    private SymbolInputKind _kind;
+    private string _error = "";
     private bool _applying;
     private IReadOnlyList<SymbolNumberInputViewModel> _inputs = [];
-    public static string[] Choices { get; } = ["偏移", "下标"];
     public IReadOnlyList<SymbolNumberInputViewModel> Inputs
     {
         get => _inputs;
@@ -57,18 +57,17 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
     }
     public bool HasError => Error.Length > 0;
     public bool CanEditInput => SymbolSelectionService.CanEditInput(_settings.DeviceConfig, _symbol);
-    public string Kind
+    public SymbolInputKind Kind
     {
         get => _kind;
         set
         {
-            if (!CanEditInput || value == _kind || value is not ("偏移" or "下标")) return;
+            if (!CanEditInput || value == _kind || value is not (SymbolInputKind.Offset or SymbolInputKind.ArrayIndex)) return;
             this.RaiseAndSetIfChanged(ref _kind, value);
             RefreshInputs();
             UpdateSymbol();
         }
     }
-    private SymbolInputKind InputKind => Kind == "下标" ? SymbolInputKind.ArrayIndex : SymbolInputKind.Offset;
     public SymbolInputViewModel(UserSymbolInfo symbol)
     {
         _symbol = symbol;
@@ -84,7 +83,7 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
     }
     private void Refresh()
     {
-        _kind = _symbol.InputKind == SymbolInputKind.ArrayIndex ? "下标" : "偏移";
+        _kind = _symbol.InputKind;
         this.RaisePropertyChanged(nameof(Kind));
         this.RaisePropertyChanged(nameof(CanEditInput));
         RefreshInputs();
@@ -93,7 +92,7 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            var values = SymbolSelectionService.GetInputValues(_settings.DeviceConfig, _symbol, InputKind);
+            var values = SymbolSelectionService.GetInputValues(_settings.DeviceConfig, _symbol, Kind);
             Inputs = values.Select(value =>
                 new SymbolNumberInputViewModel(value.Value, value.Minimum, value.Maximum, value.Label, UpdateSymbol)).ToArray();
             Error = "";
@@ -113,7 +112,7 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
         {
             if (!ReferenceEquals(_settings, ProjectSaveService.Instance.Settings)) throw new InvalidOperationException("工程已切换");
             if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("请等待固件解析完成");
-            SymbolSelectionService.ApplyInput(_settings.DeviceConfig, _symbol, InputKind, Inputs.Select(input => input.Value!.Value).ToArray());
+            SymbolSelectionService.ApplyInput(_settings.DeviceConfig, _symbol, Kind, Inputs.Select(input => input.Value!.Value).ToArray());
             Error = "";
         }
         catch (Exception ex) { Error = ex.Message; }

@@ -1,11 +1,15 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:UniversalHost.Models"
              xmlns:vm="using:UniversalHost.ViewModels.Tools"
              x:Class="UniversalHost.Views.Tools.SymbolInputCell">
   <StackPanel x:Name="EditorRoot" x:DataType="vm:SymbolInputViewModel" Spacing="6">
     <StackPanel Orientation="Horizontal" Spacing="8">
       <TextBlock Text="偏移 / 下标" VerticalAlignment="Center" />
-      <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Kind, Mode=TwoWay}"
-                IsEnabled="{Binding CanEditInput}" />
+      <ComboBox SelectedValueBinding="{Binding Tag, x:DataType=ComboBoxItem}" SelectedValue="{Binding Kind, Mode=TwoWay}"
+                IsEnabled="{Binding CanEditInput}">
+        <ComboBoxItem Tag="{x:Static models:SymbolInputKind.Offset}" Content="偏移" />
+        <ComboBoxItem Tag="{x:Static models:SymbolInputKind.ArrayIndex}" Content="下标" />
+      </ComboBox>
     </StackPanel>
     <ItemsControl ItemsSource="{Binding Inputs}" IsEnabled="{Binding CanEditInput}">
       <ItemsControl.ItemTemplate>

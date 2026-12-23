@@ -15,9 +15,13 @@ public partial class UserCommandView : UserControl
     private DataGridRow? _currentHoveredRow;
     private static readonly DataFormat<UserCommand> RowFormat =
     DataFormat<UserCommand>.CreateInProcessFormat<UserCommand>("UserCommandRow");
+    private readonly DataGridColumn _commandColumn, _nameColumn;
+
     public UserCommandView()
     {
         InitializeComponent();
+        _commandColumn = Grid.Columns[1];
+        _nameColumn = Grid.Columns[2];
 
         Grid.AddHandler(PointerPressedEvent, Grid_PointerPressed, handledEventsToo: true);
         Grid.AddHandler(DragDrop.DragOverEvent, DataGrid_DragOver);
@@ -93,11 +97,8 @@ public partial class UserCommandView : UserControl
             // 安全边界拦截
             if (columnIndex < 0 || columnIndex >= grid.Columns.Count) return;
 
-            // 拿到对应的列对象，并对其 Header 进行强判定
             var column = grid.Columns[columnIndex];
-            string? headerText = column.Header?.ToString();
-
-            if (headerText != "指令" && headerText != "名称")
+            if (column != _commandColumn && column != _nameColumn)
             {
                 return;
             }

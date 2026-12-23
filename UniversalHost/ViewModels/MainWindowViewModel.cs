@@ -383,12 +383,12 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             var details = result.Files.Select(file => $"通道 {file.ChannelId}：{file.Path}")
                 .Concat(result.Failures.Select(failure => $"通道 {failure.ChannelId}：{failure.Reason}"));
             var message = string.Join(Environment.NewLine, details);
-            NotificationService.Show(result.Status switch
+            NotificationService.Show(result.Outcome switch
             {
-                "ok" => "保存成功",
-                "partial" => "部分通道保存失败",
+                DataSaveService.ExportOutcome.Success => "保存成功",
+                DataSaveService.ExportOutcome.Partial => "部分通道保存失败",
                 _ => "保存失败"
-            }, message, result.Failures.Length == 0 ? NotificationType.Success : NotificationType.Warning);
+            }, message, result.Outcome == DataSaveService.ExportOutcome.Success ? NotificationType.Success : NotificationType.Warning);
             OperationContext.Ui("monitor_export", result.Status, LogModule.Monitoring).Information("监控数据导出 {Result}", message);
         }
         catch (Exception ex)

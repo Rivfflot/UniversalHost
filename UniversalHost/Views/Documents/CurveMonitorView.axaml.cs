@@ -69,24 +69,22 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         // Y 是按住生效的窗口级手势，需同时监听按下和松开，不能使用切换式 KeyBinding。
         AddHandler(KeyDownEvent, CurveMonitorView_KeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, CurveMonitorView_KeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
-        if (CurvePlot.Menu != null)
+        if (CurvePlot.Menu is ScottPlot.Avalonia.AvaPlotMenu menu)
         {
-            // 自适应操作需要同时恢复各通道的横轴。
-            for (int i = 0; i < CurvePlot.Menu.ContextMenuItems.Count; i++)
+            for (int i = 0; i < menu.ContextMenuItems.Count; i++)
             {
-                var item = CurvePlot.Menu.ContextMenuItems[i];
-                item.Label = item.Label switch
+                var item = menu.ContextMenuItems[i];
+                if (item.OnInvoke == menu.OpenSaveImageDialog)
+                    item.Label = "保存图像";
+                else if (item.OnInvoke == menu.CopyToClipboard)
+                    item.Label = "复制图像";
+                else if (item.OnInvoke == menu.Autoscale)
                 {
-                    "Save Image" => "保存图像",
-                    "Copy to Clipboard" => "复制图像",
-                    _ => item.Label,
-                };
-                if (item.Label == "Autoscale")
-                {
+                    // 自适应操作需要同时恢复各通道的横轴。
                     item.Label = "坐标轴自适应";
                     item.OnInvoke = _ => AutoScaleView();
                 }
-                CurvePlot.Menu.ContextMenuItems[i] = item;
+                menu.ContextMenuItems[i] = item;
             }
         }
         SymbolList.AddHandler(PointerPressedEvent, FirstRow_PointerPressed, handledEventsToo: true);
