@@ -8,6 +8,8 @@ public static partial class LanguageCatalog
     private static readonly FrozenDictionary<string, string> English = new Dictionary<string, string>
     {
         { "DisplayOptions", "Display options" },
+        { "AgentManualLaunch", "This is the UniversalHost AI assistant service. Your MCP client starts it automatically, so there is no need to start it manually." },
+        { "PressAnyKeyToExit", "Press any key to exit." },
         { "Variable", "Variable" },
         { "Alias", "Alias" },
         { "Value", "Value" },

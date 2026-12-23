@@ -1,9 +1,23 @@
+using System.Globalization;
 using System.Reflection;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using UniversalHost.Agent;
+using UniversalHost.Localization;
 
-if (args is not ([] or ["--stdio"]))
+if (args is [])
+{
+    LanguageCatalog.Select(null, CultureInfo.CurrentUICulture);
+    Console.WriteLine(Strings.AgentManualLaunch);
+    if (!Console.IsInputRedirected)
+    {
+        Console.WriteLine(Strings.PressAnyKeyToExit);
+        Console.ReadKey(intercept: true);
+    }
+    return 0;
+}
+
+if (args is not ["--stdio"])
 {
     Console.Error.WriteLine("Usage: UniversalHost.Agent --stdio");
     return 2;

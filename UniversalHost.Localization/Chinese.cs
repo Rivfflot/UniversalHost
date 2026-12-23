@@ -8,6 +8,8 @@ public static partial class LanguageCatalog
     private static readonly FrozenDictionary<string, string> Chinese = new Dictionary<string, string>
     {
         { "DisplayOptions", "选择显示项" },
+        { "AgentManualLaunch", "此程序是 UniversalHost 的 AI 助手服务，由 MCP 客户端自动启动，无需手动启动。" },
+        { "PressAnyKeyToExit", "按任意键退出。" },
         { "Variable", "变量名" },
         { "Alias", "别名" },
         { "Value", "值" },

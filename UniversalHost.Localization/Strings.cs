@@ -11,6 +11,8 @@ public static class Strings
     public static string AccessExceedsRootSymbolBounds(object? arg0) => string.Format(Get(nameof(AccessExceedsRootSymbolBounds)), arg0);
     public static string AddVariable => Get(nameof(AddVariable));
     public static string AddressOverflow => Get(nameof(AddressOverflow));
+    public static string AgentManualLaunch => Get(nameof(AgentManualLaunch));
+    public static string PressAnyKeyToExit => Get(nameof(PressAnyKeyToExit));
     public static string All => Get(nameof(All));
     public static string AllChannels => Get(nameof(AllChannels));
     public static string AllFiles => Get(nameof(AllFiles));
