@@ -13,7 +13,6 @@
     <Compile Include="../UniversalHost/Services/ProjectFiles/ProjectFilePathService.cs" Link="Contracts/ProjectFilePathService.cs" />
     <ProjectReference Include="../UniversalHost.Symbols/UniversalHost.Symbols.csproj" />
   </ItemGroup>
-  <Import Project="../build/SymbolWorker.targets" />
   <Target Name="GetDesktopToolFiles" Returns="@(_ToolFiles)">
     <ItemGroup>
       <_ToolFiles Include="$(TargetDir)*" Exclude="$(TargetDir)*.pdb" />

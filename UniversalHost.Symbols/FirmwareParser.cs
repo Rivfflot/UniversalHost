@@ -1,149 +1,49 @@
-using System.Buffers;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
+using System.Security.Cryptography;
 
 namespace UniversalHost.Symbols;
 
 public sealed class FirmwareParser(ParseOptions? options = null)
 {
     private readonly ParseOptions _options = options ?? new();
-    public static string HostRid => $"{(OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsLinux() ? "linux" : OperatingSystem.IsMacOS() ? "osx" : "unsupported")}-{RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}";
-
-    public static string GetWorkerPath(string dependencyDirectory) => Path.Combine(dependencyDirectory,
-        "symbol-tools", HostRid, OperatingSystem.IsWindows() ? "symbols-worker.exe" : "symbols-worker");
 
     public async Task<FirmwareImage> ParseAsync(string path, CancellationToken cancellationToken = default)
     {
-        var worker = _options.WorkerPath ?? GetWorkerPath(AppContext.BaseDirectory);
-        if (!Path.IsPathFullyQualified(worker)) throw new ArgumentException("解析工具路径必须为绝对路径");
-        if (!File.Exists(worker)) throw new FileNotFoundException($"缺少 {HostRid} 固件解析工具，请检查发布包", worker);
-        if (_options.Timeout <= TimeSpan.Zero || _options.MaxOutputBytes < 1024) throw new ArgumentOutOfRangeException(nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.Timeout, TimeSpan.Zero);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        using var monitorCancellation = new CancellationTokenSource();
         timeout.CancelAfter(_options.Timeout);
-        var start = new ProcessStartInfo(worker)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        start.ArgumentList.Add(Path.GetFullPath(path));
-        using var process = new Process { StartInfo = start };
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            process.Start();
-            // Kill the isolated parser on cancellation or resource-limit failure,
-            // including when its pipe is full. Always reap it before returning.
-            using var registration = timeout.Token.Register(() => Kill(process));
-            async Task<T> ReadPipeAsync<T>(Func<Task<T>> read)
-            {
-                try { return await read().ConfigureAwait(false); }
-                catch { Kill(process); throw; }
-            }
-            var outputTask = ReadPipeAsync(() => ReadOutputBoundedAsync(
-                process.StandardOutput.BaseStream, _options.MaxOutputBytes, timeout.Token));
-            var errorReader = process.StandardError;
-            var errorTask = ReadPipeAsync(() => ReadBoundedAsync(errorReader, 64 * 1024, timeout.Token));
-            var memory = MonitorMemoryAsync(process, _options.MaxWorkerMemoryBytes, monitorCancellation.Token);
-            async Task WaitForExitAsync()
-            {
-                try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
-                finally { monitorCancellation.Cancel(); }
-            }
-            var exit = WaitForExitAsync();
-            await Task.WhenAll(outputTask, errorTask, exit, memory).ConfigureAwait(false);
-            if (process.ExitCode != 0) throw new InvalidDataException($"解析工具退出 {process.ExitCode}: {await errorTask.ConfigureAwait(false)}");
-            timeout.Token.ThrowIfCancellationRequested();
-            var raw = JsonSerializer.Deserialize<RawImage>((await outputTask.ConfigureAwait(false)).WrittenSpan)
-                ?? throw new InvalidDataException("解析工具未返回结果");
-            timeout.Token.ThrowIfCancellationRequested();
-            if (raw.Schema != 1) throw new InvalidDataException("解析工具版本不匹配");
-            return new DwarfModelBuilder(raw, timeout.Token).Build(Path.GetFullPath(path));
+            return await Task.Run(() => Parse(Path.GetFullPath(path), timeout.Token), timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        { throw new TimeoutException($"固件解析超过 {_options.Timeout.TotalSeconds} 秒"); }
-        finally
         {
-            monitorCancellation.Cancel();
-            Kill(process);
-            try { await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch (InvalidOperationException) { }
+            throw new TimeoutException($"固件解析超过 {_options.Timeout.TotalSeconds} 秒");
         }
     }
 
-    private static async Task MonitorMemoryAsync(Process process, long limit, CancellationToken token)
+    private static FirmwareImage Parse(string path, CancellationToken token)
     {
-        while (!token.IsCancellationRequested)
+        using var file = File.OpenRead(path);
+        long length = file.Length;
+        if (length is < 22 or > FirmwareReader.MaxBytes)
+            throw new InvalidDataException("固件头不完整或文件超过 256 MiB");
+        byte[] data = GC.AllocateUninitializedArray<byte>((int)length);
+        for (int offset = 0; offset < data.Length; offset += 65536)
         {
-            try
-            {
-                process.Refresh();
-                if (process.HasExited) return;
-                if (process.PrivateMemorySize64 > limit)
-                    throw new InvalidDataException("解析工具内存使用超过限制");
-                await Task.Delay(50, token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
-            // The worker can exit between HasExited and PrivateMemorySize64.
-            // Ignore only that confirmed exit; keep other monitor faults fatal.
-            catch (InvalidOperationException) when (process.HasExited) { return; }
-            catch { Kill(process); throw; }
+            token.ThrowIfCancellationRequested();
+            file.ReadExactly(data.AsSpan(offset, Math.Min(65536, data.Length - offset)));
         }
-    }
-
-    private static void Kill(Process process)
-    {
-        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-    }
-
-    private static async Task<string> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token)
-    {
-        var text = new StringBuilder();
-        char[] buffer = new char[8192];
-        int bytes = 0;
-        while (true)
-        {
-            int count = await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false);
-            if (count == 0) return text.ToString();
-            bytes = checked(bytes + Encoding.UTF8.GetByteCount(buffer.AsSpan(0, count)));
-            if (bytes > limit) throw new InvalidDataException("解析工具输出超过资源限制");
-            text.Append(buffer, 0, count);
-        }
-    }
-
-    private static async Task<ArrayBufferWriter<byte>> ReadOutputBoundedAsync(Stream stream, int limit, CancellationToken token)
-    {
-        var buffer = new ArrayBufferWriter<byte>(Math.Min(64 * 1024, limit));
-        while (true)
-        {
-            // Probe EOF separately at the exact limit, without doubling the
-            // backing buffer just to discover EOF or a single excess byte.
-            if (buffer.WrittenCount == limit)
-            {
-                if (await stream.ReadAsync(new byte[1], token).ConfigureAwait(false) != 0)
-                    throw new InvalidDataException("解析工具输出超过资源限制");
-                return buffer;
-            }
-            int request = Math.Min(64 * 1024, limit - buffer.WrittenCount);
-            int count = await stream.ReadAsync(buffer.GetMemory(request)[..request], token).ConfigureAwait(false);
-            if (count == 0) return buffer;
-            if (count > limit - buffer.WrittenCount) throw new InvalidDataException("解析工具输出超过资源限制");
-            buffer.Advance(count);
-        }
+        token.ThrowIfCancellationRequested();
+        var raw = new FirmwareReader(data, token).Read();
+        raw.Sha256 = Convert.ToHexStringLower(SHA256.HashData(data));
+        var image = new DwarfModelBuilder(raw, token).Build(path);
+        token.ThrowIfCancellationRequested();
+        return image;
     }
 }
 
 internal sealed class RawImage
 {
-    public int Schema { get; set; }
     public string Backend { get; set; } = "";
     public string Format { get; set; } = "";
     public string Platform { get; set; } = "";
@@ -157,27 +57,48 @@ internal sealed class RawImage
     public bool TypesComplete { get; set; }
     public List<RawSymbol> Symbols { get; set; } = [];
     public List<string>? ExcludedSymbolNames { get; set; } = [];
+    public Func<string, RawNode?>? Resolve { get; set; }
     public List<RawNode>? Nodes { get; set; }
     public Dictionary<string, string> Signatures { get; set; } = [];
     public List<string> Diagnostics { get; set; } = [];
     public List<int>? DwarfVersions { get; set; }
 }
 internal sealed record RawSymbol(string Name, ulong Address, ulong Size);
-internal sealed class RawNode
+internal sealed class RawNode(int capacity)
 {
+    // Most entries carry only a name, a type and one or two constants.
+    private readonly RawAttribute[] _attributes = capacity == 0 ? [] : new RawAttribute[capacity];
+    private int _count;
+
+    public void AddAttribute(uint key, RawAttribute value) => _attributes[_count++] = value with { Key = key };
+
+    public bool TryGetAttribute(uint key, out RawAttribute value)
+    {
+        // Last occurrence wins, as with dictionary assignment.
+        for (int i = _count - 1; i >= 0; i--)
+        {
+            if (_attributes[i].Key != key) continue;
+            value = _attributes[i];
+            return true;
+        }
+        value = default;
+        return false;
+    }
+
     public string ID { get; set; } = "";
     public uint Tag { get; set; }
     public int Version { get; set; }
     public bool HasMemberLocation { get; set; }
-    public Dictionary<uint, RawAttribute> Attributes { get; set; } = [];
-    public List<string> Children { get; set; } = [];
+    public List<RawNode>? Children { get; set; }
     public ulong? Location { get; set; }
     public bool HasLocation { get; set; }
     public ulong? MemberOffset { get; set; }
 }
-internal sealed class RawAttribute
+internal enum AttributeKind : byte { Unknown, Text, Reference, Number }
+
+internal readonly record struct RawAttribute(AttributeKind Kind, string? Value, long Integer = 0, uint Key = 0)
 {
-    public string Text { get; set; } = "";
-    public long? Number { get; set; }
-    public string Ref { get; set; } = "";
+    public string? Text => Kind == AttributeKind.Text ? Value : null;
+    public string Ref => Kind == AttributeKind.Reference ? Value! : "";
+    public long? Number => Kind == AttributeKind.Number ? Integer : null;
 }

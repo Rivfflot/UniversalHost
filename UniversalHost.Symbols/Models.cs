@@ -96,8 +96,4 @@ public sealed record AccessResolution
 public sealed record ParseOptions
 {
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(45);
-    public int MaxOutputBytes { get; init; } = 128 * 1024 * 1024;
-    public long MaxWorkerMemoryBytes { get; init; } = 1024L * 1024 * 1024;
-    // Intended for tests and explicit administrator overrides, never PATH lookup.
-    public string? WorkerPath { get; init; }
 }

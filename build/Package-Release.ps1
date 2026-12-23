@@ -12,21 +12,12 @@ if ($archivePath.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringCo
 & "$PSScriptRoot/Verify-SymbolPackage.ps1" -PublishDirectory $root -Rid $Rid
 [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($archivePath)) | Out-Null
 $names = [Collections.Generic.HashSet[string]]::new()
-$workerName = if ($Rid.StartsWith('win-')) { 'symbols-worker.exe' } else { 'symbols-worker' }
-$workerEntry = "symbol-tools/$Rid/$workerName"
-$expectedHash = (Get-FileHash -LiteralPath (Join-Path $root $workerEntry) -Algorithm SHA256).Hash
-$archivedHash = ''
 if ($Rid.StartsWith('win-')) {
     Compress-Archive -Path "$root/*" -DestinationPath $archivePath -Force
     $zip = [IO.Compression.ZipFile]::OpenRead($archivePath)
     try {
         foreach ($entry in $zip.Entries) {
             $names.Add($entry.FullName.Replace('\','/')) | Out-Null
-            if ($entry.FullName.Replace('\','/') -eq $workerEntry) {
-                $stream = $entry.Open()
-                try { $archivedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
-                finally { $stream.Dispose() }
-            }
         }
     } finally { $zip.Dispose() }
 } else {
@@ -38,7 +29,7 @@ if ($Rid.StartsWith('win-')) {
         foreach ($item in Get-ChildItem -LiteralPath $root -File -Recurse) {
             $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\','/')
             $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, $relative)
-            $executable = $relative -in @('UniversalHost', "symbol-tools/$Rid/symbols-worker",
+            $executable = $relative -in @('UniversalHost',
                 'UniversalHost.ProjectConverter', 'UniversalHost.Agent')
             $entry.Mode = [IO.UnixFileMode]$(if ($executable) { 493 } else { 420 }) # 0755 / 0644
             $entry.ModificationTime = $item.LastWriteTimeUtc
@@ -53,25 +44,19 @@ if ($Rid.StartsWith('win-')) {
     try {
         while ($null -ne ($entry = $reader.GetNextEntry())) {
             $names.Add($entry.Name) | Out-Null
-            if ($entry.Name -eq $workerEntry) {
-                $archivedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($entry.DataStream))
-            }
-            if ($entry.Name -in @('UniversalHost', "symbol-tools/$Rid/symbols-worker",
+            if ($entry.Name -in @('UniversalHost',
                 'UniversalHost.ProjectConverter', 'UniversalHost.Agent')) {
                 if ([int]$entry.Mode -ne 493) { throw "Wrong executable archive permissions: $($entry.Name)" }
                 $executables++
             }
         }
     } finally { $reader.Dispose(); $gzip.Dispose(); $file.Dispose() }
-    if ($executables -ne 4) { throw 'Archive lacks the application, converter, shared parser or MCP bridge executable' }
-}
-if ($archivedHash -ne $expectedHash) { throw 'Archived worker differs from the verified publish output' }
-foreach ($license in @('Go-LICENSE','Go-PATENTS','ThirdPartyNotices.md')) {
-    if (!$names.Contains("symbol-tools/licenses/$license")) { throw "Archive lacks license: $license" }
+    if ($executables -ne 3) { throw 'Archive lacks the application, converter, or MCP bridge executable' }
 }
 $converterEntry = 'UniversalHost.ProjectConverter' + $(if ($Rid.StartsWith('win-')) { '.exe' } else { '' })
 $agentEntry = $converterEntry.Replace('UniversalHost.ProjectConverter','UniversalHost.Agent')
+if (!$names.Contains($converterEntry.Replace("UniversalHost.ProjectConverter","UniversalHost"))) { throw "Archive lacks application" }
 if (!$names.Contains($agentEntry)) { throw 'Archive lacks MCP bridge' }
 if (!$names.Contains($converterEntry)) { throw 'Archive lacks project converter' }
-Write-Output 'Archive worker hash, licenses and executable entries verified'
+Write-Output 'Archive executable entries verified'
 Get-FileHash -LiteralPath $archivePath -Algorithm SHA256 | Format-List

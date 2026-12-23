@@ -19,7 +19,6 @@ mono_crash.*
 # Local toolchains and validation artifacts
 .tools/
 tests/
-# Prebuilt symbol workers are versioned so application builds need only .NET SDK.
 
 # Build results
 [Dd]ebug/

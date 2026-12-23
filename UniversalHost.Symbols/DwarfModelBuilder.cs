@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace UniversalHost.Symbols;
 
 internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = default)
@@ -12,11 +14,55 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
 
     public FirmwareImage Build(string path)
     {
-        foreach (var variable in _nodes.Values.Where(n => n.Tag == 0x34))
+        var variables = CollectVariables(out var names);
+        var symbols = MatchSymbols(variables, names);
+        var excluded = IncludeDebugVariables(variables, symbols);
+        excluded.Remove("");
+        return new FirmwareImage
+        {
+            SourcePath = path,
+            Backend = _raw.Backend,
+            Sha256 = _raw.Sha256,
+            Target = new TargetInfo
+            {
+                Format = _raw.Format,
+                Platform = _raw.Platform,
+                Abi = _raw.ABI,
+                AddressBits = _raw.AddressBits,
+                AddressUnitBits = _raw.AddressUnitBits,
+                Linked = _raw.Linked,
+                LittleEndian = _raw.LittleEndian
+            },
+            Symbols = symbols,
+            ExcludedSymbolNames = [.. excluded],
+            Types = _types,
+            Diagnostics = _raw.Diagnostics,
+            SymbolsComplete = _raw.SymbolsComplete,
+            TypesComplete = _raw.TypesComplete && variables.Count > 0,
+            DwarfVersions = _raw.DwarfVersions ?? []
+        };
+    }
+
+    // Keep the full node scan separate from symbol matching and layout construction.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private List<RawNode> CollectVariables(out HashSet<string> names)
+    {
+        List<RawNode> variables = [];
+        names = [];
+        foreach (var variable in _raw.Nodes ?? [])
+        {
+            if (variable.Tag != 0x34) continue;
+            _token.ThrowIfCancellationRequested();
             variable.Location = InheritedLocation(variable);
-        var variables = _nodes.Values.Where(n => n.Tag == 0x34 && n.Location.HasValue).ToList();
+            if (variable.Location.HasValue) variables.Add(variable);
+            names.Add(LinkName(variable));
+        }
+        return variables;
+    }
+
+    private List<FirmwareSymbol> MatchSymbols(List<RawNode> variables, HashSet<string> names)
+    {
         var byAddress = variables.ToLookup(n => n.Location!.Value);
-        var byName = _nodes.Values.Where(n => n.Tag == 0x34).ToLookup(LinkName);
         List<FirmwareSymbol> symbols = new(_raw.Symbols.Count);
         foreach (var s in _raw.Symbols)
         {
@@ -44,7 +90,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
             };
             if (conflictingDefinitions)
                 symbol = symbol with { Status = AccessStatus.Conflict, Reason = "名称和地址匹配到多个 DWARF 定义" };
-            else if (candidate == null && byName[s.Name].Any())
+            else if (candidate == null && names.Contains(s.Name))
                 symbol = symbol with { Reason = "DWARF 位置表达式不是受支持的固定内存地址，或与符号地址不一致" };
             else if (candidate != null)
             {
@@ -65,6 +111,11 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 symbol = symbol with { Status = AccessStatus.Unverified, Reason = !_raw.Linked ? "未链接对象没有已解析的设备地址" : "未知目标地址单位" };
             symbols.Add(symbol);
         }
+        return symbols;
+    }
+
+    private HashSet<string> IncludeDebugVariables(List<RawNode> variables, List<FirmwareSymbol> symbols)
+    {
         // A fixed DW_OP_addr definition may survive after .symtab stripping.
         // Import it, but never infer deletion from an incomplete symbol table.
         HashSet<(ulong Address, string Name)> imported = [];
@@ -102,29 +153,16 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 Reason = _raw.Linked ? "" : "未链接对象没有已解析的设备地址"
             });
         }
-        return new FirmwareImage
-        {
-            SourcePath = path,
-            Backend = _raw.Backend,
-            Sha256 = _raw.Sha256,
-            Target = new TargetInfo
-            {
-                Format = _raw.Format,
-                Platform = _raw.Platform,
-                Abi = _raw.ABI,
-                AddressBits = _raw.AddressBits,
-                AddressUnitBits = _raw.AddressUnitBits,
-                Linked = _raw.Linked,
-                LittleEndian = _raw.LittleEndian
-            },
-            Symbols = symbols,
-            ExcludedSymbolNames = excluded.Where(name => name.Length > 0).ToList(),
-            Types = _types,
-            Diagnostics = _raw.Diagnostics,
-            SymbolsComplete = _raw.SymbolsComplete,
-            TypesComplete = _raw.TypesComplete && variables.Count > 0,
-            DwarfVersions = _raw.DwarfVersions ?? []
-        };
+        return excluded;
+    }
+
+    private bool Find(string id, out RawNode node)
+    {
+        if (_nodes.TryGetValue(id, out node!)) return true;
+        if (_raw.Resolve?.Invoke(id) is not { } resolved) return false;
+        node = resolved;
+        _nodes.Add(id, resolved);
+        return true;
     }
 
     private ulong? InheritedLocation(RawNode n, HashSet<string>? seen = null)
@@ -133,7 +171,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
         if (n.Location.HasValue || n.HasLocation) return n.Location;
         ReadOnlySpan<uint> references = [0x47, 0x31];
         foreach (uint attr in references)
-            if (n.Attributes.TryGetValue(attr, out var reference) && _nodes.TryGetValue(reference.Ref, out var target))
+            if (n.TryGetAttribute(attr, out var reference) && Find(reference.Ref, out var target))
             {
                 seen ??= [n.ID];
                 var location = InheritedLocation(target, seen);
@@ -155,14 +193,14 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
     private RawAttribute? Attribute(RawNode n, uint attr, HashSet<string>? seen = null)
     {
         if (seen != null && (!seen.Add(n.ID) || seen.Count > 128)) return null;
-        if (n.Attributes.TryGetValue(attr, out var value)) return value;
+        if (n.TryGetAttribute(attr, out var value)) return value;
         ReadOnlySpan<uint> references = [0x47, 0x31];
         foreach (uint reference in references)
-            if (n.Attributes.TryGetValue(reference, out var origin) && _nodes.TryGetValue(origin.Ref, out var target))
+            if (n.TryGetAttribute(reference, out var origin) && Find(origin.Ref, out var target))
             {
                 seen ??= [n.ID];
                 var inherited = Attribute(target, attr, seen);
-                if (inherited != null) return inherited;
+                if (inherited.HasValue) return inherited;
             }
         return null;
     }
@@ -189,9 +227,14 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
             if (matches.Contains((leftId, rightId))) return true;
             if (depth >= 128 ||
                 !_types.TryGetValue(leftId, out var left) || !_types.TryGetValue(rightId, out var right) ||
-                !left.Complete || !right.Complete || left.SizeUnits == null ||
+                left.SizeUnits == null ||
                 left.Kind != right.Kind || left.SizeUnits != right.SizeUnits)
                 return false;
+
+            // Pointers occupy a known slot even though automatic access is forbidden.
+            // Compare storage only, without following the pointee or marking it complete.
+            if (left.Kind == LayoutKind.Pointer) return left.SizeUnits > 0;
+            if (!left.Complete || !right.Complete) return false;
 
             bool equal = left.Kind switch
             {
@@ -227,7 +270,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
         _token.ThrowIfCancellationRequested();
         if (_types.TryGetValue(id, out var cached)) return cached;
         var invalid = new TypeLayout { Id = id, Reason = "类型引用缺失、不完整或循环" };
-        if (!_nodes.TryGetValue(id, out var n)) return invalid;
+        if (!Find(id, out var n)) return invalid;
         if (_building.Count >= 128 || !_building.Add(id))
         {
             _invalidCycles.UnionWith(_building);
@@ -281,9 +324,8 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
         {
             List<MemberLayout> members = [];
             bool complete = Number(n, 0x3c) != 1 && size.HasValue;
-            foreach (var childId in n.Children)
+            foreach (var child in n.Children ?? [])
             {
-                if (!_nodes.TryGetValue(childId, out var child)) { complete = false; continue; }
                 if (child.Tag == 0x1c) { complete = false; continue; } // C++ inheritance requires more layout semantics
                 if (child.Tag != 0x0d) continue;
                 var memberName = Text(child, Name);
@@ -315,9 +357,9 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
             List<ArrayDimension> dimensions = [];
             bool supportedOrder = Number(n, 0x09) is null or 0;
             if (Attribute(n, 0x51) != null && !Number(n, 0x51).HasValue) supportedOrder = false;
-            foreach (var childId in n.Children)
+            foreach (var child in n.Children ?? [])
             {
-                if (!_nodes.TryGetValue(childId, out var child) || child.Tag != 0x21) continue;
+                if (child.Tag != 0x21) continue;
                 long lower = Number(child, 0x22) ?? 0;
                 if (Attribute(child, 0x22) != null && !Number(child, 0x22).HasValue) supportedOrder = false;
                 var count = NonNegative(Number(child, 0x37));

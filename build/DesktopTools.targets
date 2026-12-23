@@ -4,8 +4,6 @@
   </ItemGroup>
 
   <Target Name="CopyDesktopTools" AfterTargets="Build">
-    <RemoveDir Directories="$(TargetDir)dependencies"
-               Condition="Exists('$(TargetDir)dependencies/UniversalHost.ProjectConverter.dll') And Exists('$(TargetDir)dependencies/symbol-tools')" />
     <MSBuild Projects="@(DesktopTool)" Targets="GetDesktopToolFiles"
              Properties="Configuration=$(Configuration);SelfContained=$(SelfContained);PublishSelfContained=$(SelfContained);PublishSingleFile=false">
       <Output TaskParameter="TargetOutputs" ItemName="_DesktopToolFiles" />
@@ -24,10 +22,8 @@
     <PropertyGroup>
       <_DesktopPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_DesktopPublishDir>
     </PropertyGroup>
-    <RemoveDir Directories="$(_DesktopPublishDir)dependencies"
-               Condition="Exists('$(_DesktopPublishDir)dependencies/UniversalHost.ProjectConverter$(SymbolWorkerExtension)') And Exists('$(_DesktopPublishDir)dependencies/symbol-tools')" />
     <MSBuild Projects="@(DesktopTool)" Targets="Publish" BuildInParallel="false"
              RemoveProperties="PublishProfile;PublishProfileFullPath"
-             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishSelfContained=$(SelfContained);PublishSingleFile=$(PublishSingleFile);IncludeSymbolWorkerContent=false;PublishDir=$(_DesktopPublishDir)" />
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishSelfContained=$(SelfContained);PublishSingleFile=$(PublishSingleFile);PublishDir=$(_DesktopPublishDir)" />
   </Target>
 </Project>

@@ -148,7 +148,7 @@ public static class FirmwareSymbolService
 
     private static bool IsFirmwareMissing(string path)
     {
-        // 仅跳过缺失的固件，权限错误和解析工具缺失仍需报告。
+        // 仅跳过缺失的固件，权限错误仍需报告。
         try { File.GetAttributes(path); return false; }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return true; }
     }

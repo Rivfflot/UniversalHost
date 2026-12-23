@@ -38,7 +38,7 @@ UniversalHost 是面向嵌入式设备开发与调试的通用桌面上位机，
 
 - .NET 10
 - C#
-- 日常构建与发布仅需 .NET 10 SDK；仓库包含各平台预编译的固件解析工具。只有修改并重新生成解析工具时需要 Go 1.26.8。
+- 日常构建与发布仅需 .NET 10 SDK。主程序和工程转换器共用纯 C# 固件解析类库，在各自进程的后台线程解析固件。
 
 ## 快速开始
 
@@ -57,7 +57,7 @@ UniversalHost 是面向嵌入式设备开发与调试的通用桌面上位机，
    dotnet publish UniversalHost/UniversalHost.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish/single
    ```
 
-4. 请完整分发发布目录。主程序、工程转换器、Agent 和非托管 DLL 同级放置，多文件发布时共用的 DLL 只保留一份。保留同级的 `symbol-tools/` 及其许可证文件。
+4. 请完整分发发布目录。主程序、工程转换器、Agent 和非托管 DLL 同级放置，多文件发布时共用的 DLL 只保留一份。
 
 ## TODO
 
@@ -84,4 +84,4 @@ XCP（Universal Measurement and Calibration Protocol）是一种用于测量、�
 
 ## 许可证
 
-自有代码采用 MIT 许可证。随包 Go 组件适用各自的 BSD 风格许可。
+自有代码采用 MIT 许可证。
