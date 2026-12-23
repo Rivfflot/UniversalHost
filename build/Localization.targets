@@ -1,0 +1,17 @@
+<Project>
+  <UsingTask TaskName="UniversalHost.Build.ValidateLanguageKeys"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)LanguageKeyValidator.cs" />
+    </Task>
+  </UsingTask>
+
+  <!-- 每次编译重新收集视图，删除或重命名视图也要检查遗留键。 -->
+  <Target Name="CheckLanguageKeys" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_LanguageView Include="../UniversalHost/**/*.axaml" Exclude="../UniversalHost/bin/**;../UniversalHost/obj/**" />
+    </ItemGroup>
+    <ValidateLanguageKeys Catalogs="Chinese.cs;English.cs" Accessors="Strings.cs" Views="@(_LanguageView)" />
+  </Target>
+</Project>

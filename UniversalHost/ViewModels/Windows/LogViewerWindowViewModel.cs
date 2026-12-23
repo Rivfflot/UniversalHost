@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models.Logging;
 using UniversalHost.Services;
+using UniversalHost.Services.Localization;
 using UniversalHost.Services.Logging;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
 
@@ -50,6 +51,17 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     private LogSnapshot _snapshot = LogSnapshot.Empty;
     private LogSnapshot _visibleSnapshot = LogSnapshot.Empty;
     private string? _folder, _file;
+
+    private string DescribeRead()
+    {
+        long remaining = Math.Max(0, _snapshot.FileLength - _snapshot.Cursor.Position);
+        string pending = _snapshot.Cursor.Pending.Length > 0 || _snapshot.Cursor.DiscardingLongLine
+            ? Strings.LogIncompleteLine : "";
+        string notice = _snapshot.Notice.Length > 0 ? Strings.LogFileReset : "";
+        return $"{notice} {(_snapshot.FileLength == 0 ? Strings.EmptyFileWaitingForEntries : Strings.ReadSuccessful)}" +
+            $"{pending}{(remaining > 0 ? Strings.LogPendingBytes(remaining / 1024.0) : "")}";
+    }
+
     private DateTimeOffset? _validStart, _validEnd;
     private TimeSpan _logOffset;
     private bool _initializeLogTime = true;
@@ -68,10 +80,15 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     [Reactive] private IReadOnlyList<LogEntry> _entries = Array.Empty<LogEntry>();
     [Reactive] private LogEntry? _selectedEntry;
     [Reactive] private IReadOnlyList<LogFilterOption> _modules = Array.Empty<LogFilterOption>();
-    [Reactive] private string _location = "尚未打开目录或文件";
-    [Reactive] private string _statusText = "请打开目录或 JSONL 日志文件。";
-    [Reactive] private string _countsText = "已加载 0 条 · 保留 0 条 · 筛选后 0 条 · 跳过 0 行";
-    [Reactive] private string _retentionText = "最多保留最近 20,000 条且文本不超过 32 MiB；单行上限 1 MiB。";
+    [Reactive] private string _location = Strings.NoFolderOrFileOpen;
+    private string? _statusText;
+    public string StatusText
+    {
+        get => _statusText ?? Strings.LogOpenPrompt;
+        private set => this.RaiseAndSetIfChanged(ref _statusText, value);
+    }
+    [Reactive] private string _countsText = Strings.LogInitialCounts;
+    [Reactive] private string _retentionText = Strings.LogRetention;
     [Reactive] private bool _useStartTime;
     [Reactive] private bool _useEndTime;
     [Reactive] private DateTimeOffset? _startDate;
@@ -79,19 +96,21 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     [Reactive] private TimeSpan? _startClock;
     [Reactive] private TimeSpan? _endClock;
     [Reactive] private bool _hasLogTime;
-    [Reactive] private string _timeZoneText = "读取日志后可选择日志时间。";
-    [Reactive] private LogLevelOption _minimumLevel = new("全部", null);
+    [Reactive] private string _timeZoneText = Strings.TimeFiltersAreAvailableAfterLoading;
+    [Reactive] private LogLevelOption _minimumLevel = new(Strings.All, null);
     [Reactive] private string _timeError = "";
-    [Reactive] private string _details = "选择一条日志查看完整消息、异常和结构化属性。";
+    [Reactive] private string _details = Strings.LogDetailsPrompt;
     [Reactive] private bool _autoRefresh = true;
     [Reactive] private bool _followLatest = true;
     [Reactive] private bool _isReading;
     public IReadOnlyList<LogLevelOption> Levels { get; }
-    public string ReadModeText => AutoRefresh ? "自动刷新：约 1 秒" : "自动刷新已关闭，可手动刷新";
-    public string FollowText => !FollowLatest ? "跟随已关闭，勾选“跟随最新”可恢复" : "正在跟随最新匹配日志";
+    public string ReadModeText => AutoRefresh ? Strings.AutoRefreshEverySecond : Strings.AutoRefreshOffRefreshManually;
+    public string FollowText => !FollowLatest ? Strings.FollowDisabled : Strings.FollowingLatestMatches;
 
     public LogViewerWindowViewModel()
     {
+        Loc.Changed += RefreshLanguage;
+        _subscriptions.Add(Disposable.Create(() => Loc.Changed -= RefreshLanguage));
         Levels = [MinimumLevel, .. Enum.GetValues<LogEventLevel>().Select(level => new LogLevelOption(level.ToString(), level))];
         // 后台任务结束后再统一释放，避免读取任务仍在使用取消源或刷新锁。
         _cleanupDisposables =
@@ -154,19 +173,19 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     }
 
     [ReactiveCommand]
-    private Task OpenDirectoryAsync() => PickAndOpenAsync(PickDirectory, OpenDirectory, "打开目录失败");
+    private Task OpenDirectoryAsync() => PickAndOpenAsync(PickDirectory, OpenDirectory, () => Strings.OpenLogFolderFailed);
 
     [ReactiveCommand]
-    private Task OpenFileAsync() => PickAndOpenAsync(PickFile, OpenFile, "打开文件失败");
+    private Task OpenFileAsync() => PickAndOpenAsync(PickFile, OpenFile, () => Strings.CannotOpenFile);
 
-    private async Task PickAndOpenAsync(Interaction<RxVoid, string?> picker, Action<string> open, string error)
+    private async Task PickAndOpenAsync(Interaction<RxVoid, string?> picker, Action<string> open, Func<string> error)
     {
         try
         {
             var path = await picker.Handle(RxVoid.Default);
             if (!_disposed && path != null) open(path);
         }
-        catch (Exception ex) { if (!_disposed) StatusText = $"{error}：{ex.Message}"; }
+        catch (Exception ex) { if (!_disposed) StatusText = $"{error()}: {ex.Message}"; }
     }
 
     public void OpenDirectory(string folder)
@@ -211,14 +230,14 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
         _displayedThroughId = 0;
         _initializeLogTime = true;
         HasLogTime = false;
-        TimeZoneText = "读取日志后可选择日志时间。";
+        TimeZoneText = Strings.TimeFiltersAreAvailableAfterLoading;
         SelectedEntry = null;
         EntriesChanging?.Invoke();
         Entries = Array.Empty<LogEntry>();
         EntriesChanged?.Invoke(false);
         UpdateModules();
         UpdateCounts();
-        StatusText = "正在打开…";
+        StatusText = Strings.Opening;
     }
 
     [ReactiveCommand]
@@ -254,7 +273,7 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
             var details = await Task.Run(() => LogFilterService.FormatDetails(entry));
             if (!_disposed) await CopyText.Handle(details);
         }
-        catch (Exception ex) { if (!_disposed) StatusText = $"复制失败：{ex.Message}"; }
+        catch (Exception ex) { if (!_disposed) StatusText = Strings.CopyFailed(ex.Message); }
     }
 
     [ReactiveCommand]
@@ -262,7 +281,7 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     {
         if (SelectedEntry == null) return;
         try { await CopyText.Handle(SelectedEntry.RawJson); }
-        catch (Exception ex) { if (!_disposed) StatusText = $"复制失败：{ex.Message}"; }
+        catch (Exception ex) { if (!_disposed) StatusText = Strings.CopyFailed(ex.Message); }
     }
 
     private async Task TimerLoopAsync()
@@ -304,17 +323,17 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
                         return;
                     }
                     SetFiles(files, _file);
-                    if (_file == null) StatusText = "此目录暂无 .jsonl 日志文件；刷新时会重新检查。";
+                    if (_file == null) StatusText = Strings.NoLogFiles;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    StatusText = $"无法列出目录：{ex.Message}；请检查路径和权限后刷新。";
+                    StatusText = Strings.CannotListFolderCheckThePath(ex.Message);
                     return;
                 }
             }
             if (_file == null)
             {
-                if (notifySuccess) NotificationService.Show("日志刷新成功", StatusText, NotificationType.Success);
+                if (notifySuccess) NotificationService.Show(Strings.LogRefreshed, StatusText, NotificationType.Success);
                 return;
             }
             string file = _file;
@@ -331,26 +350,22 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
             if (result.Reset) _initializeLogTime = true;
             if (_initializeLogTime && result.FirstTime is { } firstTime)
                 InitializeLogTime(firstTime, result.LastTime!.Value);
-            long remaining = Math.Max(0, _snapshot.FileLength - _snapshot.Cursor.Position);
-            string pending = _snapshot.Cursor.Pending.Length > 0 || _snapshot.Cursor.DiscardingLongLine
-                ? "末尾有未结束的行，等待换行后解析。" : "";
-            StatusText = $"{_snapshot.Notice} {(_snapshot.FileLength == 0 ? "文件为空，等待日志写入。" : "读取正常。")}" +
-                $"{pending}{(remaining > 0 ? $"尚有约 {remaining / 1024.0:N0} KiB 待补读，每次最多 4 MiB。" : "")}";
+            StatusText = DescribeRead();
             if (result.Changed)
             {
                 UpdateModules();
                 QueueFilter(false);
             }
             UpdateCounts();
-            if (notifySuccess) NotificationService.Show("日志刷新成功", StatusText, NotificationType.Success);
+            if (notifySuccess) NotificationService.Show(Strings.LogRefreshed, StatusText, NotificationType.Success);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             if (!sourceToken.IsCancellationRequested)
                 StatusText = ex is FileNotFoundException or DirectoryNotFoundException
-                    ? "日志文件已被删除或移动；保留当前内容，文件恢复后刷新会重试。"
-                    : $"无法读取日志：{ex.Message}；保留当前内容，请检查权限或文件占用后刷新。";
+                    ? Strings.FileDeletedOrMovedCurrentEntries
+                    : Strings.CannotReadLogCurrentEntriesRetained(ex.Message);
         }
         finally
         {
@@ -370,7 +385,7 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     {
         // 关闭跟随时保留缺失文件的选择，等待同路径恢复。
         if (selectedPath != null && files.All(item => item.FullPath != selectedPath))
-            files = [new(selectedPath, Path.GetFileName(selectedPath) + "（等待恢复）"), .. files];
+            files = [new(selectedPath, Path.GetFileName(selectedPath) + Strings.WaitingForRecovery), .. files];
         _updatingFiles = true;
         if (!Files.SequenceEqual(files)) Files = files;
         SelectedFile = Files.FirstOrDefault(item => item.FullPath == selectedPath);
@@ -406,9 +421,18 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
         StartClock = TimeSpan.FromTicks(startDisplay.TimeOfDay.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond);
         EndClock = TimeSpan.FromTicks(endDisplay.TimeOfDay.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond);
         HasLogTime = true;
-        TimeZoneText = $"日志时间（UTC{first.ToString("zzz", CultureInfo.InvariantCulture)}，取自文件首条日志）；未勾选表示不限，结束时间包含所选整秒。";
+        TimeZoneText = Strings.LogTimeFormat(first.ToString("zzz", CultureInfo.InvariantCulture));
         _initializeLogTime = false;
         _updatingFilters = false;
+    }
+
+    private string ValidateTimeRange(out DateTimeOffset? start, out DateTimeOffset? end)
+    {
+        start = UseStartTime ? LogFilterService.FromSelection(StartDate, StartClock, _logOffset) : null;
+        end = UseEndTime ? LogFilterService.FromSelection(EndDate, EndClock, _logOffset, true) : null;
+        if ((UseStartTime && start == null) || (UseEndTime && end == null))
+            return Strings.SelectACompleteDateAndTime + Strings.UsingThePreviousValidTimeRange;
+        return start > end ? Strings.InvalidTimeRange + Strings.UsingThePreviousValidTimeRange : "";
     }
 
     private void QueueFilter(bool debounce)
@@ -423,17 +447,12 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
             {
                 var token = cancellation.Token;
                 if (debounce) await Task.Delay(250, token);
-                var start = UseStartTime ? LogFilterService.FromSelection(StartDate, StartClock, _logOffset) : null;
-                var end = UseEndTime ? LogFilterService.FromSelection(EndDate, EndClock, _logOffset, true) : null;
-                string error = (UseStartTime && start == null) || (UseEndTime && end == null)
-                    ? "请选择完整的日期和时间。" : start > end ? "开始时间不能晚于结束时间。" : "";
-                if (error.Length == 0)
+                TimeError = ValidateTimeRange(out var start, out var end);
+                if (TimeError.Length == 0)
                 {
                     _validStart = start;
                     _validEnd = end;
-                    TimeError = "";
                 }
-                else TimeError = error + " 沿用上次有效时间范围。";
                 var filter = new LogFilter(MinimumLevel.Level,
                     Modules.Where(x => x.IsSelected).Select(x => x.Name).ToHashSet(StringComparer.Ordinal), _validStart, _validEnd);
                 var snapshot = _snapshot;
@@ -470,7 +489,7 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     private void QueueDetails()
     {
         _detailCancellation?.Cancel();
-        Details = SelectedEntry == null ? "选择一条日志查看完整消息、异常和结构化属性。" : "正在读取详情…";
+        Details = SelectedEntry == null ? Strings.LogDetailsPrompt : Strings.ReadingDetails;
         if (SelectedEntry is not { } entry || _disposed) return;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_source.Token);
         _detailCancellation = cancellation;
@@ -491,11 +510,25 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
         });
     }
 
+    private void RefreshLanguage()
+    {
+        this.RaisePropertyChanged(nameof(ReadModeText));
+        this.RaisePropertyChanged(nameof(FollowText));
+        TimeZoneText = HasLogTime
+            ? Strings.LogTimeFormat(DateTimeOffset.UtcNow.ToOffset(_logOffset).ToString("zzz", CultureInfo.InvariantCulture))
+            : Strings.TimeFiltersAreAvailableAfterLoading;
+        if (_file == null && _folder == null) Location = Strings.NoFolderOrFileOpen;
+        if (_statusText == null) this.RaisePropertyChanged(nameof(StatusText));
+        if (TimeError.Length > 0) TimeError = ValidateTimeRange(out _, out _);
+        UpdateCounts();
+        QueueDetails();
+    }
+
     private void UpdateCounts()
     {
-        CountsText = $"已加载 {_snapshot.LoadedCount:N0} 条 · 保留 {_snapshot.Entries.Length:N0} 条 · 筛选后 {Entries.Count:N0} 条 · 跳过 {_snapshot.SkippedLines:N0} 行（格式错误或超过 1 MiB）";
-        RetentionText = "最多保留最近 20,000 条且文本不超过 32 MiB；单行上限 1 MiB。" +
-            (_snapshot.Entries.Length == 0 ? "" : $" 当前保留文件行 {_snapshot.Entries[0].LineNumber:N0}–{_snapshot.Entries[^1].LineNumber:N0}，已淘汰 {_snapshot.LoadedCount - _snapshot.Entries.Length:N0} 条。");
+        CountsText = Strings.LogCounts(_snapshot.LoadedCount, _snapshot.Entries.Length, Entries.Count, _snapshot.SkippedLines);
+        RetentionText = Strings.LogRetention +
+            (_snapshot.Entries.Length == 0 ? "" : Strings.RetainedLinesEvicted(_snapshot.Entries[0].LineNumber, _snapshot.Entries[^1].LineNumber, _snapshot.LoadedCount - _snapshot.Entries.Length));
     }
 
     private void StartWork(Func<Task> action)
@@ -510,7 +543,7 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     {
         try { await task; }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { if (!_disposed) StatusText = $"日志查看器操作失败：{ex.Message}"; }
+        catch (Exception ex) { if (!_disposed) StatusText = Strings.LogViewerError(ex.Message); }
         finally { _work.Remove(task); }
     }
 

@@ -1,7 +1,7 @@
 using Serilog;
 using System;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.Logging;
 
 internal enum OperationSource { Ui, Mcp }
 

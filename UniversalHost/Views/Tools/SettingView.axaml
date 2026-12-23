@@ -4,7 +4,8 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:models="using:UniversalHost.Models"
 	xmlns:vm="using:UniversalHost.ViewModels.Tools"
-	xmlns:services="using:UniversalHost.Services"
+	xmlns:mcp="using:UniversalHost.Services.Mcp"
+	xmlns:config="using:UniversalHost.Models.ProjectConfiguration"
 	xmlns:views="using:UniversalHost.Views.Tools"
 	x:DataType="vm:SettingViewModel">
 
@@ -12,18 +13,18 @@
 
 	<UserControl.Resources>
 		<ContextMenu x:Key="SymbolTableCopyMenu" x:DataType="models:SymbolTableEntry">
-			<MenuItem Header="复制变量名" CommandParameter="{Binding Name}" Click="CopySymbolTextClick" />
-			<MenuItem Header="复制变量地址" CommandParameter="{Binding AddressHex}" Click="CopySymbolTextClick"
+			<MenuItem Header="{DynamicResource L.CopyVariableName}" CommandParameter="{Binding Name}" Click="CopySymbolTextClick" />
+			<MenuItem Header="{DynamicResource L.CopyVariableAddress}" CommandParameter="{Binding AddressHex}" Click="CopySymbolTextClick"
 					  IsEnabled="{Binding AddressHex, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 		</ContextMenu>
 		<ContextMenu x:Key="UserSymbolCopyMenu" x:DataType="models:UserSymbolInfo">
-			<MenuItem Header="复制变量名" CommandParameter="{Binding Name}" Click="CopySymbolTextClick" />
-			<MenuItem Header="复制变量根地址" CommandParameter="{Binding AddressHex}" Click="CopySymbolTextClick" />
-			<MenuItem Header="复制实际地址" CommandParameter="{Binding ActualAddressHex}" Click="CopySymbolTextClick"
+			<MenuItem Header="{DynamicResource L.CopyVariableName}" CommandParameter="{Binding Name}" Click="CopySymbolTextClick" />
+			<MenuItem Header="{DynamicResource L.CopyBaseAddress}" CommandParameter="{Binding AddressHex}" Click="CopySymbolTextClick" />
+			<MenuItem Header="{DynamicResource L.CopyEffectiveAddress}" CommandParameter="{Binding ActualAddressHex}" Click="CopySymbolTextClick"
 					  IsEnabled="{Binding ActualAddressHex, Converter={x:Static views:SettingView.IsHexAddress}}" />
 		</ContextMenu>
 		<DataTemplate x:Key="BitAliasControls" x:DataType="models:UserSymbolInfo">
-			<Button Content="清除位别名" IsEnabled="{Binding HasBitAliases}"
+			<Button Content="{DynamicResource L.ClearBitAliases}" IsEnabled="{Binding HasBitAliases}"
 					Command="{Binding $parent[views:SettingView].DataContext.ClearBitAliasesCommand}"
 					CommandParameter="{Binding}" />
 		</DataTemplate>
@@ -45,7 +46,7 @@
 	<DockPanel>
 		<TabControl SelectedIndex="{Binding SelectedSettingTab}">
 			<!--  通用设置  -->
-			<TabItem Header="设备">
+			<TabItem Header="{DynamicResource L.Device}">
 				<ScrollViewer
 					HorizontalScrollBarVisibility="Auto"
 					VerticalScrollBarVisibility="Auto">
@@ -58,7 +59,7 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="通信模式" />
+								Text="{DynamicResource L.Mode}" />
 							<ComboBox
 								Grid.Column="1"
 								ItemsSource="{Binding AvailableCommunicationModes}"
@@ -73,8 +74,8 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								ToolTip.Tip="范围为 0–255"
-								Text="设备IDℹ" />
+								ToolTip.Tip="{DynamicResource L.Range0255}"
+								Text="{DynamicResource L.DeviceID}" />
 							<NumericUpDown
 								Grid.Column="1"
 								Width="80"
@@ -94,29 +95,29 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="符号表"/>
+								Text="{DynamicResource L.Symbols}"/>
 							<StackPanel
 								Grid.Column="1"
 								Orientation="Horizontal" >
 								<Button
-									Content="更新符号表"
+									Content="{DynamicResource L.UpdateSymbols}"
 									Command="{Binding ReloadSymbolFileCommand}"/>
 								<Button
-									Content="添加固件ℹ"
-									ToolTip.Tip="以 .uhprj 所在目录为基准。&#10;工程目录内的文件自动使用相对路径。"
+									Content="{DynamicResource L.AddFirmware}"
+									ToolTip.Tip="{DynamicResource L.PathsAreRelativeToTheUhprj}"
 									Command="{Binding SelectSymbolFileCommand}"
 									CommandParameter="{Binding $parent[Window]}"/>
 								<Button
-									Content="清空固件"
+									Content="{DynamicResource L.ClearFirmware}"
 									Command="{Binding ClearSymbolFilePathsCommand}"/>
 								<Button
-									Content="清空符号表"
+									Content="{DynamicResource L.ClearSymbols}"
 									Command="{Binding ClearSymbolsCommand}"/>
 							</StackPanel>
 						</Grid>
 						<TabControl
 									Padding="0,12,12,12">
-							<TabItem Header="固件符号文件" FontSize="15" Margin="-4">
+							<TabItem Header="{DynamicResource L.FirmwareSymbolFiles}" FontSize="15" Margin="-4">
 								<ListBox
 									ItemsSource="{Binding SymbolFilePaths}"
 									MaxHeight="200"
@@ -125,24 +126,24 @@
 										<Style Selector="ListBoxItem">
 											<Setter Property="ContextMenu">
 												<ContextMenu x:DataType="x:String">
-														<MenuItem Header="添加"
+														<MenuItem Header="{DynamicResource L.Add}"
 																  Command="{Binding $parent[views:SettingView].DataContext.SelectSymbolFileCommand}"
 																  CommandParameter="{Binding $parent[Window]}" />
-														<MenuItem Header="删除"
+														<MenuItem Header="{DynamicResource L.Delete}"
 																  Command="{Binding $parent[views:SettingView].DataContext.RemoveSymbolFileCommand}"
 																  CommandParameter="{Binding}" />
-														<MenuItem Header="更新路径"
+														<MenuItem Header="{DynamicResource L.ChangePath}"
 																  IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditFirmwareSymbols}"
 																  Click="SymbolFileMenuItemUpdatePathClick" />
-														<MenuItem Header="信息"
+														<MenuItem Header="{DynamicResource L.Info}"
 																  Command="{Binding $parent[views:SettingView].DataContext.ShowSymbolFileInformationCommand}"
 																  CommandParameter="{Binding}"/>
-														<MenuItem Header="复制路径"
+														<MenuItem Header="{DynamicResource L.CopyPath}"
 																  Click="SymbolFileMenuItemCopyPathClick"/>
-														<MenuItem Header="打开所在文件夹"
+														<MenuItem Header="{DynamicResource L.OpenFolder}"
 																  Command="{Binding $parent[views:SettingView].DataContext.OpenSymbolFileFolderCommand}"
 																  CommandParameter="{Binding}"/>
-														<MenuItem Header="删除全部"
+														<MenuItem Header="{DynamicResource L.DeleteAll}"
 																  Command="{Binding $parent[views:SettingView].DataContext.ClearSymbolFilePathsCommand}" />
 													</ContextMenu>
 											</Setter>
@@ -151,9 +152,9 @@
 								</ListBox>
 
 							</TabItem>
-							<TabItem Header="符号表" FontSize="15" Margin="-4">
+							<TabItem Header="{DynamicResource L.Symbols}" FontSize="15" Margin="-4">
 								<StackPanel Margin="0,1,4,0">
-									<TextBox PlaceholderText="搜索 符号名称/地址/来源文件"
+									<TextBox PlaceholderText="{DynamicResource L.SearchBySymbolAddressOrFile}"
 											 MaxWidth="650"
 											 HorizontalAlignment="Left"
 											 Text="{Binding SymbolSearchText,UpdateSourceTrigger=PropertyChanged}" />
@@ -170,11 +171,11 @@
 										Height="500"
 										x:CompileBindings="True">
 										<DataGrid.Columns>
-											<DataGridTextColumn Header="符号名称" Binding="{Binding Name}" Width="Auto"/>
-											<DataGridTextColumn Header="类型" Binding="{Binding TypeName}" Width="Auto" />
-											<DataGridTextColumn Header="地址" Binding="{Binding AddressHex}" Width="Auto"/>
-											<DataGridTextColumn Header="大小（目标地址单位）" Binding="{Binding Size}" Width="Auto"/>
-											<DataGridTextColumn Header="来源文件" Binding="{Binding SourceFileName}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Symbol}" Binding="{Binding Name}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Type}" Binding="{Binding TypeName}" Width="Auto" />
+											<DataGridTextColumn Header="{DynamicResource L.Address}" Binding="{Binding AddressHex}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.SizeAddressUnits}" Binding="{Binding Size}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.SourceFile}" Binding="{Binding SourceFileName}" Width="Auto"/>
 										</DataGrid.Columns>
 									</DataGrid>
 								</StackPanel>
@@ -186,14 +187,14 @@
 			</TabItem>
 
 			<!--  通信设置  -->
-			<TabItem Header="通信">
+			<TabItem Header="{DynamicResource L.Connection}">
 				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
 					<Grid IsEnabled="{Binding GlobalStatusInstance.CanEditCommunicationSettings}">
 						<!--  串口  -->
 						<StackPanel
 							Grid.IsSharedSizeScope="True"
-							IsVisible="{Binding ProjectSaveServiceInstance.Settings.DeviceConfig.Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:CommunicationMode.Serial}}">
-							<TextBlock FontSize="18" Text="串口" VerticalAlignment="Center" FontWeight="Heavy"/>
+							IsVisible="{Binding ProjectSaveServiceInstance.Settings.DeviceConfig.Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static config:CommunicationMode.Serial}}">
+							<TextBlock FontSize="18" Text="{DynamicResource L.Serial}" VerticalAlignment="Center" FontWeight="Heavy"/>
 							<!--  选择串口  -->
 							<Grid>
 								<Grid.ColumnDefinitions>
@@ -205,13 +206,13 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="串口选择" />
+									Text="{DynamicResource L.Port}" />
 								<StackPanel
 									Grid.Column="1"
 									Orientation="Horizontal">
 									<Button
 										Command="{Binding RefreshPortsCommand}"
-										Content="刷新" />
+										Content="{DynamicResource L.Refresh}" />
 									<ComboBox
 										Margin="8,0,0,0"
 										ItemsSource="{Binding AvailableSerialPorts}"
@@ -231,7 +232,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="波特率" />
+									Text="{DynamicResource L.BaudRate}" />
 								<NumericUpDown
 									Grid.Column="1"
 									Width="120"
@@ -254,7 +255,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="校验位" />
+									Text="{DynamicResource L.Parity}" />
 								<ComboBox
 									Grid.Column="1"
 									ItemsSource="{Binding AvailableParities}"
@@ -272,7 +273,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="停止位" />
+									Text="{DynamicResource L.StopBits}" />
 								<ComboBox
 									Grid.Column="1"
 									ItemsSource="{Binding AvailableStopBits}"
@@ -290,8 +291,8 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="超时时间ℹ"
-									ToolTip.Tip="单位 ms；设备处理及调度裕量。&#10;发送完成后计时，另计应答传输时间。"/>
+									Text="{DynamicResource L.Timeout}"
+									ToolTip.Tip="{DynamicResource L.DeviceAndSchedulingMarginInMs}"/>
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -314,7 +315,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="重试次数" />
+									Text="{DynamicResource L.Retries}" />
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -331,8 +332,8 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="物理双工ℹ"
-									ToolTip.Tip="FullDuplex：全双工，支持 XCP/IAP。&#10;HalfDuplex：半双工，仅支持 IAP。" />
+									Text="{DynamicResource L.Duplex}"
+									ToolTip.Tip="{DynamicResource L.FullDuplexSupportsXCPAndIAP10}" />
 								<ComboBox
 									Grid.Column="1"
 									ItemsSource="{Binding AvailableSerialDuplexModes}"
@@ -342,8 +343,8 @@
 								<TextBlock
 									Grid.Column="0"
 									Margin="0,0,10,0"
-									VerticalAlignment="Center" Text="方向控制ℹ"
-									ToolTip.Tip="Automatic：自动换向，全双工选此项。&#10;RtsHighWhileSending：发送时 RTS 为高。&#10;RtsLowWhileSending：发送时 RTS 为低。" />
+									VerticalAlignment="Center" Text="{DynamicResource L.Direction}"
+									ToolTip.Tip="{DynamicResource L.AutomaticSwitchesDirectionAutomaticallyUseIt}" />
 								<ComboBox
 									Grid.Column="1"
 									ItemsSource="{Binding AvailableSerialDirectionControls}"
@@ -354,8 +355,8 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="换向延时ℹ"
-									ToolTip.Tip="单位 ms；半双工换向裕量，按硬件要求设置。" />
+									Text="{DynamicResource L.Turnaround}"
+									ToolTip.Tip="{DynamicResource L.HalfDuplexTurnaroundMarginInMs}" />
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -367,11 +368,11 @@
 									Value="{Binding SerialTurnaroundDelayTemp}" />
 							</Grid>
 							<CheckBox
-								Content="适配器有本机回显"
+								Content="{DynamicResource L.LocalEcho}"
 								IsChecked="{Binding ProjectSaveServiceInstance.Settings.SerialConfig.HasLocalEcho}"
-								ToolTip.Tip="适配器返回完整发送帧时开启。&#10;过滤本机回显后接收设备应答。" />
+								ToolTip.Tip="{DynamicResource L.LocalEchoHint}" />
 							<TextBlock
-								Text="固定 8 数据位；串口 IAP 前须断开 XCP。"
+								Text="{DynamicResource L.FixedAt8DataBitsDisconnect}"
 								TextWrapping="Wrap"
 								Margin="0,6,0,0" />
 						</StackPanel>
@@ -379,7 +380,7 @@
 						<!--  UDP  -->
 						<StackPanel
 							Grid.IsSharedSizeScope="True"
-							IsVisible="{Binding ProjectSaveServiceInstance.Settings.DeviceConfig.Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:CommunicationMode.UDP}}">
+							IsVisible="{Binding ProjectSaveServiceInstance.Settings.DeviceConfig.Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static config:CommunicationMode.UDP}}">
 							<TextBlock
 								FontSize="18"
 								Text="UDP"
@@ -396,13 +397,13 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="本地IP" />
+									Text="{DynamicResource L.LocalIP}" />
 								<StackPanel
 									Grid.Column="1"
 									Orientation="Horizontal">
 									<Button
 										Command="{Binding RefreshIPCommand}"
-										Content="刷新" />
+										Content="{DynamicResource L.Refresh}" />
 									<ComboBox
 										Margin="8,0,0,0"
 										ItemsSource="{Binding AvailableIPv4Addresses}"
@@ -422,7 +423,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="远程IP" />
+									Text="{DynamicResource L.RemoteIP}" />
 								<TextBox
 									Grid.Column="1"
 									MinWidth="130"
@@ -443,7 +444,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="IAP本地端口" />
+									Text="{DynamicResource L.IAPLocalPort}" />
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -466,7 +467,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="IAP远程端口" />
+									Text="{DynamicResource L.IAPRemotePort}" />
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -489,7 +490,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="XCP本地端口" />
+									Text="{DynamicResource L.XCPLocalPort}" />
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -512,7 +513,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="XCP远程端口" />
+									Text="{DynamicResource L.XCPRemotePort}" />
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -535,8 +536,8 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="超时时间ℹ"
-									ToolTip.Tip="单位 ms"/>
+									Text="{DynamicResource L.Timeout}"
+									ToolTip.Tip="{DynamicResource L.Milliseconds}"/>
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -559,7 +560,7 @@
 									Grid.Column="0"
 									Margin="0,0,10,0"
 									VerticalAlignment="Center"
-									Text="重试次数"/>
+									Text="{DynamicResource L.Retries}"/>
 								<NumericUpDown
 									Grid.Column="1"
 									Width="80"
@@ -576,7 +577,7 @@
 				</ScrollViewer>
 			</TabItem>
 			<!--  监控设置  -->
-			<TabItem Header="监控">
+			<TabItem Header="{DynamicResource L.Monitoring}">
 				<ScrollViewer IsEnabled="{Binding !ImportCoordinator.IsBusy}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
 					<StackPanel Grid.IsSharedSizeScope="True">
 						<Grid>
@@ -587,27 +588,27 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="符号表"/>
+								Text="{DynamicResource L.Symbols}"/>
 							<StackPanel
 								Grid.Column="1"
 								IsEnabled="{Binding GlobalStatusInstance.CanEditMonitorSymbol}"
 								Orientation="Horizontal" >
 								<Button
-									Content="更新符号表"
+									Content="{DynamicResource L.UpdateSymbols}"
 									Command="{Binding ReloadSymbolFileCommand}"
 									ToolTip.ShowOnDisabled="True"
-									ToolTip.Tip="删除在新符号表中无法定位的变量；找不到文件或解析失败时跳过该文件"/>
+									ToolTip.Tip="{DynamicResource L.SymbolUpdateHint}"/>
 								<Button
-									Content="清空监控变量"
+									Content="{DynamicResource L.ClearMonitoredVariables}"
 									Command="{Binding ClearMonitorSymbolsCommand}"/>
 								<Button
-									Content="删除重复监控变量"
-									ToolTip.Tip="同一变量重复配置时仅保留一个。"
+									Content="{DynamicResource L.RemoveDuplicates}"
+									ToolTip.Tip="{DynamicResource L.KeepOneEntryPerMonitoredVariable}"
 									Command="{Binding RemoveDuplicateMonitorSymbolsCommand}"
 									ToolTip.ShowOnDisabled="True"/>
 								<Button
-									Content="清空所有位别名"
-									ToolTip.Tip="清空所有监控和标定变量的位别名"
+									Content="{DynamicResource L.ClearAllBitAliases}"
+									ToolTip.Tip="{DynamicResource L.ClearBitAliasesForAllMonitoring}"
 									Command="{Binding ClearAllBitAliasesCommand}"
 									ToolTip.ShowOnDisabled="True"/>
 							</StackPanel>
@@ -615,10 +616,10 @@
 						<TabControl
 									Padding="0,12,12,12"
 									Margin="0,0,4,0" >
-							<TabItem Header="符号表" FontSize="15" Margin="-4,-4,0,-4">
+							<TabItem Header="{DynamicResource L.Symbols}" FontSize="15" Margin="-4,-4,0,-4">
 								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
 									<TextBox
-										PlaceholderText="搜索 符号名称/地址/来源文件"
+										PlaceholderText="{DynamicResource L.SearchBySymbolAddressOrFile}"
 										MaxWidth="650"
 										HorizontalAlignment="Left"
 										Text="{Binding SymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
@@ -642,7 +643,7 @@
 															Background="Transparent"
 															Padding="1"
 															Content="➕"
-															ToolTip.Tip="添加至监控变量"
+															ToolTip.Tip="{DynamicResource L.AddToMonitoring}"
 															Command="{Binding $parent[views:SettingView].DataContext.AddMonitorSymbolCommand}"
 															CommandParameter="{Binding}">
 															<Button.IsEnabled>
@@ -655,23 +656,23 @@
 													</DataTemplate>
 												</DataGridTemplateColumn.CellTemplate>
 											</DataGridTemplateColumn>
-											<DataGridTextColumn Header="符号名称" Binding="{Binding Name}"  Width="Auto"/>
-											<DataGridTextColumn Header="类型" Binding="{Binding TypeName}" Width="Auto" />
-											<DataGridTextColumn Header="地址" Binding="{Binding AddressHex}" Width="Auto"/>
-											<DataGridTextColumn Header="大小（目标地址单位）" Binding="{Binding Size}" Width="Auto"/>
-											<DataGridTextColumn Header="来源文件" Binding="{Binding SourceFileName}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Symbol}" Binding="{Binding Name}"  Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Type}" Binding="{Binding TypeName}" Width="Auto" />
+											<DataGridTextColumn Header="{DynamicResource L.Address}" Binding="{Binding AddressHex}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.SizeAddressUnits}" Binding="{Binding Size}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.SourceFile}" Binding="{Binding SourceFileName}" Width="Auto"/>
 										</DataGrid.Columns>
 									</DataGrid>
 								</StackPanel>
 							</TabItem>
-							<TabItem Header="监控通道" FontSize="15" Margin="-4">
+							<TabItem Header="{DynamicResource L.Channels}" FontSize="15" Margin="-4">
 								<StackPanel Spacing="6">
 									<StackPanel Orientation="Horizontal" Spacing="8"
 											IsEnabled="{Binding GlobalStatusInstance.CanEditMonitorSymbol}">
 										<NumericUpDown Width="130" Minimum="0" Maximum="65535"
-												AutomationProperties.Name="通道编号" ParsingNumberStyle="Integer"
+												AutomationProperties.Name="{DynamicResource L.ChannelID}" ParsingNumberStyle="Integer"
 												Value="{Binding NewMonitorChannelId}"/>
-										<Button Content="添加通道" Command="{Binding AddMonitorChannelCommand}"/>
+										<Button Content="{DynamicResource L.AddChannel}" Command="{Binding AddMonitorChannelCommand}"/>
 									</StackPanel>
 									<TextBlock Text="{Binding MonitorSerialBudget}"
 											IsVisible="{Binding MonitorSerialBudget, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -679,36 +680,36 @@
 											CanUserResizeColumns="True" GridLinesVisibility="All"
 											IsReadOnly="{Binding !GlobalStatusInstance.CanEditMonitorSymbol}" MaxHeight="500">
 										<DataGrid.Columns>
-											<DataGridTextColumn Header="通道编号" Binding="{Binding ChannelId}" IsReadOnly="True"/>
-											<DataGridTextColumn Header="别名" Binding="{Binding Channel.Alias, Mode=TwoWay}" IsReadOnly="False" Width="140"/>
-											<DataGridTextColumn Header="描述" Binding="{Binding Channel.Description, Mode=TwoWay}" IsReadOnly="False" Width="180"/>
-											<DataGridTemplateColumn Header="历史长度" Width="200">
+											<DataGridTextColumn Header="{DynamicResource L.ChannelID}" Binding="{Binding ChannelId}" IsReadOnly="True"/>
+											<DataGridTextColumn Header="{DynamicResource L.Alias}" Binding="{Binding Channel.Alias, Mode=TwoWay}" IsReadOnly="False" Width="140"/>
+											<DataGridTextColumn Header="{DynamicResource L.Description}" Binding="{Binding Channel.Description, Mode=TwoWay}" IsReadOnly="False" Width="180"/>
+											<DataGridTemplateColumn Header="{DynamicResource L.HistoryLength}" Width="200">
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate x:DataType="vm:MonitorChannelRow">
 														<StackPanel Orientation="Horizontal" Spacing="4" Margin="4,0"
 																IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}">
 															<NumericUpDown Width="120" Minimum="1" Maximum="1000000"
-																	AutomationProperties.Name="历史长度" ParsingNumberStyle="Integer"
+																	AutomationProperties.Name="{DynamicResource L.HistoryLength}" ParsingNumberStyle="Integer"
 																	ShowButtonSpinner="False"
 																	Value="{Binding PendingSamples}"/>
-															<Button Content="应用" ToolTip.Tip="清除本通道已有历史"
+															<Button Content="{DynamicResource L.Apply}" ToolTip.Tip="{DynamicResource L.ClearHistoryForThisChannel}"
 																	Command="{Binding $parent[views:SettingView].DataContext.ApplyMonitorChannelSamplesCommand}"
 																	CommandParameter="{Binding}"/>
 														</StackPanel>
 													</DataTemplate>
 												</DataGridTemplateColumn.CellTemplate>
 											</DataGridTemplateColumn>
-											<DataGridTextColumn Header="变量数" Binding="{Binding VariableCount}" IsReadOnly="True"/>
-											<DataGridTextColumn Header="变量字节数" Binding="{Binding VariableBytes}" IsReadOnly="True"/>
-											<DataGridTextColumn Header="单帧字节数" Binding="{Binding FrameBytes}" IsReadOnly="True"/>
+											<DataGridTextColumn Header="{DynamicResource L.Variables}" Binding="{Binding VariableCount}" IsReadOnly="True"/>
+											<DataGridTextColumn Header="{DynamicResource L.DataBytes}" Binding="{Binding VariableBytes}" IsReadOnly="True"/>
+											<DataGridTextColumn Header="{DynamicResource L.FrameBytes}" Binding="{Binding FrameBytes}" IsReadOnly="True"/>
 											<DataGridTemplateColumn Width="108">
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate x:DataType="vm:MonitorChannelRow">
 														<Panel IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}">
-															<Button Content="删除" IsVisible="{Binding !ConfirmDelete}" IsEnabled="{Binding CanDelete}"
+															<Button Content="{DynamicResource L.Delete}" IsVisible="{Binding !ConfirmDelete}" IsEnabled="{Binding CanDelete}"
 																	Command="{Binding $parent[views:SettingView].DataContext.DeleteMonitorChannelCommand}"
 																	CommandParameter="{Binding}"/>
-															<Button Content="确认" Classes="accent" IsVisible="{Binding ConfirmDelete}"
+															<Button Content="{DynamicResource L.Confirm}" Classes="accent" IsVisible="{Binding ConfirmDelete}"
 																	Command="{Binding $parent[views:SettingView].DataContext.DeleteMonitorChannelCommand}"
 																	CommandParameter="{Binding}"/>
 														</Panel>
@@ -719,10 +720,10 @@
 									</DataGrid>
 								</StackPanel>
 							</TabItem>
-							<TabItem Header="监控变量" FontSize="15" Margin="-4">
+							<TabItem Header="{DynamicResource L.MonitoredVariables}" FontSize="15" Margin="-4">
 								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
 									<StackPanel Orientation="Horizontal" Spacing="8">
-										<ComboBox AutomationProperties.Name="筛选采样通道"
+										<ComboBox AutomationProperties.Name="{DynamicResource L.FilterByChannel}"
 												ItemsSource="{Binding MonitorChannelFilters}"
 												SelectedItem="{Binding SelectedMonitorChannel}">
 											<ComboBox.ItemTemplate>
@@ -731,10 +732,10 @@
 												</DataTemplate>
 											</ComboBox.ItemTemplate>
 										</ComboBox>
-										<TextBox PlaceholderText="搜索 符号名称/地址/来源文件/别名/描述"
+										<TextBox PlaceholderText="{DynamicResource L.SearchBySymbolAddressFileAlias}"
 												 MaxWidth="650"
 												 Text="{Binding MonitorSymbolSearchText, UpdateSourceTrigger=PropertyChanged}" />
-										<ToggleButton Content="变量属性"
+										<ToggleButton Content="{DynamicResource L.Properties}"
 													  IsChecked="{Binding IsMonitorSymbolPropertiesOpen, Mode=TwoWay}" />
 									</StackPanel>
 									<DataGrid
@@ -762,7 +763,7 @@
 															Margin="-10.5,0,-14,0"
 															FontSize="15"
 															Content="❌"
-															ToolTip.Tip="移除所有监控变量"
+															ToolTip.Tip="{DynamicResource L.RemoveAllMonitoredVariables}"
 															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
 															Command="{Binding $parent[views:SettingView].DataContext.ClearMonitorSymbolsCommand}">
 														</Button>
@@ -774,7 +775,7 @@
 															Background="Transparent"
 															Padding="1"
 															Content="❌"
-															ToolTip.Tip="移除出监控变量"
+															ToolTip.Tip="{DynamicResource L.RemoveFromMonitoring}"
 															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
 															Command="{Binding $parent[views:SettingView].DataContext.RemoveMonitorSymbolCommand}"
 															CommandParameter="{Binding}">
@@ -792,7 +793,7 @@
 															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
 															IsThreeState="True"
 															Padding="0"
-															ToolTip.Tip="全选"
+															ToolTip.Tip="{DynamicResource L.SelectAll}"
 															ToolTip.ShowOnDisabled="True"
 															VerticalAlignment="Center"
 															HorizontalAlignment="Center"/>
@@ -801,7 +802,7 @@
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate>
 														<CheckBox
-															ToolTip.Tip="是否监控"
+															ToolTip.Tip="{DynamicResource L.Monitor}"
 															Padding="0"
 															VerticalAlignment="Center"
 															HorizontalAlignment="Center"
@@ -810,10 +811,10 @@
 													</DataTemplate>
 												</DataGridTemplateColumn.CellTemplate>
 											</DataGridTemplateColumn>
-											<DataGridTemplateColumn Header="通道" Width="72">
+											<DataGridTemplateColumn Header="{DynamicResource L.Channel}" Width="84">
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate x:DataType="models:UserSymbolInfo">
-														<views:MonitorChannelNumber HorizontalAlignment="Stretch" AutomationProperties.Name="通道"
+														<views:MonitorChannelNumber HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource L.Channel}"
 																Minimum="0" Maximum="65535" ParsingNumberStyle="Integer"
 																AllowSpin="False" ShowButtonSpinner="False"
 																Value="{Binding ChannelId, Mode=OneWay}"
@@ -822,12 +823,12 @@
 													</DataTemplate>
 												</DataGridTemplateColumn.CellTemplate>
 											</DataGridTemplateColumn>
-											<DataGridTextColumn Header="符号名称" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
-											<DataGridTextColumn Header="类型" Binding="{Binding DataType}" IsReadOnly="True" Width="Auto" />
-											<DataGridTextColumn Header="别名" Binding="{Binding Alias, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="200"/>
-											<DataGridTextColumn Header="单位" Binding="{Binding Unit, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="100"/>
-											<DataGridTextColumn Header="来源文件" Binding="{Binding SourceFileName}" IsReadOnly="True" Width="Auto"/>
-											<DataGridTextColumn Header="描述" Binding="{Binding Description, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="500"/>
+											<DataGridTextColumn Header="{DynamicResource L.Symbol}" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Type}" Binding="{Binding DataType}" IsReadOnly="True" Width="Auto" />
+											<DataGridTextColumn Header="{DynamicResource L.Alias}" Binding="{Binding Alias, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="200"/>
+											<DataGridTextColumn Header="{DynamicResource L.Unit}" Binding="{Binding Unit, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="100"/>
+											<DataGridTextColumn Header="{DynamicResource L.SourceFile}" Binding="{Binding SourceFileName}" IsReadOnly="True" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Description}" Binding="{Binding Description, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="500"/>
 										</DataGrid.Columns>
 									</DataGrid>
 									<ContentControl x:Name="MonitorVariableProperties" Content="{Binding #MonitorVariablesGrid.SelectedItem}">
@@ -845,16 +846,16 @@
 														<StackPanel Orientation="Horizontal" Spacing="16">
 															<TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
 															<StackPanel Orientation="Horizontal" Spacing="8">
-																<TextBlock Text="实际地址" VerticalAlignment="Center" />
+																<TextBlock Text="{DynamicResource L.EffectiveAddress}" VerticalAlignment="Center" />
 																<SelectableTextBlock Text="{Binding ActualAddressHex}" VerticalAlignment="Center" />
 															</StackPanel>
 														</StackPanel>
 														<StackPanel Orientation="Horizontal" Spacing="8">
-															<TextBlock Text="十六进制显示" VerticalAlignment="Center" />
-															<CheckBox AutomationProperties.Name="十六进制显示" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
+															<TextBlock Text="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" />
+															<CheckBox AutomationProperties.Name="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
 																IsChecked="{Binding IsDisplayingHex, Mode=TwoWay}" IsEnabled="{Binding CanDisplayHex}" />
-															<TextBlock Text="类型" VerticalAlignment="Center" />
-															<ComboBox AutomationProperties.Name="类型"
+															<TextBlock Text="{DynamicResource L.Type}" VerticalAlignment="Center" />
+															<ComboBox AutomationProperties.Name="{DynamicResource L.Type}"
 																	  ItemsSource="{Binding $parent[views:SettingView].DataContext.AvailableDataTypes}"
 																	  SelectedItem="{Binding DataType, Mode=TwoWay}">
 																<ComboBox.IsEnabled>
@@ -881,7 +882,7 @@
 				</ScrollViewer>
 			</TabItem>
 			<!--  标定设置  -->
-			<TabItem Header="标定">
+			<TabItem Header="{DynamicResource L.Calibration}">
 				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
 					<StackPanel Grid.IsSharedSizeScope="True">
 						<Grid>
@@ -892,21 +893,21 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="符号表"/>
+								Text="{DynamicResource L.Symbols}"/>
 							<StackPanel
 								Grid.Column="1"
 								Orientation="Horizontal" >
 								<Button
-									Content="更新符号表"
+									Content="{DynamicResource L.UpdateSymbols}"
 									Command="{Binding ReloadSymbolFileCommand}"
 									ToolTip.ShowOnDisabled="True"
-									ToolTip.Tip="删除在新符号表中无法定位的变量；找不到文件或解析失败时跳过该文件"/>
+									ToolTip.Tip="{DynamicResource L.SymbolUpdateHint}"/>
 								<Button
-									Content="清空标定变量"
+									Content="{DynamicResource L.ClearCalibrationVariables}"
 									Command="{Binding ClearCalibrateSymbolsCommand}"/>
 								<Button
-									Content="删除重复标定变量"
-									ToolTip.Tip="名称、地址、偏移量均相同的变量仅保留一个。"
+									Content="{DynamicResource L.RemoveDuplicateCalibrationVariables}"
+									ToolTip.Tip="{DynamicResource L.DuplicateCalibrationHint}"
 									Command="{Binding RemoveDuplicateCalibrateSymbolsCommand}"
 									ToolTip.ShowOnDisabled="True"/>
 							</StackPanel>
@@ -914,10 +915,10 @@
 						<TabControl
 									Padding="0,12,12,12"
 									Margin="0,0,4,0" >
-							<TabItem Header="符号表" FontSize="15" Margin="-4,-4,0,-4">
+							<TabItem Header="{DynamicResource L.Symbols}" FontSize="15" Margin="-4,-4,0,-4">
 								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
 									<TextBox
-										PlaceholderText="搜索 符号名称/地址/来源文件"
+										PlaceholderText="{DynamicResource L.SearchBySymbolAddressOrFile}"
 										MaxWidth="650"
 										HorizontalAlignment="Left"
 										Text="{Binding SymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
@@ -949,22 +950,22 @@
 													</DataTemplate>
 												</DataGridTemplateColumn.CellTemplate>
 											</DataGridTemplateColumn>
-											<DataGridTextColumn Header="符号名称" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
-											<DataGridTextColumn Header="类型" Binding="{Binding TypeName}" Width="Auto" />
-											<DataGridTextColumn Header="地址" Binding="{Binding AddressHex}" IsReadOnly="True" Width="Auto"/>
-											<DataGridTextColumn Header="大小（目标地址单位）" Binding="{Binding Size}" Width="Auto"/>
-											<DataGridTextColumn Header="来源文件" Binding="{Binding SourceFileName}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Symbol}" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Type}" Binding="{Binding TypeName}" Width="Auto" />
+											<DataGridTextColumn Header="{DynamicResource L.Address}" Binding="{Binding AddressHex}" IsReadOnly="True" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.SizeAddressUnits}" Binding="{Binding Size}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.SourceFile}" Binding="{Binding SourceFileName}" Width="Auto"/>
 										</DataGrid.Columns>
 									</DataGrid>
 								</StackPanel>
 							</TabItem>
-							<TabItem Header="标定变量" FontSize="15" Margin="-4">
+							<TabItem Header="{DynamicResource L.CalibrationVariables}" FontSize="15" Margin="-4">
 								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
 									<StackPanel Orientation="Horizontal" Spacing="8">
-										<TextBox PlaceholderText="搜索 符号名称/地址/来源文件/别名/描述"
+										<TextBox PlaceholderText="{DynamicResource L.SearchBySymbolAddressFileAlias}"
 												 MaxWidth="650"
 												 Text="{Binding CalibrateSymbolSearchText, UpdateSourceTrigger=PropertyChanged}" />
-										<ToggleButton Content="变量属性"
+										<ToggleButton Content="{DynamicResource L.Properties}"
 													  IsChecked="{Binding IsCalibrateSymbolPropertiesOpen, Mode=TwoWay}" />
 									</StackPanel>
 									<DataGrid
@@ -992,7 +993,7 @@
 															Margin="-10.5,0,-14,0"
 															FontSize="15"
 															Content="❌"
-															ToolTip.Tip="移除所有标定变量"
+															ToolTip.Tip="{DynamicResource L.RemoveAllCalibrationVariables}"
 															Command="{Binding $parent[views:SettingView].DataContext.ClearCalibrateSymbolsCommand}">
 														</Button>
 													</DataTemplate>
@@ -1010,15 +1011,15 @@
 												</DataGridTemplateColumn.CellTemplate>
 											</DataGridTemplateColumn>
 
-											<DataGridTextColumn Header="符号名称" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
-											<DataGridTextColumn Header="类型" Binding="{Binding DataType}" IsReadOnly="True" Width="Auto" />
+											<DataGridTextColumn Header="{DynamicResource L.Symbol}" Binding="{Binding Name}" IsReadOnly="True" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Type}" Binding="{Binding DataType}" IsReadOnly="True" Width="Auto" />
 
-											<DataGridTextColumn Header="别名" Binding="{Binding Alias, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="200"/>
+											<DataGridTextColumn Header="{DynamicResource L.Alias}" Binding="{Binding Alias, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="200"/>
 
-											<DataGridTextColumn Header="单位" Binding="{Binding Unit, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="100"/>
+											<DataGridTextColumn Header="{DynamicResource L.Unit}" Binding="{Binding Unit, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="100"/>
 
-											<DataGridTextColumn Header="来源文件" Binding="{Binding SourceFileName}" Width="Auto"/>
-											<DataGridTextColumn Header="描述" Binding="{Binding Description, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="500"/>
+											<DataGridTextColumn Header="{DynamicResource L.SourceFile}" Binding="{Binding SourceFileName}" Width="Auto"/>
+											<DataGridTextColumn Header="{DynamicResource L.Description}" Binding="{Binding Description, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="500"/>
 										</DataGrid.Columns>
 									</DataGrid>
 									<ContentControl x:Name="CalibrateVariableProperties" Content="{Binding #CalibrateVariablesGrid.SelectedItem}"
@@ -1037,16 +1038,16 @@
 														<StackPanel Orientation="Horizontal" Spacing="16">
 															<TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
 															<StackPanel Orientation="Horizontal" Spacing="8">
-																<TextBlock Text="实际地址" VerticalAlignment="Center" />
+																<TextBlock Text="{DynamicResource L.EffectiveAddress}" VerticalAlignment="Center" />
 																<SelectableTextBlock Text="{Binding ActualAddressHex}" VerticalAlignment="Center" />
 															</StackPanel>
 														</StackPanel>
 														<StackPanel Orientation="Horizontal" Spacing="8">
-															<TextBlock Text="十六进制显示" VerticalAlignment="Center" />
-															<CheckBox AutomationProperties.Name="十六进制显示" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
+															<TextBlock Text="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" />
+															<CheckBox AutomationProperties.Name="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
 																IsChecked="{Binding IsDisplayingHex, Mode=TwoWay}" IsEnabled="{Binding CanDisplayHex}" />
-															<TextBlock Text="类型" VerticalAlignment="Center" />
-															<ComboBox AutomationProperties.Name="类型"
+															<TextBlock Text="{DynamicResource L.Type}" VerticalAlignment="Center" />
+															<ComboBox AutomationProperties.Name="{DynamicResource L.Type}"
 																	  ItemsSource="{Binding $parent[views:SettingView].DataContext.AvailableDataTypes}"
 																	  SelectedItem="{Binding DataType, Mode=TwoWay}">
 																<ComboBox.IsEnabled>
@@ -1059,10 +1060,10 @@
 														<ContentControl Content="{Binding}" ContentTemplate="{StaticResource BitAliasControls}" />
 														</StackPanel>
 														<StackPanel Orientation="Horizontal" Spacing="8">
-															<TextBlock Text="最小值" VerticalAlignment="Center" />
+															<TextBlock Text="{DynamicResource L.Min}" VerticalAlignment="Center" />
 															<NumericUpDown Width="120" PlaceholderText="-inf" ParsingNumberStyle="Number"
 																		   ShowButtonSpinner="False" Value="{Binding MinValue, Mode=TwoWay}" />
-															<TextBlock Text="最大值" VerticalAlignment="Center" />
+															<TextBlock Text="{DynamicResource L.Max}" VerticalAlignment="Center" />
 															<NumericUpDown Width="120" PlaceholderText="inf" ParsingNumberStyle="Number"
 																		   ShowButtonSpinner="False" Value="{Binding MaxValue, Mode=TwoWay}" />
 														</StackPanel>
@@ -1080,16 +1081,16 @@
 				</ScrollViewer>
 			</TabItem>
 
-			<TabItem Header="指令">
+			<TabItem Header="{DynamicResource L.Commands}">
 				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
 					<StackPanel Orientation="Vertical">
 						<Button
-							Content="清空指令"
-							ToolTip.Tip="清空指令名称及描述"
+							Content="{DynamicResource L.ClearCommands}"
+							ToolTip.Tip="{DynamicResource L.ClearCommandNamesAndDescriptions}"
 							Command="{Binding $parent[views:SettingView].DataContext.ClearUserCommandsCommand}"/>
 
 						<TextBox
-							PlaceholderText="搜索 指令码/名称/描述"
+							PlaceholderText="{DynamicResource L.SearchByCodeNameOrDescription}"
 							MaxWidth="650"
 							HorizontalAlignment="Left"
 							Text="{Binding UserCommandSearchText, UpdateSourceTrigger=PropertyChanged}"/>
@@ -1105,9 +1106,9 @@
 							Margin="0,5,0,0"
 							x:CompileBindings="True">
 							<DataGrid.Columns>
-								<DataGridTextColumn Header="指令码" Binding="{Binding IdHex}" SortMemberPath="Id" CanUserSort="True" IsReadOnly="True" Width="Auto"/>
-								<DataGridTextColumn Header="名称" Binding="{Binding Name}" IsReadOnly="False" Width="Auto" MaxWidth="200"/>
-								<DataGridTextColumn Header="描述" Binding="{Binding Description}" IsReadOnly="False" Width="Auto" MaxWidth="400"/>
+								<DataGridTextColumn Header="{DynamicResource L.Code}" Binding="{Binding IdHex}" SortMemberPath="Id" CanUserSort="True" IsReadOnly="True" Width="Auto"/>
+								<DataGridTextColumn Header="{DynamicResource L.Name}" Binding="{Binding Name}" IsReadOnly="False" Width="Auto" MaxWidth="200"/>
+								<DataGridTextColumn Header="{DynamicResource L.Description}" Binding="{Binding Description}" IsReadOnly="False" Width="Auto" MaxWidth="400"/>
 							</DataGrid.Columns>
 						</DataGrid>
 					</StackPanel>
@@ -1126,8 +1127,8 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="文件路径ℹ"
-								ToolTip.Tip="支持绝对路径或相对工程目录的路径。&#10;示例：.\BOOT.bin" />
+								Text="{DynamicResource L.FilePath}"
+								ToolTip.Tip="{DynamicResource L.ProjectRelativePathHint}" />
 							<TextBox
 								Grid.Column="1"
 								MinWidth="130"
@@ -1144,8 +1145,8 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="握手总超时ℹ"
-								ToolTip.Tip="单位 s；须覆盖复位、IAP 启动及通信初始化。" />
+								Text="{DynamicResource L.Handshake}"
+								ToolTip.Tip="{DynamicResource L.HandshakeTimeoutHint}" />
 							<NumericUpDown
 								Grid.Column="1"
 								Width="80"
@@ -1164,8 +1165,8 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="擦除超时ℹ"
-								ToolTip.Tip="单位 s。无进度回报：总超时。&#10;有进度回报：进度超过历史最大值时重置计时。" />
+								Text="{DynamicResource L.Erase}"
+								ToolTip.Tip="{DynamicResource L.TimeoutInSecondsWithoutProgressReports}" />
 							<NumericUpDown
 								Grid.Column="1"
 								Width="80"
@@ -1184,8 +1185,8 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="写入超时ℹ"
-								ToolTip.Tip="仅用于整体写入，单位 s。&#10;无进度回报：总超时。&#10;有进度回报：进度超过历史最大值时重置计时。" />
+								Text="{DynamicResource L.Write}"
+								ToolTip.Tip="{DynamicResource L.BulkWritesOnlyTimeoutInSeconds}" />
 							<NumericUpDown
 								Grid.Column="1"
 								Width="80"
@@ -1204,8 +1205,8 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="校验超时ℹ"
-								ToolTip.Tip="单位 s。无进度回报：总超时。&#10;有进度回报：进度超过历史最大值时重置计时。" />
+								Text="{DynamicResource L.Verify}"
+								ToolTip.Tip="{DynamicResource L.TimeoutInSecondsWithoutProgressReports}" />
 							<NumericUpDown
 								Grid.Column="1"
 								Width="80"
@@ -1224,8 +1225,8 @@
 							<TextBlock
 								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								Text="重启总超时ℹ"
-								ToolTip.Tip="单位 s；须覆盖复位、APP 启动及通信初始化。" />
+								Text="{DynamicResource L.Restart}"
+								ToolTip.Tip="{DynamicResource L.RestartTimeoutHint}" />
 							<NumericUpDown
 								Grid.Column="1"
 								Width="80"
@@ -1241,7 +1242,7 @@
 			</TabItem>
 
 			<!--  日志设置  -->
-			<TabItem Header="日志">
+			<TabItem Header="{DynamicResource L.Logging}">
 				<StackPanel Grid.IsSharedSizeScope="True" Margin="0,5">
 					<Grid>
 						<Grid.ColumnDefinitions>
@@ -1251,7 +1252,7 @@
 						<TextBlock
 							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							Text="日志开关" />
+							Text="{DynamicResource L.EnableLogging}" />
 						<ToggleSwitch
 							Grid.Column="1"
 							VerticalAlignment="Center"
@@ -1269,8 +1270,8 @@
 						<TextBlock
 							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							Text="保存至文件ℹ"
-							ToolTip.Tip="文件路径为工程路径"/>
+							Text="{DynamicResource L.SaveToFile}"
+							ToolTip.Tip="{DynamicResource L.UsesTheProjectFolder}"/>
 						<ToggleSwitch
 							Grid.Column="1"
 							VerticalAlignment="Center"
@@ -1288,7 +1289,7 @@
 						<TextBlock
 							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							Text="记录等级" />
+							Text="{DynamicResource L.LogLevel}" />
 						<ComboBox
 							Grid.Column="1"
 							ItemsSource="{Binding AvailableLogEventLevel}"
@@ -1300,19 +1301,19 @@
 			<TabItem Header="MCP">
 				<ScrollViewer>
 					<StackPanel Margin="16" Spacing="8" MaxWidth="560" HorizontalAlignment="Left">
-						<CheckBox Content="启用 MCP 接入" Command="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=ToggleCommand}"
-								  IsChecked="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=Enabled, Mode=OneWay}" />
-						<TextBlock Text="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=Status}" TextWrapping="Wrap" />
+						<CheckBox Content="{DynamicResource L.EnableMCPAccess}" Command="{Binding Source={x:Static mcp:DesktopAccess.Instance}, Path=ToggleCommand}"
+								  IsChecked="{Binding Source={x:Static mcp:DesktopAccess.Instance}, Path=Enabled, Mode=OneWay}" />
+						<TextBlock Text="{Binding Source={x:Static mcp:DesktopAccess.Instance}, Path=Status}" TextWrapping="Wrap" />
 						<StackPanel Orientation="Horizontal" Spacing="8">
-							<Button Content="复制接入信息" Click="CopyMcpInfo" ToolTip.Tip="复制客户端配置、接入步骤和沙箱权限排查说明。" />
-							<Button Content="仅复制 JSON 配置" Click="CopyMcpJson" ToolTip.Tip="仅复制 JSON 配置，可直接粘贴到支持 JSON 的客户端设置中。" />
+							<Button Content="{DynamicResource L.CopySetupGuide}" Click="CopyMcpInfo" ToolTip.Tip="{DynamicResource L.McpSetupHint}" />
+							<Button Content="{DynamicResource L.CopyJSONOnly}" Click="CopyMcpJson" ToolTip.Tip="{DynamicResource L.McpJsonHint}" />
 						</StackPanel>
 						<StackPanel Spacing="5">
-							<TextBlock Text="当前工程的设备操作权限" FontWeight="Bold" Margin="0,10,0,2" />
-							<CheckBox Content="IAP · 允许启动升级" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.StartIap, Mode=TwoWay}" />
-							<CheckBox Content="标定 · 允许下发" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.WriteCalibration, Mode=TwoWay}" />
-							<CheckBox Content="标定 · 允许修改上下限" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.EditLimits, Mode=TwoWay}" />
-							<CheckBox Content="用户指令 · 允许执行已配置的用户指令" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.RunUserCommand, Mode=TwoWay}" />
+							<TextBlock Text="{DynamicResource L.DevicePermissionsForThisProject}" FontWeight="Bold" Margin="0,10,0,2" />
+							<CheckBox Content="{DynamicResource L.IAPAllowFirmwareUpdates}" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.StartIap, Mode=TwoWay}" />
+							<CheckBox Content="{DynamicResource L.CalibrationAllowDownloads}" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.WriteCalibration, Mode=TwoWay}" />
+							<CheckBox Content="{DynamicResource L.CalibrationAllowLimitChanges}" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.EditLimits, Mode=TwoWay}" />
+							<CheckBox Content="{DynamicResource L.CommandsAllowRunningConfiguredCommands}" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.RunUserCommand, Mode=TwoWay}" />
 						</StackPanel>
 					</StackPanel>
 				</ScrollViewer>

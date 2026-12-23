@@ -1,7 +1,7 @@
 using ReactiveUI;
 using ReactiveUI.SourceGenerators;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.ProjectConfiguration;
 
 public partial class ProjectSettings : ReactiveObject
 {

@@ -5,7 +5,7 @@
         xmlns:controls="using:UniversalHost.Views.Controls"
         x:Class="UniversalHost.Views.Windows.LogViewerWindow"
         x:DataType="vm:LogViewerWindowViewModel"
-        Title="日志查看器" Width="1320" Height="720" MinWidth="980" MinHeight="620">
+        Title="{DynamicResource L.LogViewer}" Width="1320" Height="720" MinWidth="980" MinHeight="620">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
@@ -35,40 +35,40 @@
     <Grid Margin="12" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
         <StackPanel Spacing="6">
             <WrapPanel Orientation="Horizontal">
-                <Button Content="打开目录" Command="{Binding OpenDirectoryCommand}" Margin="0,0,8,0" />
-                <Button Content="打开文件" Command="{Binding OpenFileCommand}" Margin="0,0,16,0" />
-                <CheckBox Content="自动刷新" IsChecked="{Binding AutoRefresh}" Margin="0,0,16,0"
-                          ToolTip.Tip="关闭时同时取消跟随最新；仍可手动刷新和筛选。" />
-                <CheckBox Content="跟随最新" IsChecked="{Binding FollowLatest}" Margin="0,0,16,0"
-                          ToolTip.Tip="开启时同时开启自动刷新，并跟随目录最新分片。关闭自动刷新或浏览历史会取消勾选，再次勾选可恢复。" />
-                <Button Content="手动刷新" Command="{Binding ManualRefreshCommand}" Margin="0,0,8,0" />
+                <Button Content="{DynamicResource L.OpenLogDirectory}" Command="{Binding OpenDirectoryCommand}" Margin="0,0,8,0" />
+                <Button Content="{DynamicResource L.OpenFile}" Command="{Binding OpenFileCommand}" Margin="0,0,16,0" />
+                <CheckBox Content="{DynamicResource L.AutoRefresh}" IsChecked="{Binding AutoRefresh}" Margin="0,0,16,0"
+                          ToolTip.Tip="{DynamicResource L.AutoRefreshHint}" />
+                <CheckBox Content="{DynamicResource L.FollowLatest}" IsChecked="{Binding FollowLatest}" Margin="0,0,16,0"
+                          ToolTip.Tip="{DynamicResource L.FollowLatestHint}" />
+                <Button Content="{DynamicResource L.RefreshNow}" Command="{Binding ManualRefreshCommand}" Margin="0,0,8,0" />
             </WrapPanel>
             <SelectableTextBlock Text="{Binding Location}" TextWrapping="NoWrap" />
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="4">
             <WrapPanel>
                 <StackPanel Orientation="Horizontal" Spacing="6" IsEnabled="{Binding HasLogTime}" Margin="0,0,12,4">
-                    <CheckBox Content="开始时间" IsChecked="{Binding UseStartTime}" />
+                    <CheckBox Content="{DynamicResource L.StartTime}" IsChecked="{Binding UseStartTime}" />
                     <controls:LogDatePicker SelectedDate="{Binding StartDate}" IsEnabled="{Binding UseStartTime}"
                                            Width="154" MinWidth="0" YearFormat="yyyy" MonthFormat="MM" DayFormat="dd" />
                     <TimePicker SelectedTime="{Binding StartClock}" IsEnabled="{Binding UseStartTime}"
                                 Width="160" MinWidth="0" ClockIdentifier="24HourClock" UseSeconds="True" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="6" IsEnabled="{Binding HasLogTime}" Margin="0,0,12,4">
-                    <CheckBox Content="结束时间" IsChecked="{Binding UseEndTime}" />
+                    <CheckBox Content="{DynamicResource L.EndTime}" IsChecked="{Binding UseEndTime}" />
                     <controls:LogDatePicker SelectedDate="{Binding EndDate}" IsEnabled="{Binding UseEndTime}"
                                            Width="154" MinWidth="0" YearFormat="yyyy" MonthFormat="MM" DayFormat="dd" />
                     <TimePicker SelectedTime="{Binding EndClock}" IsEnabled="{Binding UseEndTime}"
                                 Width="160" MinWidth="0" ClockIdentifier="24HourClock" UseSeconds="True" />
                 </StackPanel>
-                <Button Content="清空筛选" Command="{Binding ClearFiltersCommand}" />
+                <Button Content="{DynamicResource L.ClearFilters}" Command="{Binding ClearFiltersCommand}" />
             </WrapPanel>
             <TextBlock Classes="label" Text="{Binding TimeZoneText}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding TimeError}" Foreground="{DynamicResource LogWarningBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <Grid Grid.Row="2" ColumnDefinitions="230,6,*">
             <Grid RowDefinitions="Auto,2*,Auto,Auto,Auto,3*" RowSpacing="6">
-                <TextBlock Text="日志文件（.jsonl，最新修改在前）" FontWeight="SemiBold" />
+                <TextBlock Text="{DynamicResource L.LogFilesJsonlNewestFirst}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <ListBox Grid.Row="1" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="models:LogFileItem">
@@ -76,15 +76,18 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock Grid.Row="2" Text="最低日志等级（含所选等级）" FontWeight="SemiBold" />
+                <TextBlock Grid.Row="2" Text="{DynamicResource L.MinimumLogLevelInclusive}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <ComboBox Grid.Row="3" ItemsSource="{Binding Levels}" SelectedItem="{Binding MinimumLevel}" HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="models:LogLevelOption">
-                            <TextBlock Text="{Binding Name}" />
+                            <Panel>
+                                <TextBlock Text="{DynamicResource L.All}" IsVisible="{Binding IsAll}" />
+                                <TextBlock Text="{Binding Name}" IsVisible="{Binding !IsAll}" />
+                            </Panel>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <TextBlock Grid.Row="4" Text="来源模块（当前保留日志及已选项）" FontWeight="SemiBold" />
+                <TextBlock Grid.Row="4" Text="{DynamicResource L.ModulesRetainedAndSelected}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <ListBox Grid.Row="5" ItemsSource="{Binding Modules}">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:LogFilterOption">
@@ -97,10 +100,10 @@
             <Grid Grid.Column="2" RowDefinitions="Auto,3*,6,2*" Margin="8,0,0,0">
                 <!-- 毫秒时间固定 30 字符；12 DIP 字号约 171 DIP，列宽包含 8 DIP 右侧间距。 -->
                 <Grid ColumnDefinitions="184,100,90,*" Margin="6,0,6,5">
-                    <TextBlock Text="时间（原始偏移量）" FontWeight="SemiBold" />
-                    <TextBlock Grid.Column="1" Text="等级" FontWeight="SemiBold" />
-                    <TextBlock Grid.Column="2" Text="来源模块" FontWeight="SemiBold" />
-                    <TextBlock Grid.Column="3" Text="消息" FontWeight="SemiBold" />
+                    <TextBlock Text="{DynamicResource L.TimeOriginalOffset}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Level}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Module}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="3" Text="{DynamicResource L.Message}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 </Grid>
                 <ListBox x:Name="LogList" Grid.Row="1" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}"
                          AutoScrollToSelectedItem="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -120,9 +123,9 @@
                 <GridSplitter Grid.Row="2" ResizeDirection="Rows" HorizontalAlignment="Stretch" />
                 <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="5">
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,5,0,0">
-                        <TextBlock Text="日志详情" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Content="复制完整内容" Command="{Binding CopyDetailsCommand}" />
-                        <Button Content="复制原始 JSON" Command="{Binding CopyJsonCommand}" />
+                        <TextBlock Text="{DynamicResource L.LogDetails}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Content="{DynamicResource L.CopyFullText}" Command="{Binding CopyDetailsCommand}" />
+                        <Button Content="{DynamicResource L.CopyRawJSON}" Command="{Binding CopyJsonCommand}" />
                     </StackPanel>
                     <TextBox Grid.Row="1" Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                              ContextFlyout="{x:Null}" ContextMenu="{x:Null}"

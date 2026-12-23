@@ -6,6 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
+using UniversalHost.Services.ProjectFiles;
 using UniversalHost.Symbols;
 
 namespace UniversalHost.Services;
@@ -61,7 +63,7 @@ public static class FirmwareSymbolService
             if (resolution.Status != AccessStatus.Verified) throw new InvalidOperationException(resolution.Reason);
             ApplyVerified(user, image, root.Definition, resolution);
         }
-        else if (!manual && path.Length > 0) throw new InvalidOperationException("成员访问需要完整的类型快照");
+        else if (!manual && path.Length > 0) throw new InvalidOperationException(Strings.MemberAccessRequiresACompleteType);
         user.RefreshAccessDisplay();
         return user;
     }
@@ -69,8 +71,8 @@ public static class FirmwareSymbolService
     public static void ChangePath(DeviceConfig device, UserSymbolInfo item, string path)
     {
         EnsureSymbolEditable();
-        var image = FindImage(device, item) ?? throw new InvalidOperationException("缺少类型快照，请主动更新固件");
-        var root = item.Definition ?? throw new InvalidOperationException("缺少根变量身份");
+        var image = FindImage(device, item) ?? throw new InvalidOperationException(Strings.MissingTypeSnapshotUpdateFirmwareSymbols);
+        var root = item.Definition ?? throw new InvalidOperationException(Strings.MissingRootSymbolIdentity);
         var access = AccessPathResolver.Resolve(image, root, path);
         if (access.Status != AccessStatus.Verified) throw new InvalidOperationException(access.Reason);
         ApplyVerified(item, image, root, access);
@@ -88,15 +90,15 @@ public static class FirmwareSymbolService
     public static void EnsureSymbolEditable()
     {
         if (GlobalStatus.Instance.IsMonitorBusy)
-            throw new InvalidOperationException("请等待当前监控操作完成。");
+            throw new InvalidOperationException(Strings.WaitForTheCurrentMonitoringOperation);
         if (!GlobalStatus.Instance.CanEditMonitorSymbol)
-            throw new InvalidOperationException("请先打开工程并停止监控，再修改变量");
+            throw new InvalidOperationException(Strings.OpenAProjectAndStopMonitoring);
     }
 
     public static void EnsureLayoutEditable()
     {
         if (!GlobalStatus.Instance.CanEditFirmwareSymbols)
-            throw new InvalidOperationException("请打开工程并断开设备后再修改固件符号表");
+            throw new InvalidOperationException(Strings.FirmwareEditRequiresDisconnect);
     }
 
     public static void RemoveSnapshot(ProjectSettings settings, string? source = null)
@@ -125,7 +127,7 @@ public static class FirmwareSymbolService
                 path = ProjectFilePathService.ResolvePath(key, projectPath);
                 if (IsFirmwareMissing(path))
                 {
-                    missingFiles.Add($"{path}：找不到原固件文件，已跳过");
+                    missingFiles.Add(Strings.OriginalFirmwareMissingFileSkipped(path));
                     continue;
                 }
                 var image = (await parser.ParseAsync(path, token)) with { SourcePath = key };
@@ -138,7 +140,7 @@ public static class FirmwareSymbolService
             }
         }
         token.ThrowIfCancellationRequested();
-        if (stillCurrent != null && !stillCurrent()) throw new OperationCanceledException("解析期间已切换工程");
+        if (stillCurrent != null && !stillCurrent()) throw new OperationCanceledException(Strings.ProjectSwitchedDuringParsing);
         EnsureLayoutEditable();
         var report = ApplySnapshots(settings, snapshots);
         report.Diagnostics.AddRange(missingFiles);
@@ -159,7 +161,7 @@ public static class FirmwareSymbolService
             image.Symbols.Any(symbol => AccessPathResolver.ResolveObject(image, symbol, "").Status == AccessStatus.Verified))
             return;
 
-        var reason = "固件缺少完整符号表、变量类型信息或受支持的目标地址布局";
+        var reason = Strings.IncompleteFirmwareSymbols;
         if (image.Diagnostics.Count > 0)
             reason += $"：{string.Join(Environment.NewLine, image.Diagnostics)}";
         throw new InvalidDataException(reason);
@@ -174,7 +176,7 @@ public static class FirmwareSymbolService
         var paths = settings.DeviceConfig.SymbolFilePaths;
         var index = paths.Items.ToList().IndexOf(previousPath);
         if (index < 0)
-            throw new InvalidOperationException("原固件路径已不在列表中，请重新选择");
+            throw new InvalidOperationException(Strings.OriginalFirmwarePathRemovedSelectIt);
 
         var report = ApplySnapshots(settings, [image], previousPath);
         if (previousPath != image.SourcePath)
@@ -211,7 +213,7 @@ public static class FirmwareSymbolService
                     var (root, ambiguous) = MatchRoot(image, item);
                     if (root == null)
                     {
-                        removed.Add(new(item.Id, image.SourcePath, item.Name, ambiguous ? "同名根变量匹配不唯一" : "根变量已不存在"));
+                        removed.Add(new(item.Id, image.SourcePath, item.Name, ambiguous ? Strings.AmbiguousRootName : Strings.RootSymbolNoLongerExists));
                         continue;
                     }
                     string path = item.MemberPath;
@@ -234,7 +236,7 @@ public static class FirmwareSymbolService
                             ? type.SizeUnits.Value : root.SizeUnits;
                         if (size == 0 || item.Offset >= size || root.Address > uint.MaxValue || root.Address + item.Offset > uint.MaxValue)
                         {
-                            string reason = size == 0 ? "缺少根变量大小，无法确定手动偏移范围" : "手动偏移或地址已越界";
+                            string reason = size == 0 ? Strings.RootSizeMissingCannotDetermineOffset : Strings.OffsetOrAddressOutOfRange;
                             removed.Add(new(item.Id, image.SourcePath, item.Name, reason));
                             continue;
                         }

@@ -29,8 +29,7 @@ if ($Rid.StartsWith('win-')) {
         foreach ($item in Get-ChildItem -LiteralPath $root -File -Recurse) {
             $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\','/')
             $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, $relative)
-            $executable = $relative -in @('UniversalHost',
-                'UniversalHost.ProjectConverter', 'UniversalHost.Agent')
+            $executable = $relative -in @('UniversalHost', 'UniversalHost.Agent')
             $entry.Mode = [IO.UnixFileMode]$(if ($executable) { 493 } else { 420 }) # 0755 / 0644
             $entry.ModificationTime = $item.LastWriteTimeUtc
             $entry.DataStream = [IO.File]::OpenRead($item.FullName)
@@ -44,19 +43,16 @@ if ($Rid.StartsWith('win-')) {
     try {
         while ($null -ne ($entry = $reader.GetNextEntry())) {
             $names.Add($entry.Name) | Out-Null
-            if ($entry.Name -in @('UniversalHost',
-                'UniversalHost.ProjectConverter', 'UniversalHost.Agent')) {
+            if ($entry.Name -in @('UniversalHost', 'UniversalHost.Agent')) {
                 if ([int]$entry.Mode -ne 493) { throw "Wrong executable archive permissions: $($entry.Name)" }
                 $executables++
             }
         }
     } finally { $reader.Dispose(); $gzip.Dispose(); $file.Dispose() }
-    if ($executables -ne 3) { throw 'Archive lacks the application, converter, or MCP bridge executable' }
+    if ($executables -ne 2) { throw 'Archive lacks the application or MCP bridge executable' }
 }
-$converterEntry = 'UniversalHost.ProjectConverter' + $(if ($Rid.StartsWith('win-')) { '.exe' } else { '' })
-$agentEntry = $converterEntry.Replace('UniversalHost.ProjectConverter','UniversalHost.Agent')
-if (!$names.Contains($converterEntry.Replace("UniversalHost.ProjectConverter","UniversalHost"))) { throw "Archive lacks application" }
-if (!$names.Contains($agentEntry)) { throw 'Archive lacks MCP bridge' }
-if (!$names.Contains($converterEntry)) { throw 'Archive lacks project converter' }
+$extension = if ($Rid.StartsWith('win-')) { '.exe' } else { '' }
+if (!$names.Contains("UniversalHost$extension")) { throw 'Archive lacks application' }
+if (!$names.Contains("UniversalHost.Agent$extension")) { throw 'Archive lacks MCP bridge' }
 Write-Output 'Archive executable entries verified'
 Get-FileHash -LiteralPath $archivePath -Algorithm SHA256 | Format-List

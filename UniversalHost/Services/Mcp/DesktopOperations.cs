@@ -7,12 +7,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Local;
 using UniversalHost.Models;
-using UniversalHost.Symbols;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication;
+using UniversalHost.Services.Logging;
+using UniversalHost.Services.ProjectFiles;
+using UniversalHost.Symbols;
 using UniversalHost.ViewModels;
 using UniversalHost.ViewModels.Tools;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.Mcp;
 
 internal sealed partial class DesktopOperations(MainWindowViewModel main)
 {

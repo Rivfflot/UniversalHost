@@ -181,7 +181,7 @@ internal sealed class CurveMeasurementController : IDisposable
 
         var state = new CurveMeasurementOverlayState(_initializeCursors ? CurveMeasurementMode.None : _mode,
             CursorA: _cursorA, CursorB: _cursorB);
-        string target = reference == null ? "" : $"通道 {reference.ChannelId} · {reference.Label}";
+        string target = reference == null ? "" : Strings.ChannelAlias(reference.ChannelId, reference.Label);
         CurveMeasurementReadout readout;
         bool hasMouse = _mouse is { } mouse && hasLayout && rect.Contains(mouse.Divide((float)_plot.ScaleFactor));
         Coordinates coordinates = hasMouse
@@ -192,8 +192,8 @@ internal sealed class CurveMeasurementController : IDisposable
         {
             case CurveMeasurementMode.MouseCoordinates:
                 if (hasMouse) state = state with { Point = coordinates };
-                readout = new("鼠标坐标", target, FormatXY("", hasMouse ? coordinates : null), "", "", "",
-                    hasMouse ? "" : "移入图表查看坐标");
+                readout = new(Strings.PointerCoordinates, target, FormatXY("", hasMouse ? coordinates : null), "", "", "",
+                    hasMouse ? "" : Strings.MoveThePointerOverThePlot);
                 break;
             case CurveMeasurementMode.NearestPoint:
                 string nearestStatus = GetSelectedTargetStatus(selected);
@@ -208,10 +208,10 @@ internal sealed class CurveMeasurementController : IDisposable
                         nearest = new(index, value);
                         state = state with { Point = nearest };
                     }
-                    else nearestStatus = "鼠标附近没有采样点";
+                    else nearestStatus = Strings.NoSamplesNearThePointer;
                 }
-                else if (nearestStatus.Length == 0) nearestStatus = "靠近所选曲线查看最近采样点";
-                readout = new("曲线最近点", selected == null ? "" : $"通道 {selected.ChannelId} · {selected.Label}",
+                else if (nearestStatus.Length == 0) nearestStatus = Strings.MoveCloserToTheSelectedCurve;
+                readout = new(Strings.NearestPoint, selected == null ? "" : Strings.ChannelAlias(selected.ChannelId, selected.Label),
                     FormatXY("", nearest), "", "", "", nearestStatus);
                 break;
             case CurveMeasurementMode.VerticalCursors:
@@ -228,9 +228,9 @@ internal sealed class CurveMeasurementController : IDisposable
                     IntersectionB = GetOverlayPoint(targetB, displayB, valueB, rect)
                 };
                 bool sameChannel = targetA != null && targetA.ChannelId == targetB?.ChannelId;
-                string verticalStatus = targetA == null && targetB == null ? "请在左侧选择一条曲线"
-                    : valueA == null || valueB == null ? "部分光标处无有效曲线交点" : "";
-                readout = new("垂直光标测量", "",
+                string verticalStatus = targetA == null && targetB == null ? Strings.SelectACurveOnTheLeft
+                    : valueA == null || valueB == null ? Strings.SomeCursorsHaveNoValidIntersection : "";
+                readout = new(Strings.VerticalCursors, "",
                     FormatCursorXY("A", targetA, _cursorA, valueA), FormatCursorXY("B", targetB, _cursorB, valueB),
                     sameChannel ? "ΔX (B − A) = " + Format(_initializeCursors ? null : _cursorB - _cursorA) : "",
                     targetA?.Id == targetB?.Id && valueA.HasValue && valueB.HasValue
@@ -238,7 +238,7 @@ internal sealed class CurveMeasurementController : IDisposable
                     AppendViewportStatus(verticalStatus, rect, state));
                 break;
             case CurveMeasurementMode.HorizontalCursors:
-                readout = new("水平光标测量", target,
+                readout = new(Strings.HorizontalCursors, target,
                     "A  Y = " + Format(_initializeCursors ? null : _cursorA),
                     "B  Y = " + Format(_initializeCursors ? null : _cursorB), "",
                     "ΔY (B − A) = " + Format(_initializeCursors ? null : _cursorB - _cursorA),
@@ -279,12 +279,12 @@ internal sealed class CurveMeasurementController : IDisposable
     }
 
     private string FormatCursorXY(string label, CurveMeasurementTarget? target, double x, double? y) =>
-        label + (target == null ? "" : $"  通道 {target.ChannelId}") +
+        label + (target == null ? "" : Strings.ChannelSuffix(target.ChannelId)) +
         "  X = " + Format(_initializeCursors || target == null ? null : x) + "\n    Y = " + Format(y);
 
     private string AppendViewportStatus(string status, PixelRect rect, CurveMeasurementOverlayState state)
     {
-        if (_initializeCursors) return "等待图表显示后初始化光标";
+        if (_initializeCursors) return Strings.WaitingForPlotToInitializeCursors;
         List<string> messages = [];
         if (status.Length > 0) messages.Add(status);
         IAxis axis = IsVertical ? _overlay.Axes.XAxis : _overlay.Axes.YAxis;
@@ -293,17 +293,17 @@ internal sealed class CurveMeasurementController : IDisposable
             double position = i == 0 ? state.CursorA : state.CursorB;
             if (position >= Math.Min(axis.Min, axis.Max) && position <= Math.Max(axis.Min, axis.Max)) continue;
             float pixel = axis.GetPixel(position, rect);
-            string edge = IsVertical ? (pixel < rect.Left ? "左" : "右") : (pixel < rect.Top ? "上" : "下");
-            messages.Add($"{(i == 0 ? "A" : "B")} 在视野{edge}侧，可拖动边缘标记找回");
+            string edge = IsVertical ? (pixel < rect.Left ? Strings.Left : Strings.Right) : (pixel < rect.Top ? Strings.Top : Strings.Bottom);
+            messages.Add(Strings.CursorOutsidePlot(i == 0 ? "A" : "B", edge));
         }
         return string.Join("；", messages);
     }
 
     private static string GetSelectedTargetStatus(CurveMeasurementTarget? target) => target switch
     {
-        null => "请在左侧选择一条曲线",
-        { IsVisible: false } => "所选曲线已隐藏",
-        { History.Count: 0 } => "所选曲线暂无采样数据",
+        null => Strings.SelectACurveOnTheLeft,
+        { IsVisible: false } => Strings.SelectedCurveHidden,
+        { History.Count: 0 } => Strings.NoSamplesForThisCurve,
         _ => "",
     };
 

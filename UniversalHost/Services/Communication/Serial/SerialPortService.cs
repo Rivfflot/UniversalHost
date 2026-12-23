@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 
 namespace UniversalHost.Services.Communication.Serial;
 
@@ -101,7 +102,7 @@ public sealed class SerialPortService : ICommService
             catch (Exception) when (writeCts.IsCancellationRequested)
             {
                 linked.Token.ThrowIfCancellationRequested();
-                throw new TimeoutException($"串口发送未能在 {writeBudget.TotalMilliseconds:F0} ms 内完成");
+                throw new TimeoutException(Strings.SerialTransmissionExceededMs(writeBudget.TotalMilliseconds));
             }
             finally
             {
@@ -142,9 +143,9 @@ public sealed class SerialPortService : ICommService
             {
                 linked.Token.ThrowIfCancellationRequested();
                 if (Interlocked.Exchange(ref _receiveError, 0) != 0)
-                    throw new SerialReceiveException("串口接收溢出、校验或帧错误，需要重新同步");
+                    throw new SerialReceiveException(Strings.SerialReceiveOverflowParityOrFraming);
                 if (!_serialPort.IsOpen)
-                    throw new IOException("串口已关闭");
+                    throw new IOException(Strings.SerialPortClosed);
                 int count = Math.Min(_serialPort.BytesToRead, limit);
                 if (count > 0)
                 {

@@ -6,7 +6,7 @@
 		x:DataType="vm:SelectWindowViewModel"
 		Width="800"
 		Height="450"
-		Title="变量选择窗口">
+		Title="{DynamicResource L.SelectVariables}">
 
 	<Window.Resources>
 		<vm:SelectedConverter x:Key="SelectedConverter"/>
@@ -14,7 +14,7 @@
 
 	<StackPanel>
 		<StackPanel IsVisible="{Binding IsMonitorMode}" Orientation="Horizontal">
-			<ComboBox AutomationProperties.Name="筛选采样通道"
+			<ComboBox AutomationProperties.Name="{DynamicResource L.FilterByChannel}"
 					  MinWidth="120" MaxWidth="240"
 					  ItemsSource="{Binding MonitorChannelFilters}"
 					  SelectedItem="{Binding SelectedMonitorChannel, Mode=TwoWay}">
@@ -24,7 +24,7 @@
 					</DataTemplate>
 				</ComboBox.ItemTemplate>
 			</ComboBox>
-			<TextBox PlaceholderText="搜索 符号名称/地址/来源文件/别名/描述"
+			<TextBox PlaceholderText="{DynamicResource L.SearchBySymbolAddressFileAlias}"
 					 HorizontalAlignment="Left"
 					 Text="{Binding MonitorSymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
 		</StackPanel>
@@ -53,47 +53,47 @@
 						</DataTemplate>
 					</DataGridTemplateColumn.CellTemplate>
 				</DataGridTemplateColumn>
-				<DataGridTextColumn Header="通道"
+				<DataGridTextColumn Header="{DynamicResource L.Channel}"
 									Binding="{Binding ChannelId, Mode=OneWay}"
 									IsReadOnly="True"
-									Width="70"/>
+									Width="84"/>
 				<DataGridTextColumn
-					Header="符号名称"
+					Header="{DynamicResource L.Symbol}"
 					Binding="{Binding Name}"
 					Width="Auto"/>
 				<DataGridTextColumn
-					Header="类型"
+					Header="{DynamicResource L.Type}"
 					IsReadOnly="True"
 					Binding="{Binding DataType}"
 					Width="Auto"/>
 				<DataGridTextColumn
-					Header="别名"
+					Header="{DynamicResource L.Alias}"
 					Binding="{Binding Alias}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="200"/>
 				<DataGridTextColumn
-					Header="单位"
+					Header="{DynamicResource L.Unit}"
 					Binding="{Binding Unit}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="70"/>
 				<DataGridTextColumn
-					Header="偏移"
+					Header="{DynamicResource L.Offset}"
 					Binding="{Binding Offset}"
 					IsReadOnly="True"
 					Width="Auto"
 					MaxWidth="70"/>
 				<DataGridTextColumn
-					Header="地址"
+					Header="{DynamicResource L.Address}"
 					Binding="{Binding AddressHex}"
 					Width="Auto"/>
 				<DataGridTextColumn
-					Header="来源文件"
+					Header="{DynamicResource L.SourceFile}"
 					Binding="{Binding SourceFileName}"
 					Width="Auto"/>
 				<DataGridTextColumn
-					Header="描述"
+					Header="{DynamicResource L.Description}"
 					Binding="{Binding Description}"
 					Width="Auto"
 					MaxWidth="500"
@@ -101,7 +101,7 @@
 			</DataGrid.Columns>
 		</DataGrid>
 
-		<TextBox IsVisible="{Binding IsCalibrateMode}" PlaceholderText="搜索 符号名称/地址/来源文件/别名/描述"
+		<TextBox IsVisible="{Binding IsCalibrateMode}" PlaceholderText="{DynamicResource L.SearchBySymbolAddressFileAlias}"
 				 MaxWidth="650"
 				 HorizontalAlignment="Left"
 				 Text="{Binding CalibrateSymbolSearchText, UpdateSourceTrigger=PropertyChanged}"/>
@@ -131,54 +131,54 @@
 					</DataGridTemplateColumn.CellTemplate>
 				</DataGridTemplateColumn>
 				<DataGridTextColumn
-					Header="符号名称"
+					Header="{DynamicResource L.Symbol}"
 					Binding="{Binding Name}"
 					Width="Auto"/>
 				<DataGridTextColumn
-					Header="类型"
+					Header="{DynamicResource L.Type}"
 					IsReadOnly="True"
 					Binding="{Binding DataType}"
 					Width="Auto"/>
 				<DataGridTextColumn
-					Header="别名"
+					Header="{DynamicResource L.Alias}"
 					Binding="{Binding Alias}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="200"/>
 				<DataGridTextColumn
-					Header="单位"
+					Header="{DynamicResource L.Unit}"
 					Binding="{Binding Unit}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="70"/>
 				<DataGridTextColumn
-					Header="最小值"
+					Header="{DynamicResource L.Min}"
 					Binding="{Binding MinValue}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="200"/>
 				<DataGridTextColumn
-					Header="最大值"
+					Header="{DynamicResource L.Max}"
 					Binding="{Binding MaxValue}"
 					IsReadOnly="False"
 					Width="Auto"
 					MaxWidth="200"/>
 				<DataGridTextColumn
-					Header="偏移"
+					Header="{DynamicResource L.Offset}"
 					Binding="{Binding Offset}"
 					IsReadOnly="True"
 					Width="Auto"
 					MaxWidth="70"/>
 				<DataGridTextColumn
-					Header="地址"
+					Header="{DynamicResource L.Address}"
 					Binding="{Binding AddressHex}"
 					Width="Auto"/>
 				<DataGridTextColumn
-					Header="来源文件"
+					Header="{DynamicResource L.SourceFile}"
 					Binding="{Binding SourceFileName}"
 					Width="Auto"/>
 				<DataGridTextColumn
-					Header="描述"
+					Header="{DynamicResource L.Description}"
 					Binding="{Binding Description}"
 					Width="Auto"
 					MaxWidth="500"
@@ -186,7 +186,7 @@
 			</DataGrid.Columns>
 		</DataGrid>
 
-		<TextBox IsVisible="{Binding IsUserCmdMode}" PlaceholderText="搜索 指令码/名称/描述"
+		<TextBox IsVisible="{Binding IsUserCmdMode}" PlaceholderText="{DynamicResource L.SearchByCodeNameOrDescription}"
 				 MaxWidth="650"
 				 HorizontalAlignment="Left"
 				 Text="{Binding UserCommandSearchText, UpdateSourceTrigger=PropertyChanged}"/>
@@ -215,9 +215,9 @@
 						</DataTemplate>
 					</DataGridTemplateColumn.CellTemplate>
 				</DataGridTemplateColumn>
-				<DataGridTextColumn Header="指令码" Binding="{Binding IdHex}" SortMemberPath="Id" CanUserSort="True" IsReadOnly="True" Width="Auto"/>
-				<DataGridTextColumn Header="名称" Binding="{Binding Name}" IsReadOnly="False" Width="Auto" MaxWidth="200"/>
-				<DataGridTextColumn Header="描述" Binding="{Binding Description}" IsReadOnly="False" Width="Auto" MaxWidth="400"/>
+				<DataGridTextColumn Header="{DynamicResource L.Code}" Binding="{Binding IdHex}" SortMemberPath="Id" CanUserSort="True" IsReadOnly="True" Width="Auto"/>
+				<DataGridTextColumn Header="{DynamicResource L.Name}" Binding="{Binding Name}" IsReadOnly="False" Width="Auto" MaxWidth="200"/>
+				<DataGridTextColumn Header="{DynamicResource L.Description}" Binding="{Binding Description}" IsReadOnly="False" Width="Auto" MaxWidth="400"/>
 			</DataGrid.Columns>
 		</DataGrid>
 	</StackPanel>

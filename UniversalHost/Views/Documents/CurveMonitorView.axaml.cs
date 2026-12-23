@@ -18,6 +18,7 @@ using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using UniversalHost.Models.Plotting;
+using UniversalHost.Services.Localization;
 using UniversalHost.Services.Plotting;
 using UniversalHost.ViewModels.Documents;
 
@@ -69,24 +70,6 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         // Y 是按住生效的窗口级手势，需同时监听按下和松开，不能使用切换式 KeyBinding。
         AddHandler(KeyDownEvent, CurveMonitorView_KeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, CurveMonitorView_KeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
-        if (CurvePlot.Menu is ScottPlot.Avalonia.AvaPlotMenu menu)
-        {
-            for (int i = 0; i < menu.ContextMenuItems.Count; i++)
-            {
-                var item = menu.ContextMenuItems[i];
-                if (item.OnInvoke == menu.OpenSaveImageDialog)
-                    item.Label = "保存图像";
-                else if (item.OnInvoke == menu.CopyToClipboard)
-                    item.Label = "复制图像";
-                else if (item.OnInvoke == menu.Autoscale)
-                {
-                    // 自适应操作需要同时恢复各通道的横轴。
-                    item.Label = "坐标轴自适应";
-                    item.OnInvoke = _ => AutoScaleView();
-                }
-                menu.ContextMenuItems[i] = item;
-            }
-        }
         SymbolList.AddHandler(PointerPressedEvent, FirstRow_PointerPressed, handledEventsToo: true);
         SymbolList.AddHandler(DragDrop.DragOverEvent, ListBox_DragOver);
         SymbolList.AddHandler(DragDrop.DragLeaveEvent, ListBox_DragLeave);
@@ -207,6 +190,13 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             viewModel.CapturePlotState += capturePlotStateHandler;
             viewModel.ApplyXAxisRange += ApplyXAxisRange;
             ActualThemeVariantChanged += themeChangedHandler;
+            void RefreshLanguage()
+            {
+                RefreshPlotMenu();
+                if (measurements.Update()) CurvePlot.Refresh();
+            }
+            RefreshPlotMenu();
+            Loc.Changed += RefreshLanguage;
 
             disposables.Add(Disposable.Create(() =>
             {
@@ -217,6 +207,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                 viewModel.CapturePlotState -= capturePlotStateHandler;
                 viewModel.ApplyXAxisRange -= ApplyXAxisRange;
                 ActualThemeVariantChanged -= themeChangedHandler;
+                Loc.Changed -= RefreshLanguage;
                 subscriptions.Dispose();
                 ResetYAxisInput();
                 EndMeasurementDrag();
@@ -302,6 +293,30 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             RefreshPlot();
         });
     }
+    private void AutoScaleFromMenu(ScottPlot.Plot plot) => AutoScaleView();
+
+    private void RefreshPlotMenu()
+    {
+        if (CurvePlot.Menu is ScottPlot.Avalonia.AvaPlotMenu menu)
+        {
+            for (int i = 0; i < menu.ContextMenuItems.Count; i++)
+            {
+                var item = menu.ContextMenuItems[i];
+                if (item.OnInvoke == menu.OpenSaveImageDialog)
+                    item.Label = Strings.SaveImage;
+                else if (item.OnInvoke == menu.CopyToClipboard)
+                    item.Label = Strings.CopyImage;
+                else if (item.OnInvoke == menu.Autoscale || item.OnInvoke == AutoScaleFromMenu)
+                {
+                    // 自适应操作需要同时恢复各通道的横轴。
+                    item.Label = Strings.FitAxes;
+                    item.OnInvoke = AutoScaleFromMenu;
+                }
+                menu.ContextMenuItems[i] = item;
+            }
+        }
+    }
+
     private CurveMeasurementTarget? GetMeasurementTarget(CurveMonitorLayout.CurveItem? item)
     {
         if (item == null || !_curves.TryGetValue(item, out var curve)) return null;

@@ -7,9 +7,10 @@ using System.Reactive.Linq;
 using System.Reflection;
 using System.Threading;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.ProjectFiles;
 
 public static class AppSettingsReactiveObjectExtensions
 {

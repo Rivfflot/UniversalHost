@@ -36,31 +36,31 @@
               ColumnDefinitions="Auto,*" ColumnSpacing="56" RowSpacing="16">
             <TextBlock Grid.ColumnSpan="2" Margin="0,0,0,20" Text="UniversalHost"
                        FontSize="36" FontWeight="SemiBold"/>
-            <TextBlock Grid.Row="1" Text="启动" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="1" Text="{DynamicResource L.Start}" FontSize="20" FontWeight="SemiBold"/>
             <StackPanel Grid.Row="2" Spacing="12" MaxWidth="200" HorizontalAlignment="Left">
                 <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).NewProjectFileCommand}"
                         CommandParameter="{Binding $parent[Window]}">
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <PathIcon Width="18" Height="18" Data="M10,2 H12 V10 H20 V12 H12 V20 H10 V12 H2 V10 H10 Z"/>
-                        <TextBlock Text="新建工程"/>
+                        <TextBlock Text="{DynamicResource L.NewProject}"/>
                     </StackPanel>
                 </Button>
                 <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenProjectFileCommand}"
                         CommandParameter="{Binding $parent[Window]}">
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <PathIcon Width="18" Height="18" Data="M1,4 H9 L12,7 H21 V9 H5 L1,19 Z M6,11 H24 L20,21 H2 Z"/>
-                        <TextBlock Text="打开工程"/>
+                        <TextBlock Text="{DynamicResource L.OpenProject}"/>
                     </StackPanel>
                 </Button>
             </StackPanel>
-            <TextBlock Grid.Row="1" Grid.Column="1" Margin="10,0" Text="最近工程" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Margin="10,0" Text="{DynamicResource L.RecentProjects}" FontSize="20" FontWeight="SemiBold"/>
             <TextBlock Grid.Row="2" Grid.Column="1" Margin="10,10" Opacity="0.65"
-                       Text="暂无最近工程" IsVisible="{Binding !RecentProjects.Length}"/>
+                       Text="{DynamicResource L.NoRecentProjects}" IsVisible="{Binding !RecentProjects.Length}"/>
             <ItemsControl Grid.Row="2" Grid.Column="1" ItemsSource="{Binding RecentProjects}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
                         <Grid ColumnDefinitions="Auto,*">
-                            <Button Classes="project" AutomationProperties.Name="删除最近工程记录"
+                            <Button Classes="project" AutomationProperties.Name="{DynamicResource L.RemoveFromRecentProjects}"
                                     HorizontalContentAlignment="Center"
                                     Command="{Binding $parent[ItemsControl].((documents:StartPageViewModel)DataContext).RemoveRecentProjectCommand}"
                                     CommandParameter="{Binding}">

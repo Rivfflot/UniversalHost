@@ -13,15 +13,15 @@
     <DockPanel>
         <!--  顶部菜单栏  -->
         <Menu DockPanel.Dock="Top" Padding="0" Height="25" HorizontalAlignment="Left">
-            <MenuItem Header="🔽" Padding="1" ToolTip.Tip="选择显示项">
-                <CheckBox Content="变量名" IsChecked="{Binding Layout.IsNameVisible}"/>
-                <CheckBox Content="别名" IsChecked="{Binding Layout.IsAliasVisible}"/>
-                <CheckBox Content="值" IsChecked="{Binding Layout.IsValueVisible}"/>
+            <MenuItem Header="🔽" Padding="1" ToolTip.Tip="{DynamicResource L.DisplayOptions}">
+                <CheckBox Content="{DynamicResource L.Variable}" IsChecked="{Binding Layout.IsNameVisible}"/>
+                <CheckBox Content="{DynamicResource L.Alias}" IsChecked="{Binding Layout.IsAliasVisible}"/>
+                <CheckBox Content="{DynamicResource L.Value}" IsChecked="{Binding Layout.IsValueVisible}"/>
             </MenuItem>
             <MenuItem
                 Header="➕"
                 Padding="1"
-                ToolTip.Tip="添加监控变量"
+                ToolTip.Tip="{DynamicResource L.AddMonitoredVariable}"
                 Command="{Binding OpenAddDisplaySymbolWindowCommand}"
                 Cursor="Hand"/>
         </Menu>
@@ -45,20 +45,20 @@
                                 <Setter Property="ContextMenu">
                                     <ContextMenu>
                                         <MenuItem
-                                            Header="添加变量"
+                                            Header="{DynamicResource L.AddVariable}"
                                             Command="{Binding $parent[UserControl].DataContext.OpenAddDisplaySymbolWindowCommand}"/>
                                         <MenuItem
-                                            Header="移除变量"
+                                            Header="{DynamicResource L.RemoveVariable}"
                                             Command="{Binding $parent[UserControl].DataContext.RemoveSelectedSymbolCommand}"
                                             CommandParameter="{Binding}"/>
                                         <MenuItem
-                                            Header="清空变量"
+                                            Header="{DynamicResource L.ClearVariables}"
                                             Command="{Binding $parent[UserControl].DataContext.ClearSelectedSymbolsCommand}"/>
                                         <MenuItem
-                                            Header="复制变量名"
+                                            Header="{DynamicResource L.CopyVariableName}"
                                             Click="CopySymbolNameClickAsync"/>
                                         <MenuItem
-                                            Header="复制变量值"
+                                            Header="{DynamicResource L.CopyValue}"
                                             Click="CopySymbolValueClickAsync"/>
                                     </ContextMenu>
                                 </Setter>

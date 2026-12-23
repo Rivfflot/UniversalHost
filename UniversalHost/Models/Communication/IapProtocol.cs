@@ -55,9 +55,9 @@ public class IapProtocol
     {
         using var fs = new FileStream(_iapFilePath, FileMode.Open, FileAccess.Read);
         if (fs.Length == 0)
-            throw new InvalidDataException("所选 BIN 文件为空，无法执行 IAP 升级");
+            throw new InvalidDataException(Strings.TheSelectedBINFileIsEmpty);
         if (fs.Length > Array.MaxLength)
-            throw new InvalidDataException("所选 BIN 文件过大，超出上位机支持的范围");
+            throw new InvalidDataException(Strings.BinFileTooLarge);
 
         _binData = new byte[(int)fs.Length];
         fs.ReadExactly(_binData);
@@ -84,7 +84,7 @@ public class IapProtocol
             case Stage.SendInformation:
             case Stage.SendData:
                 if (_binData == null || _bytesPerFrame == 0)
-                    throw new InvalidOperationException("IAP 必须先读取 BIN 并完成握手");
+                    throw new InvalidOperationException(Strings.ReadTheBINFileAndComplete);
                 if (stage == Stage.SendInformation)
                 {
                     payloadLength = 12;
@@ -103,7 +103,7 @@ public class IapProtocol
 
         int frameLength = payloadLength + 7;
         if (buffer.Length < frameLength)
-            throw new ArgumentException("IAP 发送缓存长度不足", nameof(buffer));
+            throw new ArgumentException(Strings.IAPTransmitBufferIsTooSmall, nameof(buffer));
         var packet = buffer[..frameLength];
         packet[0] = IAP_FUNCTION_CODE;
         packet[1] = (byte)stage;
@@ -157,9 +157,9 @@ public class IapProtocol
             {
                 0xFF00 => Status.DeviceFrameCheckError,
                 0xFD00 => Status.DeviceLengthError,
-                0xFE00 => throw new InvalidOperationException("IAP 设备拒绝功能码（0xFE00）"),
-                0xFC00 => throw new InvalidOperationException("IAP 设备拒绝阶段码（0xFC00）"),
-                var result => throw new InvalidOperationException($"IAP 设备返回未知通用错误（0x{result:X4}）")
+                0xFE00 => throw new InvalidOperationException(Strings.IAPFunctionCodeRejected0xFE00),
+                0xFC00 => throw new InvalidOperationException(Strings.IAPStageCodeRejected0xFC00),
+                var result => throw new InvalidOperationException(Strings.IapUnknownError(result))
             };
         }
         if (data[1] != (byte)stage)
@@ -175,10 +175,10 @@ public class IapProtocol
                 return payload[0] switch
                 {
                     0x00 => Status.Success,
-                    0xF0 => throw new InvalidOperationException("IAP ROM 长度无效或超过设备容量，请检查所选 BIN 文件（0xF0）"),
-                    0xF1 => throw new InvalidOperationException("IAP ROM 总帧数异常，请重新握手开始升级（0xF1）"),
-                    0xF2 => throw new InvalidOperationException("IAP ROM 信息与当前会话不一致，请重新握手开始升级（0xF2）"),
-                    var result => throw new InvalidOperationException($"IAP 信息请求被拒绝（0x{result:X2}）")
+                    0xF0 => throw new InvalidOperationException(Strings.InvalidIAPROMLengthOrDevice),
+                    0xF1 => throw new InvalidOperationException(Strings.InvalidIAPROMFrameCountRepeat),
+                    0xF2 => throw new InvalidOperationException(Strings.IapRomSessionMismatch),
+                    var result => throw new InvalidOperationException(Strings.IAPInformationRequestRejected0x(result))
                 };
             case Stage.SendData:
                 if (payload.Length != 5)
@@ -188,9 +188,9 @@ public class IapProtocol
                 return payload[4] switch
                 {
                     0x00 => Status.Success,
-                    0x01 => throw new InvalidOperationException($"IAP 第 {sendFrameIndex} 帧帧号错误（0x01）"),
-                    0x02 => throw new InvalidOperationException($"IAP 第 {sendFrameIndex} 帧写入失败，请重新握手开始升级（0x02）"),
-                    var result => throw new InvalidOperationException($"IAP 第 {sendFrameIndex} 帧请求被拒绝（0x{result:X2}）")
+                    0x01 => throw new InvalidOperationException(Strings.InvalidIAPFrameNumber0x01(sendFrameIndex)),
+                    0x02 => throw new InvalidOperationException(Strings.FailedToWriteIAPFrameRepeat(sendFrameIndex)),
+                    var result => throw new InvalidOperationException(Strings.IapFrameRejected(sendFrameIndex, result))
                 };
             case Stage.SendComplete:
             case Stage.StartErase:
@@ -219,19 +219,19 @@ public class IapProtocol
         {
             return BinaryPrimitives.ReadUInt16BigEndian(payload) switch
             {
-                0xFFFF => throw new InvalidOperationException("IAP 设备忙，当前无法升级"),
-                0x0104 => throw new InvalidOperationException("IAP 握手参数无效（0x0104）"),
-                var result => throw new InvalidDataException($"IAP 握手确认无效（0x{result:X4}）")
+                0xFFFF => throw new InvalidOperationException(Strings.DeviceBusyCannotUpdateFirmware),
+                0x0104 => throw new InvalidOperationException(Strings.InvalidIAPHandshakeParameters0x0104),
+                var result => throw new InvalidDataException(Strings.InvalidIAPHandshakeAcknowledgment0x(result))
             };
         }
         if (payload.Length != 4 || payload[0] != 0x00)
-            throw new InvalidDataException("IAP 握手确认格式无效");
+            throw new InvalidDataException(Strings.IapHandshakeFormatInvalid);
 
         ushort bytesPerFrame = BinaryPrimitives.ReadUInt16BigEndian(payload[2..4]);
         if (bytesPerFrame == 0 || bytesPerFrame > MaxBytesPerFrame)
-            throw new InvalidDataException($"IAP 每帧字节数不支持：{bytesPerFrame}，有效范围为 1～{MaxBytesPerFrame}");
+            throw new InvalidDataException(Strings.IapUnsupportedFrameSize(bytesPerFrame, MaxBytesPerFrame));
         if (_binData == null)
-            throw new InvalidOperationException("IAP 文件尚未读取");
+            throw new InvalidOperationException(Strings.IAPFileHasNotBeenRead);
 
         // bit0 为写入方式，其余位保留，进度回报由设备按阶段选择实现。
         IsFlashPerFrame = (payload[1] & 0x01) != 0;
@@ -247,13 +247,13 @@ public class IapProtocol
 
         string reason = result switch
         {
-            0x0100 => "帧数或接收长度错误",
-            0x0101 => "BIN 接收 CRC32 或目标回读 CRC32 错误",
-            0x0102 => "存储、擦除、写入、回读或启动目标提交失败",
-            0x0103 => "设备当前状态不允许该请求",
-            0x0104 => "请求参数无效",
-            _ => "未知操作结果"
+            0x0100 => Strings.IncorrectFrameCountOrReceivedLength,
+            0x0101 => Strings.BINReceiveOrReadbackCRC32Mismatch,
+            0x0102 => Strings.StorageEraseWriteReadbackOrBoot,
+            0x0103 => Strings.DeviceStateDoesNotPermitThis,
+            0x0104 => Strings.InvalidRequestParameters,
+            _ => Strings.UnknownResult
         };
-        throw new InvalidOperationException($"IAP 阶段 {stage} 失败：{reason}（0x{result:X4}），请检查设备并重新握手开始升级");
+        throw new InvalidOperationException(Strings.IapStageFailed(stage, reason, result));
     }
 }

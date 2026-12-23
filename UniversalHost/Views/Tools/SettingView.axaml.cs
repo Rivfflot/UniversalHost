@@ -11,6 +11,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Services;
+using UniversalHost.Services.Mcp;
 using UniversalHost.ViewModels.Tools;
 
 
@@ -27,7 +28,7 @@ public partial class SettingView : UserControl
             SettingViewModel.EditMonitor(() =>
             {
                 if (!ushort.TryParse(editor.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out ushort channelId))
-                    throw new ArgumentException("请输入 0 至 65535 的整数通道编号。");
+                    throw new ArgumentException(Strings.InvalidChannelNumber);
                 if (channelId != symbol.ChannelId)
                     MonitoringConfiguration.Assign(symbol.Id, channelId);
             });
@@ -91,32 +92,23 @@ public partial class SettingView : UserControl
         }, RoutingStrategies.Tunnel);
     }
 
-    private const string McpConnectionNotes = """
-        接入已打开的 UniversalHost
-
-        1. 在上位机的“设置 > MCP”中勾选“启用 MCP 接入”。在支持本地 stdio 的 MCP 客户端中添加下方配置。若客户端分栏填写，服务名填 UniversalHost，传输方式选 stdio，程序路径和启动参数分别填写 command 和 args 的值。
-        2. 让客户端在上位机所在的电脑上，以同一个系统账号启动 Agent。Windows 上两者还需使用相同的运行权限，通常都以普通用户运行。
-        3. 如果 Agent 无法启动、找不到实例或连接超时，先核对程序路径和上位机的 MCP 状态。客户端的沙箱也可能阻止启动 Agent、读取当前用户的实例登记目录（Windows 上为 %LOCALAPPDATA%\UniversalHost\mcp-instances），或访问本地连接（Windows 命名管道，Linux/macOS 本地套接字）。请在客户端为此 MCP 服务放行所需资源，或经授权用客户端支持的方式在本机沙箱外运行此服务，然后重启该服务。仅支持远程 MCP 的客户端需改用支持本地 stdio 的客户端。
-        4. 能列出工具时，可调用 discover_instances 检查是否发现桌面，再调用 desktop_status 验证接入。若有多个实例，先用 inspect_instance 核对工程路径，再用 select_instance 选择目标。
-
-        客户端 JSON 配置
-        """;
+    private static string McpConnectionNotes => Strings.McpGuide;
 
     private async void CopyMcpInfo(object? sender, RoutedEventArgs e) =>
-        await CopyMcpTextAsync($"{McpConnectionNotes}\n\n{DesktopAccess.Instance.ConnectionInfo}", "已复制 MCP 接入信息");
+        await CopyMcpTextAsync($"{McpConnectionNotes}\n\n{DesktopAccess.Instance.ConnectionInfo}", Strings.MCPSetupCopied);
 
     private async void CopyMcpJson(object? sender, RoutedEventArgs e) =>
-        await CopyMcpTextAsync(DesktopAccess.Instance.ConnectionInfo, "已复制 MCP JSON 配置");
+        await CopyMcpTextAsync(DesktopAccess.Instance.ConnectionInfo, Strings.MCPJSONCopied);
 
     private async Task CopyMcpTextAsync(string text, string successTitle)
     {
         try
         {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException("剪贴板不可用");
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException(Strings.ClipboardUnavailable);
             await clipboard.SetTextAsync(text);
             NotificationService.Show(successTitle, "");
         }
-        catch (Exception ex) { NotificationService.Show("复制失败", ex.Message, NotificationType.Warning); }
+        catch (Exception ex) { NotificationService.Show(Strings.ClipboardCopyFailed, ex.Message, NotificationType.Warning); }
     }
 
     private void ShowSymbolCopyMenu(object? sender, ContextRequestedEventArgs e)
@@ -145,12 +137,12 @@ public partial class SettingView : UserControl
 
         try
         {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException("当前窗口无法访问剪贴板。");
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException(Strings.ClipboardUnavailableForThisWindow);
             await clipboard.SetTextAsync(text);
         }
         catch (Exception ex)
         {
-            NotificationService.Show("复制失败", ex.Message, NotificationType.Warning);
+            NotificationService.Show(Strings.ClipboardCopyFailed, ex.Message, NotificationType.Warning);
         }
     }
 

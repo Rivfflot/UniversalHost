@@ -10,13 +10,6 @@ namespace UniversalHost.Views.Controls;
 // 日期仍由原生 DatePicker 选择；使用适合紧凑数字日期的占位文字和显示比例。
 public sealed class LogDatePicker : DatePicker
 {
-    public LogDatePicker()
-    {
-        Resources["StringDatePickerYearText"] = "年";
-        Resources["StringDatePickerMonthText"] = "月";
-        Resources["StringDatePickerDayText"] = "日";
-    }
-
     protected override Type StyleKeyOverride => typeof(DatePicker);
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)

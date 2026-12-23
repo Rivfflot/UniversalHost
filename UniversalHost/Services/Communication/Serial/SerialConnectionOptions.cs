@@ -2,6 +2,7 @@ using System;
 using System.IO.Ports;
 using UniversalHost.Models;
 using UniversalHost.Models.Communication;
+using UniversalHost.Models.ProjectConfiguration;
 
 namespace UniversalHost.Services.Communication.Serial;
 
@@ -38,14 +39,14 @@ public sealed class SerialConnectionOptions
         HasLocalEcho = config.HasLocalEcho;
         TimeoutMilliseconds = config.TimeoutMilliseconds;
         if (string.IsNullOrWhiteSpace(PortName))
-            throw new InvalidOperationException("请先选择串口");
+            throw new InvalidOperationException(Strings.SelectASerialPortFirst);
         if (BaudRate <= 0 || TimeoutMilliseconds <= 0)
-            throw new InvalidOperationException("串口波特率和接收超时必须大于 0");
+            throw new InvalidOperationException(Strings.BaudRateAndReceiveTimeoutMust);
         if (!Enum.IsDefined(Parity) || !Enum.IsDefined(StopBits) || StopBits == StopBits.None ||
             !Enum.IsDefined(DuplexMode) || !Enum.IsDefined(DirectionControl))
-            throw new InvalidOperationException("串口校验位、停止位或双工配置无效");
+            throw new InvalidOperationException(Strings.InvalidSerialOptions);
         if (DuplexMode == SerialDuplexMode.FullDuplex && DirectionControl != SerialDirectionControl.Automatic)
-            throw new InvalidOperationException("RTS 收发方向控制仅适用于半双工串口");
+            throw new InvalidOperationException(Strings.RTSDirectionControlRequiresHalfDuplex);
     }
 
     public TimeSpan GetTransmissionTime(int wireBytes) =>

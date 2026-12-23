@@ -4,7 +4,10 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
+using UniversalHost.Services.Localization;
+using UniversalHost.Services.ProjectFiles;
 
 namespace UniversalHost.ViewModels.Tools;
 
@@ -14,8 +17,15 @@ public sealed class SymbolNumberInputViewModel : ReactiveObject
     private readonly Action _changed;
     public long Minimum { get; }
     public long Maximum { get; }
-    public string Label { get; }
-    public string Hint { get; }
+    private readonly SymbolSelectionService.InputLabel _label;
+    public string Label => _label.Text;
+    public string Hint => Strings.AllowedRange(Minimum, Maximum);
+
+    internal void RefreshLabel()
+    {
+        this.RaisePropertyChanged(nameof(Label));
+        this.RaisePropertyChanged(nameof(Hint));
+    }
     public long? Value
     {
         get => _value;
@@ -26,13 +36,12 @@ public sealed class SymbolNumberInputViewModel : ReactiveObject
             _changed();
         }
     }
-    public SymbolNumberInputViewModel(long value, long minimum, long maximum, string label, Action changed)
+    public SymbolNumberInputViewModel(long value, long minimum, long maximum, SymbolSelectionService.InputLabel label, Action changed)
     {
         _value = value;
         Minimum = minimum;
         Maximum = maximum;
-        Label = label;
-        Hint = $"允许范围：{minimum} ～ {maximum}";
+        _label = label;
         _changed = changed;
     }
 }
@@ -74,7 +83,14 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
         _settings = ProjectSaveService.Instance.Settings;
         Refresh();
         symbol.PropertyChanged += SymbolChanged;
+        Loc.Changed += RefreshLanguage;
     }
+
+    private void RefreshLanguage()
+    {
+        foreach (var input in Inputs) input.RefreshLabel();
+    }
+
     private void SymbolChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!_applying && e.PropertyName is nameof(UserSymbolInfo.InputKind) or nameof(UserSymbolInfo.MemberPath)
@@ -104,19 +120,23 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
         if (_applying || !CanEditInput || Inputs.Count == 0) return;
         if (Inputs.Any(input => !input.Value.HasValue || input.Value < input.Minimum || input.Value > input.Maximum))
         {
-            Error = "请填写全部数值，并核对每一项的允许范围。";
+            Error = Strings.EnterAllValuesAndCheckEach;
             return;
         }
         _applying = true;
         try
         {
-            if (!ReferenceEquals(_settings, ProjectSaveService.Instance.Settings)) throw new InvalidOperationException("工程已切换");
-            if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("请等待固件解析完成");
+            if (!ReferenceEquals(_settings, ProjectSaveService.Instance.Settings)) throw new InvalidOperationException(Strings.ProjectChanged);
+            if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException(Strings.WaitForFirmware);
             SymbolSelectionService.ApplyInput(_settings.DeviceConfig, _symbol, Kind, Inputs.Select(input => input.Value!.Value).ToArray());
             Error = "";
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { _applying = false; }
     }
-    public void Dispose() => _symbol.PropertyChanged -= SymbolChanged;
+    public void Dispose()
+    {
+        Loc.Changed -= RefreshLanguage;
+        _symbol.PropertyChanged -= SymbolChanged;
+    }
 }

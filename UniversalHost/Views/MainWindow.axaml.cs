@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -8,7 +9,9 @@ using Dock.Avalonia.Controls;
 using ReactiveUI;
 using ReactiveUI.Avalonia;
 using ReactiveUI.Primitives;
+using UniversalHost.Local;
 using UniversalHost.Services;
+using UniversalHost.Services.Localization;
 using UniversalHost.ViewModels;
 using UniversalHost.ViewModels.Windows;
 using UniversalHost.Views.Windows;
@@ -20,6 +23,9 @@ namespace UniversalHost.Views
 {
     public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
     {
+        public static FuncValueConverter<object, bool> CanRenameTab { get; } =
+            new(item => item is global::Dock.Model.ReactiveUI.Controls.DocumentDock tab && DockFactory.FixedTitle(tab.Id) == null);
+
         private static readonly Geometry MaximizeIcon = Geometry.Parse("M1,1 H11 V11 H1 Z");
         private static readonly Geometry RestoreIcon = Geometry.Parse("M1,4 H8 V11 H1 Z M4,4 V1 H11 V8 H8");
 
@@ -27,6 +33,7 @@ namespace UniversalHost.Views
         {
             InitializeComponent();
             UpdateMaximizeButton();
+            UpdateLanguageSelection(LocalUserFiles.Settings.Language);
             MainMenu.AddHandler(PointerPressedEvent, OnWindowDragPressed, RoutingStrategies.Tunnel);
             AddHandler(PointerReleasedEvent, OpenMdiContextMenu, RoutingStrategies.Tunnel);
 
@@ -41,7 +48,7 @@ namespace UniversalHost.Views
                 Padding = new Thickness(0)
             };
             DockPanel.SetDock(randomDataMenuItem, Avalonia.Controls.Dock.Right);
-            ToolTip.SetTip(randomDataMenuItem, "测试");
+            ToolTip.SetTip(randomDataMenuItem, Strings.Test);
             ToolTip.SetShowOnDisabled(randomDataMenuItem, true);
             randomDataMenuItem.Bind(MenuItem.CommandProperty,
                 new Binding(nameof(MainWindowViewModel.ToggleRandomDataCommand)));
@@ -76,6 +83,27 @@ namespace UniversalHost.Views
             });
         }
 
+        private void UpdateLanguageSelection(string language)
+        {
+            ChineseLanguage.Classes.Set("current-language", language == "zh-CN");
+            EnglishLanguage.Classes.Set("current-language", language == "en-US");
+            SystemLanguage.Classes.Set("current-language", language is not ("zh-CN" or "en-US"));
+        }
+
+        private async void OnLanguageClick(object? sender, RoutedEventArgs e)
+        {
+            if (sender is not MenuItem { Tag: string language }) return;
+            Loc.Apply(language);
+            UpdateLanguageSelection(language);
+            UpdateMaximizeButton();
+            LocalUserFiles.Settings.Language = language;
+            try { await LocalUserFiles.SaveSettingsAsync(); }
+            catch (System.Exception ex)
+            {
+                NotificationService.Show(Strings.SaveLanguageFailed, ex.Message, NotificationType.Warning);
+            }
+        }
+
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
         {
             base.OnPropertyChanged(change);
@@ -86,7 +114,7 @@ namespace UniversalHost.Views
         private void UpdateMaximizeButton()
         {
             bool maximized = WindowState == WindowState.Maximized;
-            string label = maximized ? "还原" : "最大化";
+            string label = maximized ? Strings.Restore : Strings.Maximize;
             MaximizeGlyph.Data = maximized ? RestoreIcon : MaximizeIcon;
             ToolTip.SetTip(MaximizeButton, label);
             Avalonia.Automation.AutomationProperties.SetName(MaximizeButton, label);

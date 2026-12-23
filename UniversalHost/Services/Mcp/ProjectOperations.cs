@@ -10,11 +10,13 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication.Serial;
 using UniversalHost.Services.Logging;
+using UniversalHost.Services.ProjectFiles;
 using UniversalHost.Symbols;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.Mcp;
 
 internal sealed partial class DesktopOperations
 {

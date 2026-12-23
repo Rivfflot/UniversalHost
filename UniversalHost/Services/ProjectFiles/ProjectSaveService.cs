@@ -18,8 +18,11 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
+using UniversalHost.Services.Logging;
+using UniversalHost.Services.Mcp;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.ProjectFiles;
 
 public partial class GlobalStatus : ReactiveObject
 {
@@ -292,16 +295,16 @@ public class ProjectSaveService : ReactiveObject
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            throw new FileNotFoundException($"找不到工程文件，请确认文件位置：{path}", path, ex);
+            throw new FileNotFoundException(Strings.ProjectFileNotFound(path), path, ex);
         }
     }
 
     private static LoadedProject ReadProjectEntries(ZipArchive archive)
     {
         var settings = ReadJsonEntry<ProjectSettings>(archive.GetEntry(SettingsEntryName))
-            ?? throw new InvalidDataException("读取设置错误");
+            ?? throw new InvalidDataException(Strings.CannotReadSettings);
         if (settings.MonitorConfig == null)
-            throw new InvalidDataException("工程缺少监控设置。");
+            throw new InvalidDataException(Strings.MonitoringSettingsMissing);
         settings.MonitorConfig.ValidateChannels();
         var context = ReadJsonEntry<DockableRegistry.ContextSaveClass>(archive.GetEntry(ContextEntryName));
 
@@ -476,14 +479,14 @@ public static class DataSaveService
                 TemporaryFile.TryDelete(temporary, LogModule.Monitoring, "清理监控 CSV 临时文件失败 {Path}");
             }
         }
-        if (files.Count == 0 && failures.Count == 0) throw new InvalidOperationException("暂无采样数据");
+        if (files.Count == 0 && failures.Count == 0) throw new InvalidOperationException(Strings.NoSamplesAvailable);
         return new(files.ToArray(), failures.ToArray());
     }
 
     private static void WriteCsv(IReadOnlyList<SymbolRuntime> runtimes, string savePath)
     {
         int maxLen = runtimes.Count == 0 ? 0 : runtimes.Max(runtime => runtime.SampleHistory.Count);
-        if (maxLen == 0) throw new InvalidOperationException("暂无采样数据");
+        if (maxLen == 0) throw new InvalidOperationException(Strings.NoSamplesAvailable);
         var columns = runtimes.Select(runtime => CreateCsvColumn(runtime.SampleHistory)).ToArray();
         using var writer = CsvWriter.ToFile(savePath);
         foreach (var runtime in runtimes)

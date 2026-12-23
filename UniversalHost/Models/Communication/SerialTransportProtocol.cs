@@ -32,10 +32,10 @@ public static class SerialTransportProtocol
         {
             if (packet.Length < 5 || packet.Length > ushort.MaxValue + 4 ||
                 BinaryPrimitives.ReadUInt16LittleEndian(packet) != packet.Length - 4)
-                throw new ArgumentException("串口每帧必须包含一个完整 XCP 包", nameof(packet));
+                throw new ArgumentException(Strings.EachSerialFrameMustContainExactly, nameof(packet));
             rawLength = packet.Length + 3;
             if (rawBuffer.Length < rawLength)
-                throw new ArgumentException("串口原始帧缓存不足", nameof(rawBuffer));
+                throw new ArgumentException(Strings.RawSerialFrameBufferIsToo, nameof(rawBuffer));
             rawBuffer[0] = (byte)SerialProtocol.Xcp;
             packet.CopyTo(rawBuffer[1..]);
             BinaryPrimitives.WriteUInt16BigEndian(rawBuffer.Slice(rawLength - 2, 2),
@@ -44,17 +44,17 @@ public static class SerialTransportProtocol
         else if (protocol == SerialProtocol.Iap)
         {
             if (!TryValidate(packet, protocol, out _, out _))
-                throw new ArgumentException("串口 IAP 包长度或 CRC16 无效", nameof(packet));
+                throw new ArgumentException(Strings.InvalidSerialIapPacket, nameof(packet));
             rawLength = packet.Length;
             if (rawBuffer.Length < rawLength)
-                throw new ArgumentException("串口原始帧缓存不足", nameof(rawBuffer));
+                throw new ArgumentException(Strings.RawSerialFrameBufferIsToo, nameof(rawBuffer));
             packet.CopyTo(rawBuffer);
         }
         else
             throw new ArgumentOutOfRangeException(nameof(protocol));
 
         if (wireBuffer.Length < GetMaxWireLength(rawLength))
-            throw new ArgumentException("串口线上帧缓存不足", nameof(wireBuffer));
+            throw new ArgumentException(Strings.EncodedSerialFrameBufferIsToo, nameof(wireBuffer));
         int length = Cobs.Encode(rawBuffer[..rawLength], wireBuffer);
         wireBuffer[length] = 0;
         return length + 1;

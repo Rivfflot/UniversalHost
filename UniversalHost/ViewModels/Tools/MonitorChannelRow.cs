@@ -1,6 +1,7 @@
 using ReactiveUI;
 using ReactiveUI.SourceGenerators;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 
 namespace UniversalHost.ViewModels.Tools;
 
@@ -17,7 +18,8 @@ public partial class MonitorChannelRow : ReactiveObject
 
     public ushort ChannelId => Channel?.ChannelId ?? 0;
     public ushort? FilterId => Channel?.ChannelId;
-    public string Label => Channel?.Label ?? "全部通道";
+    public string Label => Channel?.Label ?? Strings.AllChannels;
+    internal void RefreshLabel() => this.RaisePropertyChanged(nameof(Label));
     public bool CanDelete => ChannelId != 0;
 
     private decimal? _appliedSamples;

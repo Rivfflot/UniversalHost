@@ -6,5 +6,5 @@ public static class AppInfo
 {
     public static string Version { get; } = typeof(AppInfo).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-        .InformationalVersion.Split('+')[0] ?? "未知";
+        .InformationalVersion.Split('+')[0] ?? Strings.Unknown;
 }

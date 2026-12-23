@@ -1,21 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UseAppHost>true</UseAppHost>
   </PropertyGroup>
   <Import Project="../build/Versions.props" />
   <ItemGroup>
-    <Compile Include="../shared/ProjectMetadata.cs" Link="Contracts/ProjectMetadata.cs" />
-    <Compile Include="../shared/ProjectConversionResult.cs" Link="Contracts/ProjectConversionResult.cs" />
-    <Compile Include="../UniversalHost/Services/ProjectFiles/ProjectFilePathService.cs" Link="Contracts/ProjectFilePathService.cs" />
+    <ProjectReference Include="../UniversalHost.Localization/UniversalHost.Localization.csproj" />
     <ProjectReference Include="../UniversalHost.Symbols/UniversalHost.Symbols.csproj" />
   </ItemGroup>
-  <Target Name="GetDesktopToolFiles" Returns="@(_ToolFiles)">
-    <ItemGroup>
-      <_ToolFiles Include="$(TargetDir)*" Exclude="$(TargetDir)*.pdb" />
-    </ItemGroup>
-  </Target>
 </Project>

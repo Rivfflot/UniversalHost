@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Localization;
 
 public sealed record Documentation(
     string Title,
@@ -13,8 +13,10 @@ public sealed record DocumentationBlock(
     string? ListMarker = null,
     IReadOnlyList<IReadOnlyList<DocumentationCell>>? TableRows = null);
 
-public sealed record DocumentationInline(string Text, bool IsCode = false);
+public sealed record DocumentationInline(string Text, bool IsCode = false, bool IsBold = false);
 
 public sealed record DocumentationCell(IReadOnlyList<DocumentationInline> Inlines);
 
 public sealed record DocumentationHeading(int BlockIndex, string Title, int Level);
+
+public enum DocumentationTopic { UserGuide, Shortcuts }

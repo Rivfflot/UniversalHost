@@ -6,7 +6,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Models.Communication;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication.Serial;
+using UniversalHost.Services.ProjectFiles;
 using static UniversalHost.Models.Communication.IapProtocol;
 
 namespace UniversalHost.Services.Communication;
@@ -71,7 +73,7 @@ public class IapService
             // 连接的 UDP socket 只接收配置的远端 IP/端口，隔离其他发送端。
             CommunicationMode.UDP => new UdpService(localAddress, localPort, remoteAddress, remotePort),
             CommunicationMode.Serial => new SerialTransportService(_serialOptions!, SerialProtocol.Iap),
-            _ => throw new NotSupportedException("不支持该 IAP 通信模式")
+            _ => throw new NotSupportedException(Strings.UnsupportedIapTransport)
         });
     }
 
@@ -91,32 +93,32 @@ public class IapService
     {
         ct.ThrowIfCancellationRequested();
         ValidateTimeouts();
-        Report("读取文件", 0);
+        Report(Strings.ReadingFile, 0);
         _protocol.ReadFile();
         ct.ThrowIfCancellationRequested();
         _progress.Report(2);
 
         // 空 BIN 等文件错误在建立通信前拒绝。
         await using var comm = _createCommService();
-        Report("等待就绪", 2);
+        Report(Strings.WaitingForDevice, 2);
         await RunRequestAsync(comm, Stage.Handshake, _config.WaitForHandshakeTimeoutSeconds, ct);
         _progress.Report(4);
 
-        Report("发送信息", 4);
+        Report(Strings.SendingMetadata, 4);
         await RunRequestAsync(comm, Stage.SendInformation, null, ct,
             _retryTimes, _receiveTimeout);
         _progress.Report(6);
 
         if (_protocol.IsFlashPerFrame)
         {
-            Report("擦除目标", 6);
+            Report(Strings.ErasingTarget, 6);
             await RunRequestAsync(comm, Stage.StartErase, _config.WaitForEraseTimeoutSeconds, ct);
         }
 
         // 逐帧模式发送时同时写入，占 40%；整体模式仅传输数据，占 30%。
         double sendStart = _protocol.IsFlashPerFrame ? 41 : 6;
         double sendEnd = _protocol.IsFlashPerFrame ? 81 : 36;
-        Report("发送数据 0%", sendStart);
+        Report(Strings.SendingData0, sendStart);
         int sentPercent = 0;
         for (uint frameIndex = 0; frameIndex < _protocol.FrameNum; frameIndex++)
         {
@@ -127,29 +129,29 @@ public class IapService
             {
                 bool logProgress = percent / 10 > sentPercent / 10;
                 sentPercent = percent;
-                Report($"发送数据 {percent}%", sendStart + (sendEnd - sendStart) * (frameIndex + 1) / _protocol.FrameNum, logProgress);
+                Report(Strings.SendingData(percent), sendStart + (sendEnd - sendStart) * (frameIndex + 1) / _protocol.FrameNum, logProgress);
             }
         }
 
-        Report("确认接收", sendEnd);
+        Report(Strings.ConfirmingReceipt, sendEnd);
         await RunRequestAsync(comm, Stage.SendComplete, null, ct,
             _retryTimes, _receiveTimeout);
         _progress.Report(sendEnd + 3);
 
         if (!_protocol.IsFlashPerFrame)
         {
-            Report("擦除目标", 39);
+            Report(Strings.ErasingTarget, 39);
             await RunRequestAsync(comm, Stage.StartErase, _config.WaitForEraseTimeoutSeconds, ct);
-            Report("写入目标", 64);
+            Report(Strings.WritingTarget, 64);
             await RunRequestAsync(comm, Stage.StartWrite, _config.WaitForWriteTimeoutSeconds, ct);
         }
 
-        Report("校验目标", 84);
+        Report(Strings.VerifyingTarget, 84);
         await RunRequestAsync(comm, Stage.StartCheck, _config.WaitForCheckTimeoutSeconds, ct);
-        Report("等待重启", 95);
+        Report(Strings.WaitingForRestart, 95);
         await RunRequestAsync(comm, Stage.Reboot, _config.WaitForRebootTimeoutSeconds, ct);
         // 只有本次所有前序请求成功，且收到 APP 就绪 ACK，才完成升级。
-        Report("升级完成", 100);
+        Report(Strings.UpdateComplete, 100);
     }
 
     private void ValidateTimeouts()
@@ -160,7 +162,7 @@ public class IapService
             _config.WaitForWriteTimeoutSeconds == 0 ||
             _config.WaitForCheckTimeoutSeconds == 0 ||
             _config.WaitForRebootTimeoutSeconds == 0)
-            throw new InvalidOperationException("IAP 通信接收超时及各阶段超时必须大于 0");
+            throw new InvalidOperationException(Strings.AllIAPReceiveAndStageTimeouts);
     }
 
     private void Report(string stage, double progress, bool logProgress = true)
@@ -174,19 +176,19 @@ public class IapService
     private void ReportOperationProgress(Stage stage, byte percent, ref int loggedPercent, bool logProgress = true)
     {
         // 将当前操作的百分比映射到总进度；逐帧写入在发送数据前擦除。
-        var (text, start, end) = stage switch
+        var (label, start, end) = stage switch
         {
-            Stage.StartErase when _protocol.IsFlashPerFrame => ("擦除目标", 6.0, 41.0),
-            Stage.StartErase => ("擦除目标", 39.0, 64.0),
-            Stage.StartWrite => ("写入目标", 64.0, 84.0),
-            Stage.StartCheck => ("校验目标", 84.0, 95.0),
+            Stage.StartErase when _protocol.IsFlashPerFrame => (Strings.ErasingTarget, 6.0, 41.0),
+            Stage.StartErase => (Strings.ErasingTarget, 39.0, 64.0),
+            Stage.StartWrite => (Strings.WritingTarget, 64.0, 84.0),
+            Stage.StartCheck => (Strings.VerifyingTarget, 84.0, 95.0),
             _ => throw new ArgumentOutOfRangeException(nameof(stage))
         };
         // 界面仍按实际进度刷新；设备进度每个 10% 区间只记录一次，成功 ACK 补齐进度时不记录。
         bool shouldLog = logProgress && percent / 10 > loggedPercent / 10;
         if (shouldLog)
             loggedPercent = percent;
-        Report($"{text} {percent}%", start + (end - start) * percent / 100.0, shouldLog);
+        Report($"{label} {percent}%", start + (end - start) * percent / 100.0, shouldLog);
     }
 
     // retryTimes 为 null 时按阶段期限等待；擦除、写入、校验仅在有效进度超过历史最大值时延长期限。
@@ -227,7 +229,7 @@ public class IapService
             if (attempts == 0 || sw.Elapsed >= nextSendTime)
             {
                 if (retryTimes.HasValue && attempts >= retryTimes.Value + 1)
-                    throw new TimeoutException($"IAP 阶段 {stage}，帧号 {frameIndex}，超过重试次数（{retryTimes} 次重试）");
+                    throw new TimeoutException(Strings.IapRetryLimit(stage, frameIndex, retryTimes));
                 // 每次重发完全相同的请求，不因迟到、无关 ACK 或进度帧改变发送节奏。
                 nextSendTime = sw.Elapsed + interval;
                 // 每次 I/O 按当前截止时间设置取消预算，避免旧阶段定时器在进度延长期限后取消等待。
@@ -325,8 +327,8 @@ public class IapService
 
         ct.ThrowIfCancellationRequested();
         if (highestProgress > 0)
-            throw new TimeoutException($"IAP 阶段 {stage}，无进展超时（{timeoutSeconds} 秒，最高进度 {highestProgress}%）");
-        throw new TimeoutException($"IAP 阶段 {stage}，帧号 {frameIndex}，等待应答超时（{timeoutSeconds} 秒）");
+            throw new TimeoutException(Strings.IapProgressTimeout(stage, timeoutSeconds, highestProgress));
+        throw new TimeoutException(Strings.IapFrameTimeout(stage, frameIndex, timeoutSeconds));
     }
 
     private bool HasMatchingAcknowledgement(Stage stage, uint frameIndex, int receivedLength, out byte? highestProgress)

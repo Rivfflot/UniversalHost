@@ -119,7 +119,7 @@ public static class Crc
             }
             else
             {
-                throw new IndexOutOfRangeException("CRC16 输入数据无效或长度超出范围");
+                throw new IndexOutOfRangeException(Strings.InvalidCRC16InputOrLengthOut);
             }
         }
     }

@@ -71,7 +71,7 @@ public partial class UserSymbolInfo : SymbolInfo
     }
     [JsonIgnore]
     public uint ActualAddress => Mode == AccessMode.Automatic
-        ? checked((uint)(Access?.Address ?? throw new InvalidOperationException("自动变量没有保存的解析地址")))
+        ? checked((uint)(Access?.Address ?? throw new InvalidOperationException(Strings.NoResolvedAddressSavedForThis)))
         : checked(Address + Offset);
     [Reactive] private AccessMode _mode = AccessMode.Manual;
     [Reactive] private string _memberPath = string.Empty;
@@ -97,8 +97,8 @@ public partial class UserSymbolInfo : SymbolInfo
         get
         {
             try { return $"0x{ActualAddress:X8}"; }
-            catch (OverflowException) { return "地址溢出"; }
-            catch (InvalidOperationException) { return "缺少解析地址"; }
+            catch (OverflowException) { return Strings.AddressOverflow; }
+            catch (InvalidOperationException) { return Strings.MissingResolvedAddress; }
         }
     }
 

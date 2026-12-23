@@ -20,12 +20,12 @@ internal class FaultRecord
     {
         if (packet.Length < 50)
         {
-            throw new ArgumentException("故障录波 Header长度错误");
+            throw new ArgumentException(Strings.InvalidFaultRecordHeaderLength);
         }
         var magic = BinaryPrimitives.ReadUInt32LittleEndian(packet[0..4]);
         if (magic != 0x52454344)
         {
-            throw new Exception("故障录波 Header Magic错误");
+            throw new Exception(Strings.InvalidFaultRecordHeaderSignature);
         }
         ChannelNum = BinaryPrimitives.ReadUInt16LittleEndian(packet[4..6]);
         SampleRate = BinaryPrimitives.ReadUInt32LittleEndian(packet[6..10]);

@@ -3,7 +3,7 @@
 			 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 			 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 			 xmlns:vm="using:UniversalHost.ViewModels.Tools"
-			 xmlns:services="clr-namespace:UniversalHost.Services"
+			 xmlns:project="using:UniversalHost.Services.ProjectFiles"
 			 mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="110"
 			 MinHeight="110"
 
@@ -16,21 +16,21 @@
 		Orientation="Vertical">
 
 		<!--  文件路径  -->
-		<StackPanel Orientation="Horizontal">
+		<Grid ColumnDefinitions="Auto,*">
 			<Button
 				Margin="0"
 				Command="{Binding SelectIapFileCommand}"
 				CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
-				Content="选择文件" />
+				Content="{DynamicResource L.ChooseFile}" />
 
 			<TextBox
 				IsReadOnly="False"
 				Loaded="ShowIapFilePathEnd"
 				TextChanged="ShowIapFilePathEnd"
-				Width="272"
-				ToolTip.Tip="支持绝对路径或相对 .uhprj 所在目录的路径，例如 .\BOOT.bin。"
-				Text="{Binding Source={x:Static services:ProjectSaveService.Instance},Path=Settings.IapConfig.IapFilePath}" />
-		</StackPanel>
+				Grid.Column="1" MinWidth="0"
+				ToolTip.Tip="{DynamicResource L.IapFilePathHint}"
+				Text="{Binding Source={x:Static project:ProjectSaveService.Instance},Path=Settings.IapConfig.IapFilePath}" />
+		</Grid>
 		<!--  进度信息  -->
 		<TextBlock
 			Margin="0,2"
@@ -40,26 +40,25 @@
 			<Run Text="{Binding CurrentStage}" />
 		</TextBlock>
 		<!--  启停按钮和进度条  -->
-		<StackPanel Orientation="Horizontal">
+		<Grid ColumnDefinitions="Auto,Auto,*">
 			<Button
 				Margin="0"
 				Command="{Binding StartIapCommand}"
-				Content="开始升级" />
+				Content="{DynamicResource L.StartUpdate}" />
 
 			<Button
 				Margin="1,0,0,0"
-				Command="{Binding CancelIapCommand}"
-				Content="取消" />
+				Grid.Column="1" Command="{Binding CancelIapCommand}"
+				Content="{DynamicResource L.Cancel}" />
 
 			<!--  进度条  -->
 			<ProgressBar
 				Margin="1,0,0,0"
 				Height="25"
 				Maximum="100"
-				HorizontalAlignment="Left"
+				Grid.Column="2"
 				Minimum="0"
-				Width="222"
 				Value="{Binding IapProgressBar}" />
-		</StackPanel>
+		</Grid>
 	</StackPanel>
 </UserControl>

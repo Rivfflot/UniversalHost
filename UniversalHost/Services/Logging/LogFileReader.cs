@@ -127,7 +127,7 @@ public static class LogFileReader
                 !root.TryGetProperty("Level", out var level) || level.ValueKind != JsonValueKind.String)
                 return null;
             string message = GetString(root, "RenderedMessage") ?? GetString(root, "MessageTemplate") ?? "";
-            string module = "(未指定)";
+            string module = Strings.Unspecified;
             if (root.TryGetProperty("Properties", out var properties) && properties.ValueKind == JsonValueKind.Object)
                 module = GetString(properties, "SourceContext") ?? module;
             return new(id, lineNumber, timestamp, level.GetString()!, module, message, json);

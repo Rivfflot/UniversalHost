@@ -11,7 +11,10 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Models.Communication;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication.Serial;
+using UniversalHost.Services.Logging;
+using UniversalHost.Services.ProjectFiles;
 using static UniversalHost.Models.Communication.XcpProtocol;
 
 namespace UniversalHost.Services.Communication;
@@ -33,14 +36,14 @@ public static class XcpService
 
     public static async Task ConnectAsync()
     {
-        if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("请等待固件解析完成后再连接设备");
+        if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException(Strings.WaitForFirmwareParsingToFinish);
         // 重复入口立即拒绝，不能排队后清理另一个入口刚建立的连接。
         if (!await ClientGate.WaitAsync(0))
-            throw new InvalidOperationException("设备连接正在建立或清理，请稍后再试");
+            throw new InvalidOperationException(Strings.ConnectionInProgressOrClosingTry);
         try
         {
             if (Client != null)
-                throw new InvalidOperationException("设备连接尚未关闭，请先断开连接");
+                throw new InvalidOperationException(Strings.DisconnectTheCurrentDeviceFirst);
             var settings = ProjectSaveService.Instance.Settings;
             Client = await Task.Run(() => new XcpClient(settings));
             try
@@ -287,7 +290,7 @@ public class XcpClient : IAsyncDisposable
         _timeoutMs = mode == CommunicationMode.Serial
             ? _serialOptions!.TimeoutMilliseconds : settings.UdpConfig.TimeoutMilliseconds;
         if (_timeoutMs <= 0)
-            throw new InvalidOperationException("XCP 通信超时必须大于 0");
+            throw new InvalidOperationException(Strings.XCPTimeoutMustBePositive);
         _session = CommunicationSessionCoordinator.AcquireXcp(mode, _serialOptions);
         try
         {
@@ -298,7 +301,7 @@ public class XcpClient : IAsyncDisposable
                     receiveBufferSize: 4 * 1024 * 1024),
                 CommunicationMode.Serial => new SerialTransportService(_serialOptions!, SerialProtocol.Xcp,
                     ReceiveStatistics.RecordMalformedDatagram),
-                _ => throw new NotSupportedException("不支持该 XCP 通信模式")
+                _ => throw new NotSupportedException(Strings.UnsupportedXCPTransport)
             });
         }
         catch
@@ -314,7 +317,7 @@ public class XcpClient : IAsyncDisposable
     public async Task ConnectAsync()
     {
         if (Interlocked.Exchange(ref _started, 1) != 0)
-            throw new InvalidOperationException("XCP 会话不能重复连接");
+            throw new InvalidOperationException(Strings.XCPSessionAlreadyConnected);
         try
         {
             _txTask = Task.Run(() => RunLoopAsync(SenderLoop));
@@ -337,7 +340,7 @@ public class XcpClient : IAsyncDisposable
     public async Task DisconnectAsync()
     {
         if (Interlocked.Exchange(ref _disconnecting, 1) != 0)
-            throw new InvalidOperationException("XCP 会话正在断开");
+            throw new InvalidOperationException(Strings.XCPDisconnecting);
         try
         {
             if (_heartbeatTask != null)
@@ -398,7 +401,7 @@ public class XcpClient : IAsyncDisposable
             }
             catch (TimeoutException ex)
             {
-                throw new TimeoutException($"XCP {typeof(TCommand).Name} (CTR={ctr}) 响应超时（{responseTimeout.TotalMilliseconds:F0} ms）。", ex);
+                throw new TimeoutException(Strings.XCPCTRTimedOutAfterMs(typeof(TCommand).Name, ctr, responseTimeout.TotalMilliseconds), ex);
             }
         }
         finally
@@ -491,7 +494,7 @@ public class XcpClient : IAsyncDisposable
     internal async Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols, IReadOnlyDictionary<Guid, string>? values,
         Action<Guid, bool>? trackWrite)
     {
-        if (!await _calibrationGate.WaitAsync(0)) throw new InvalidOperationException("已有标定批次正在执行");
+        if (!await _calibrationGate.WaitAsync(0)) throw new InvalidOperationException(Strings.CalibrationBatchAlreadyRunning);
         try
         {
             // Materialize and validate the WHOLE batch before the first request.
@@ -508,7 +511,7 @@ public class XcpClient : IAsyncDisposable
                     Data = item.Bytes
                 });
                 if (length > DeviceStatus.ConnectRes.MaxCtoLen)
-                    throw new InvalidOperationException($"{item.Runtime.Symbol.Name}: 标定帧超过设备 MAX_CTO");
+                    throw new InvalidOperationException(Strings.CalibrationFrameExceedsMAXCTO(item.Runtime.Symbol.Name));
             }
             int written = 0;
             foreach (var item in batch)
@@ -538,7 +541,7 @@ public class XcpClient : IAsyncDisposable
         try
         {
             if (Volatile.Read(ref _disconnecting) != 0 || _daqInput != null)
-                throw new InvalidOperationException("XCP 正在断开或监控已启动。");
+                throw new InvalidOperationException(Strings.XCPDisconnectingOrMonitoringAlreadyActive);
 
             var connection = DeviceStatus.ConnectRes;
             var layouts = await Task.Run(() =>
@@ -558,7 +561,7 @@ public class XcpClient : IAsyncDisposable
                 LogService.ForModule(LogModule.Monitoring).Information(
                     "串口 DAQ 接收建议预算 {Budget:F0} 字节/秒；各通道单帧上限 {FrameLengths}，事件频率由固件决定",
                     _serialOptions.SuggestedReceiveBytesPerSecond, string.Join("，", layouts.Select(layout =>
-                        $"{layout.ChannelId}: {XcpDaqLayout.GetFrameLength(layout.DtoLength, true)} 字节")));
+                        Strings.Bytes(layout.ChannelId, XcpDaqLayout.GetFrameLength(layout.DtoLength, true)))));
             }
 
             await ConfigureAndStartDaqAsync(layouts);
@@ -610,7 +613,7 @@ public class XcpClient : IAsyncDisposable
         catch (Exception ex)
         {
             var context = activeList == null ? channels : $"{activeList.ChannelId}（List {activeList.List}）";
-            var reason = $"通道 {context} 执行 {command} 失败：{ex.Message}";
+            var reason = Strings.ChannelFailedToExecute(context, command, ex.Message);
             if (_daqInput != null)
             {
                 try
@@ -618,13 +621,13 @@ public class XcpClient : IAsyncDisposable
                     await Daq.StopSynchAsync();
                     // START 超时后的迟到应答可能被 STOP 收到。用现有状态命令确认设备已停止。
                     if (ex is TimeoutException && (await Std.GetStatusAsync()).DaqRunning)
-                        throw new InvalidOperationException("GET_STATUS 返回 DAQ 仍在运行。");
+                        throw new InvalidOperationException(Strings.GETSTATUSReportsDAQStillRunning);
                 }
                 catch (Exception stopEx)
                 {
                     GlobalStatus.Instance.IsConnected = false;
                     throw new InvalidOperationException(
-                        $"{reason}；START_STOP_SYNCH (Stop All) 后设备停止未确认：{stopEx.Message}", ex);
+                        Strings.DeviceStopUnconfirmedAfterSTARTSTOP(reason, stopEx.Message), ex);
                 }
                 finally
                 {
@@ -639,7 +642,7 @@ public class XcpClient : IAsyncDisposable
                 try { await Daq.FreeDaqAsync(); }
                 catch (Exception cleanup)
                 {
-                    throw new InvalidOperationException($"{reason}；清理 FREE_DAQ 失败：{cleanup.Message}", ex);
+                    throw new InvalidOperationException(Strings.FREEDAQCleanupFailed(reason, cleanup.Message), ex);
                 }
             }
             throw new InvalidOperationException(reason, ex);
@@ -656,9 +659,9 @@ public class XcpClient : IAsyncDisposable
             try { await Daq.StopSynchAsync(); }
             catch (Exception ex)
             {
-                var context = _daqInput == null ? "设备" : $"通道 {_daqInput.Channels}";
+                var context = _daqInput == null ? Strings.Device : Strings.ChannelNumber(_daqInput.Channels);
                 throw new InvalidOperationException(
-                    $"{context} 的 START_STOP_SYNCH (Stop All) 失败，设备停止未确认：{ex.Message}", ex);
+                    Strings.STARTSTOPSYNCHStopAllFailed(context, ex.Message), ex);
             }
 
             await CloseDaqInputAsync();
@@ -877,7 +880,7 @@ public class XcpClient : IAsyncDisposable
         catch (Exception ex)
         {
             ReceiveStatistics.RecordParseError();
-            NotificationService.Show("DAQ解析错误", ex.Message, NotificationType.Warning);
+            NotificationService.Show(Strings.DAQParsingError, ex.Message, NotificationType.Warning);
             Debug.WriteLine(ex);
         }
     }
@@ -948,7 +951,7 @@ public class XcpClient : IAsyncDisposable
             }
             catch (Exception unknownEx)
             {
-                NotificationService.Show("设备断开", $"[心跳未知错误] 通信组件发生异常: {unknownEx.Message}", NotificationType.Error);
+                NotificationService.Show(Strings.DisconnectedTitle, Strings.UnexpectedHeartbeatError(unknownEx.Message), NotificationType.Error);
                 LogService.ForModule(LogModule.Xcp).Error(unknownEx, "[心跳未知错误] 通信组件发生异常: {Reason}", unknownEx.Message);
                 GlobalStatus.Instance.IsConnected = false;
                 break;
@@ -969,7 +972,7 @@ public class XcpClient : IAsyncDisposable
             }
             catch (Exception syncEx)
             {
-                NotificationService.Show("设备断开", $"设备连接超时, {syncEx.Message}", NotificationType.Error);
+                NotificationService.Show(Strings.DisconnectedTitle, Strings.DeviceConnectionTimedOut(syncEx.Message), NotificationType.Error);
                 LogService.ForModule(LogModule.Xcp).Error(syncEx, "[心跳错误] SYNCH 命令重新同步失败。下位机失联。{Reason}", syncEx.Message);
                 GlobalStatus.Instance.IsConnected = false;
                 break;

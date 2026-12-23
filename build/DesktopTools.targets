@@ -1,6 +1,6 @@
 <Project>
   <ItemGroup>
-    <DesktopTool Include="$(MSBuildThisFileDirectory)../UniversalHost.Agent/UniversalHost.Agent.csproj;$(MSBuildThisFileDirectory)../UniversalHost.ProjectConverter/UniversalHost.ProjectConverter.csproj" />
+    <DesktopTool Include="$(MSBuildThisFileDirectory)../UniversalHost.Agent/UniversalHost.Agent.csproj" />
   </ItemGroup>
 
   <Target Name="CopyDesktopTools" AfterTargets="Build">

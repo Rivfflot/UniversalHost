@@ -15,7 +15,9 @@ using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
+using UniversalHost.Services.ProjectFiles;
 using UniversalHost.ViewModels.Tools;
 
 namespace UniversalHost.ViewModels.Windows;
@@ -185,7 +187,7 @@ public partial class SelectWindowViewModel : ReactiveObject, IDisposable
         }
         else
         {
-            Debug.WriteLine($"ERROR: 找不到Dock {id}");
+            Debug.WriteLine(Strings.DockNotFound(id));
         }
         SelectionRefreshVersion++;
     }

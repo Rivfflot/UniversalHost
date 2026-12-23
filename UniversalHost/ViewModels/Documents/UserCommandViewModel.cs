@@ -9,8 +9,12 @@ using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
 using UniversalHost.Services.Communication;
+using UniversalHost.Services.Logging;
+using UniversalHost.Services.Mcp;
+using UniversalHost.Services.ProjectFiles;
 using UniversalHost.ViewModels.Windows;
 
 namespace UniversalHost.ViewModels.Documents;
@@ -82,12 +86,12 @@ public partial class UserCommandViewModel : ReactiveObject, IDisposable
         {
             await DesktopOperations.ExecuteUserCommandAsync(command, OperationSource.Ui);
             OperationContext.Ui("user_command_execute", "ok", LogModule.Xcp).Information("执行用户指令 {CommandId}", command.Id);
-            NotificationService.Show("指令下发成功", $"{command.Id} : {command.Name} 已成功执行", NotificationType.Success);
+            NotificationService.Show(Strings.CommandSent, Strings.ExecutedSuccessfully(command.Id, command.Name), NotificationType.Success);
         }
         catch (Exception ex)
         {
             OperationContext.Ui("user_command_execute", "failed", LogModule.Xcp).Warning("用户指令失败 {Reason}", ex.Message);
-            NotificationService.Show("指令下发失败", ex.Message, NotificationType.Error);
+            NotificationService.Show(Strings.CommandFailed, ex.Message, NotificationType.Error);
         }
     }
     [ReactiveCommand]

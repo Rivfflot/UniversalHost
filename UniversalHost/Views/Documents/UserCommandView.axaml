@@ -2,7 +2,7 @@
 			 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 			 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 			 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-			 xmlns:services="clr-namespace:UniversalHost.Services"
+			 xmlns:project="using:UniversalHost.Services.ProjectFiles"
 			 xmlns:vm="using:UniversalHost.ViewModels.Documents"
 			 x:DataType="vm:UserCommandViewModel"
 			 mc:Ignorable="d" d:DesignWidth="200" d:DesignHeight="200"
@@ -26,20 +26,20 @@
 	<StackPanel Orientation="Vertical">
 		<!--  顶部菜单栏  -->
 		<Menu Padding="0" Height="25" HorizontalAlignment="Left">
-			<MenuItem Header="🔽" Padding="1" ToolTip.Tip="选择显示列">
-				<CheckBox Content="指令码" IsChecked="{Binding IsIdVisible}"/>
-				<CheckBox Content="名称" IsChecked="{Binding IsNameVisible}"/>
+			<MenuItem Header="🔽" Padding="1" ToolTip.Tip="{DynamicResource L.ChooseColumns}">
+				<CheckBox Content="{DynamicResource L.Code}" IsChecked="{Binding IsIdVisible}"/>
+				<CheckBox Content="{DynamicResource L.Name}" IsChecked="{Binding IsNameVisible}"/>
 			</MenuItem>
 			<MenuItem
 			Header="➕"
 			Padding="1"
-			ToolTip.Tip="添加指令"
+			ToolTip.Tip="{DynamicResource L.AddCommand}"
 			Command="{Binding OpenAddDisplaySymbolWindowCommand}"
 			Cursor="Hand"/>
 		</Menu>
 		<!--  描述显示及编辑区域  -->
 		<TextBox
-		PlaceholderText="指令描述"
+		PlaceholderText="{DynamicResource L.CommandDescription}"
 		FontSize="12"
 		Text="{Binding SelectedUserCommand.Description}"
 		TextWrapping="Wrap"
@@ -68,13 +68,13 @@
 			<DataGrid.ContextMenu>
 				<ContextMenu>
 					<MenuItem
-					Header="添加指令"
+					Header="{DynamicResource L.AddCommand}"
 					Command="{Binding OpenAddDisplaySymbolWindowCommand}"/>
 					<MenuItem
-					Header="移除指令"
+					Header="{DynamicResource L.RemoveCommand}"
 					Command="{Binding RemoveSelectedCommandCommand}"/>
 					<MenuItem
-					Header="清空指令"
+					Header="{DynamicResource L.ClearCommands}"
 					Command="{Binding ClearSelectedCommandsCommand}"/>
 				</ContextMenu>
 			</DataGrid.ContextMenu>
@@ -91,15 +91,15 @@
 							Content="✅"
 							FontFamily="Apple Color Emoji, Noto Color Emoji"
 							HorizontalContentAlignment="Center"
-							ToolTip.Tip="执行"
+							ToolTip.Tip="{DynamicResource L.Run}"
 							Command="{Binding  $parent[UserControl].DataContext.ExecuteUserCommandCommand}"
 							CommandParameter="{Binding}"
-							IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}"/>
+							IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}"/>
 						</DataTemplate>
 					</DataGridTemplateColumn.CellTemplate>
 				</DataGridTemplateColumn>
 				<DataGridTextColumn
-				Header="指令"
+				Header="{DynamicResource L.Commands}"
 				Binding="{Binding IdHex}"
 				Width="Auto"
 				IsVisible="{Binding IsIdVisible}"
@@ -107,7 +107,7 @@
 				/>
 				<DataGridTextColumn
 				IsReadOnly="False"
-				Header="名称"
+				Header="{DynamicResource L.Name}"
 				Binding="{Binding Name}"
 				Width="Auto"
 				IsVisible="{Binding IsNameVisible}"

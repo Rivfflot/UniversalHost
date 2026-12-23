@@ -43,6 +43,7 @@ public static class DockableRegistry
     //FaultRecord tool
     public const string FaultRecordToolId = "FaultRecordTool";
     public static FaultRecordViewModel FaultRecordViewModel { get; } = new FaultRecordViewModel();
+
     public static void ClearAllDocuments()
     {
         foreach (var vm in GridMonitorDocuments.Values) vm.Dispose();

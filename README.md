@@ -1,87 +1,87 @@
 # UniversalHost
 
-基于 XCP 协议和自定义 IAP 协议的通用上位机工具。
+[简体中文](README.zh-CN.md) · English
 
-> 项目目前处于早期开发阶段，功能和接口可能会发生变化。
+A desktop application for monitoring, calibrating and updating embedded devices over XCP and a custom IAP protocol.
 
-## 项目简介
+> UniversalHost is in early development. Features and interfaces may change.
 
-UniversalHost 是面向嵌入式设备开发与调试的通用桌面上位机，集成实时数据监控、参数标定、故障录波上传和在线固件升级。通过 XCP 协议与 ELF/TI COFF 固件符号信息访问设备变量，通过自定义 IAP 协议完成固件升级，适用于日常调试、性能验证和设备维护。
+## Overview
 
-## 特性
+UniversalHost combines live monitoring, parameter calibration, fault recording retrieval and firmware updates. It uses XCP and symbols from ELF or TI COFF firmware to access device variables. The custom IAP protocol handles firmware updates during development, validation and maintenance.
 
-- **灵活的通信方式**：支持 UDP 和串口传输。全双工串口支持 XCP 数据监控、参数标定及 IAP 在线升级；半双工串口支持 IAP 在线升级。
-- **高吞吐采集与大容量曲线显示**：实测以 10 kHz 采样率采集每次 256 字节的数据不丢帧，同时流畅绘制 32 条曲线，每条曲线保留 100 万点历史数据。曲线采用环形缓冲区和多级极值索引，缩小视图时保留尖峰，放大后可查看原始采样点。
-- **基于符号的监控与标定**：从 `.elf`、`.axf`、`.out` 按真实格式读取符号和 DWARF 类型，支持 ARM 和 TI C28x COFF/EABI、结构体/联合体成员及多维数组下标。自动确定并锁定类型和存储位宽，保留明确的手动类型与偏移模式；标定发送前统一检查类型、地址、边界及整批重叠。设备已实现相应 XCP 功能时，无需修改下位机通信代码。
-- **多种数据观察方式**：提供曲线、表格和位监控视图，支持曲线缩放、坐标轴自动适应、最近采样点查询及双光标差值测量，便于观察波形、核对数值和排查状态位。
-- **通用在线升级流程**：基于自定义 IAP 协议完成固件传输、擦除、写入、校验和重启确认，支持超时重试与取消升级。设备端实现对应协议后，可用于 STM32、Zynq、TI DSP 等平台。
-- **可保存的调试工程**：统一保存通信设置、变量配置、窗口布局和窗口上下文，支持恢复调试工作区。固件符号文件与升级 BIN 文件支持相对工程目录的路径，便于整体移动工程目录。
-- **本地 MCP 接入**：支持 Windows、Linux 和 macOS 上的 stdio MCP 客户端，可操作已打开的桌面实例，管理工程和窗口布局、查看监控数据，并按当前工程授权执行标定下发、限值修改、在线升级和用户指令。打开工程后，在“设置 > MCP”复制接入信息。详见[使用说明](docs/使用说明.md#通过本地-mcp-客户端操作上位机)。
+## Features
 
-## 截图
+- **English and Simplified Chinese** — Click the globe beside the theme icon to switch languages immediately. Open guides and shortcut tables switch with the interface.
+- **UDP and serial connections** — Full-duplex serial supports XCP monitoring, calibration and IAP updates. Half-duplex serial supports IAP updates only.
+- **High-rate acquisition and plotting** — In a project benchmark, UniversalHost acquired 256 bytes per sample at 10 kHz without dropped frames while plotting 32 curves with a million samples each. Ring buffers and multilevel extrema indexes preserve spikes when zoomed out and expose raw samples when zoomed in.
+- **Symbol-based monitoring and calibration** — UniversalHost detects the format of .elf, .axf and .out files and reads symbols and DWARF types. It supports ARM, TI C28x COFF/EABI, structure and union members, and multidimensional array indices. Automatic mode locks the resolved type and storage width. Manual types and offsets are also available. Before writing, UniversalHost checks types, addresses, bounds and overlaps across the batch. Devices implementing the required XCP functions can use their existing communication code.
+- **Multiple views** — Inspect values in tables, track individual bits or plot curves. Zoom, fit axes, find the nearest sample and measure differences between two cursors.
+- **Firmware updates** — Transfer, erase, write, verify and confirm restart with timeout retries and cancellation. Targets such as STM32, Zynq and TI DSP require the matching device-side protocol.
+- **Portable projects** — Save connection and variable settings, window layouts and window state. Symbol and BIN files can use paths relative to the project folder.
+- **Local MCP access** — Local stdio clients on Windows, Linux and macOS can work with a running desktop instance. Manage projects and windows, inspect data and, with project permissions, write calibration values, change limits, start updates and run user commands. Open a project and select Settings > MCP > Copy setup guide. See [Use a local MCP client](docs/UserGuide.md#use-a-local-mcp-client).
 
-![主界面](./images/main_window.png "主界面")
+## Screenshot
 
-## 主要功能
+![UniversalHost main window](images/main_window.png)
 
-- 设备通信：通过 UDP 或串口连接设备，统一管理 XCP 与 IAP 通信会话。
-- 变量管理：导入固件符号和类型，选择成员与数组下标，配置监控与标定变量及其显示属性。
-- 实时监控：采集设备数据，以曲线、表格或位状态展示。
-- 参数标定：读取与写入设备变量，保存标定参数。
-- 故障录波：上传设备故障录波数据并保存为 CSV 文件。
-- 固件升级：加载 BIN 文件，执行自定义 IAP 在线升级流程。
-- 工程管理：保存与恢复工程设置、Dock 窗口布局及窗口上下文。
-- 本地 MCP 接入：通过 MCP 客户端管理工程、查看监控数据，并按工程授权执行标定下发、在线升级等操作。
-- 日志查看器：通过“文件 > 日志查看器”打开日志，按时间、等级和来源查找记录，自动跟随新日志并复制详情，无需打开工程。
+## Main functions
 
-## 开发环境
+- Connect over UDP or serial and manage XCP and IAP sessions.
+- Import symbols and types, select members and array elements, and configure variable display properties.
+- Monitor data in curve, table and bit views.
+- Read, write and save calibration parameters.
+- Retrieve device fault recordings and save them as CSV files.
+- Select a BIN file and run an IAP firmware update.
+- Save and restore project settings, dock layouts and window state.
+- Manage projects and inspect data through MCP with project-specific permissions.
+- Open File > Log viewer without a project. Filter by time, level and module, follow new entries and copy details.
 
-- .NET 10
-- C#
-- 日常构建与发布仅需 .NET 10 SDK。主程序和工程转换器共用纯 C# 固件解析类库，在各自进程的后台线程解析固件。
+## Development environment
 
-## 快速开始
+UniversalHost uses C# and .NET 10. The .NET 10 SDK is sufficient for normal builds and publishing. The desktop application runs project conversion and firmware parsing on background threads using .NET libraries. The Agent runs in a separate process.
 
-1. 克隆仓库：
+## Quick start
+
+1. Clone the repository.
 
    ```bash
-   git clone https://github.com/yourusername/UniversalHost.git
+   git clone https://github.com/Rivfflot/UniversalHost.git
    cd UniversalHost
    ```
 
-2. 运行 `dotnet build UniversalHost.slnx --configuration Debug` 构建。
-3. 以 win-x64 为例，默认多文件发布。单文件发布时，三个程序分别打包托管依赖。
+2. Build with `dotnet build UniversalHost.slnx --configuration Debug`.
+3. Publish for your target platform. These examples use win-x64. The default is a multi-file distribution. Single-file mode bundles managed dependencies separately for each executable.
 
    ```powershell
    dotnet publish UniversalHost/UniversalHost.csproj -c Release -r win-x64 --self-contained false -o publish/multi
    dotnet publish UniversalHost/UniversalHost.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish/single
    ```
 
-4. 请完整分发发布目录。主程序、工程转换器、Agent 和非托管 DLL 同级放置，多文件发布时共用的 DLL 只保留一份。
+4. Distribute the complete output folder. Keep the application, Agent and native DLLs together. Multi-file distributions share a single copy of each common DLL.
 
-## TODO
+## Roadmap
 
-- 支持执行脚本。
-- 远程控制。
-- 监控数据增加保存格式HDF5。
-- 实现监控时保存数据，保存为HDF5。
-- 多语言支持。
-- IAP 增加目标设备固件合法性检查，避免选择错误 BIN。
+- Script execution
+- Remote control
+- HDF5 export for recorded data
+- Continuous recording to HDF5 during monitoring
+- Target firmware validation to help prevent selecting an incorrect BIN file
 
-项目目录结构会随着功能开发持续调整。
+The repository layout may evolve as development continues.
 
-## 协议说明
+## Protocols and documentation
 
 ### XCP
 
-XCP（Universal Measurement and Calibration Protocol）是一种用于测量、标定和控制的标准协议。项目将根据实际通信传输层逐步实现相关功能。
+XCP (Universal Measurement and Calibration Protocol) is a standard for measurement, calibration and control. Support is being added incrementally for the transports used by the project.
 
-### 自定义 IAP
+### Custom IAP
 
-自定义 IAP 协议用于设备固件升级及相关控制操作，具体数据格式和命令定义以项目实现及设备协议文档为准。
+The custom IAP protocol handles firmware updates and related control operations. Refer to the implementation and protocol documents for message formats and commands.
 
-面向操作人员的完整使用流程见 [使用说明.md](docs/使用说明.md)，键鼠操作见 [快捷键.md](docs/快捷键.md)。协议说明也集中在 `docs/`：UDP 与串口通信规则见 [传输层约定.md](docs/传输层约定.md)，IAP 定义见 [IAP协议.md](docs/IAP协议.md)，故障录波格式见 [故障录波结构体定义.md](docs/故障录波结构体定义.md)。
+For operating instructions, see the [user guide](docs/UserGuide.md) and [keyboard and mouse shortcuts](docs/Shortcuts.md). Technical references cover the [UDP and serial transports](docs/Transport.md), [IAP protocol](docs/IAP.md), [file transfer protocol](docs/FileTransfer.md) and [fault recording format](docs/FaultRecord.md).
 
-## 许可证
+## License
 
-自有代码采用 MIT 许可证。
+The project’s own code is licensed under the [MIT License](LICENSE).

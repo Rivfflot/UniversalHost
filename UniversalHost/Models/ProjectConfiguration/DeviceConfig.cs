@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 using UniversalHost.Services;
 using UniversalHost.Symbols;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.ProjectConfiguration;
 
 public partial class DeviceConfig : ReactiveObject, IJsonOnDeserialized
 {

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Models.Communication;
+using UniversalHost.Models.ProjectConfiguration;
 
 namespace UniversalHost.Services.Communication.Serial;
 
@@ -41,7 +42,7 @@ public sealed class SerialTransportService : ICommService
         if (!Enum.IsDefined(protocol))
             throw new ArgumentOutOfRangeException(nameof(protocol));
         if (protocol == SerialProtocol.Xcp && options.DuplexMode != SerialDuplexMode.FullDuplex)
-            throw new InvalidOperationException("半双工串口禁止 XCP");
+            throw new InvalidOperationException(Strings.XCPCannotUseHalfDuplex);
         return new SerialPortService(options);
     }
 
@@ -49,7 +50,7 @@ public sealed class SerialTransportService : ICommService
         SerialProtocol protocol, Action? frameRejected = null)
     {
         if (protocol == SerialProtocol.Xcp && options.DuplexMode != SerialDuplexMode.FullDuplex)
-            throw new InvalidOperationException("半双工串口禁止 XCP");
+            throw new InvalidOperationException(Strings.XCPCannotUseHalfDuplex);
         _port = port;
         _protocol = protocol;
         _hasLocalEcho = options.HasLocalEcho;
@@ -76,7 +77,7 @@ public sealed class SerialTransportService : ICommService
                 lock (_echoGate)
                 {
                     if (_echoPackets.Count == MaxPendingEchoFrames)
-                        throw new IOException("串口本机回显长期未返回，请检查适配器回显设置");
+                        throw new IOException(Strings.SerialEchoTimeout);
                     _echoPackets.Add(data.ToArray());
                 }
             }
@@ -84,7 +85,7 @@ public sealed class SerialTransportService : ICommService
             {
                 int sent = await _port.SendAsync(_wireSendBuffer.AsMemory(0, prefix + length), linked.Token).ConfigureAwait(false);
                 if (sent != prefix + length)
-                    throw new IOException("串口线上帧未完整发送");
+                    throw new IOException(Strings.IncompleteSerialFrameTransmission);
                 _sentSync = true;
                 return data.Length;
             }
@@ -120,7 +121,7 @@ public sealed class SerialTransportService : ICommService
                     if (!valid || IsLocalEcho(packet.Span))
                         continue;
                     if (packet.Length > buffer.Length)
-                        throw new IOException("串口协议帧超出业务接收缓存");
+                        throw new IOException(Strings.SerialFrameExceedsTheReceiveBuffer);
                     packet.CopyTo(buffer);
                     return packet.Length;
                 }

@@ -1,7 +1,6 @@
 using Avalonia;
 using System.Collections.Generic;
 using System.Linq;
-using UniversalHost.Models;
 
 namespace UniversalHost.ViewModels.Windows;
 

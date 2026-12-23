@@ -38,7 +38,7 @@ public partial class LogViewerWindow : Window
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "打开日志目录",
+                Title = Strings.OpenLogFolder,
                 AllowMultiple = false
             });
             interaction.SetOutput(folders.Count == 0 ? null : folders[0].TryGetLocalPath());
@@ -47,15 +47,15 @@ public partial class LogViewerWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "打开日志文件",
+                Title = Strings.OpenLogFile,
                 AllowMultiple = false,
-                FileTypeFilter = [new("JSONL 日志") { Patterns = ["*.jsonl"] }, new("所有文件") { Patterns = ["*"] }]
+                FileTypeFilter = [new(Strings.JSONLLogs) { Patterns = ["*.jsonl"] }, new(Strings.AllFiles) { Patterns = ["*"] }]
             });
             interaction.SetOutput(files.Count == 0 ? null : files[0].TryGetLocalPath());
         }));
         _disposables.Add(viewModel.CopyText.RegisterHandler(async interaction =>
         {
-            if (Clipboard == null) throw new InvalidOperationException("当前窗口无法访问剪贴板。");
+            if (Clipboard == null) throw new InvalidOperationException(Strings.ClipboardUnavailableForThisWindow);
             await Clipboard.SetTextAsync(interaction.Input);
             interaction.SetOutput(RxVoid.Default);
         }));

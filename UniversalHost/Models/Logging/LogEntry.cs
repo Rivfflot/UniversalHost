@@ -20,4 +20,7 @@ public sealed record LogEntry(long Id, long LineNumber, DateTimeOffset Timestamp
 
 public sealed record LogFileItem(string FullPath, string Name);
 
-public sealed record LogLevelOption(string Name, LogEventLevel? Level);
+public sealed record LogLevelOption(string Name, LogEventLevel? Level)
+{
+    public bool IsAll => Level == null;
+}

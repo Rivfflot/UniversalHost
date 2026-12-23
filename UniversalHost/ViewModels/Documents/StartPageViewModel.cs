@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Local;
 using UniversalHost.Services;
+using UniversalHost.Services.Logging;
 
 namespace UniversalHost.ViewModels.Documents;
 

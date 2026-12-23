@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace UniversalHost.Local;
@@ -24,24 +25,42 @@ internal static class LocalUserFiles
 
     internal sealed class UserSettings
     {
+        public string Language { get; set; } = "system";
         public bool McpEnabled { get; set; } = true;
     }
 
-    public static Task<UserSettings> LoadSettingsAsync() => Task.Run(() =>
+    private static readonly SemaphoreSlim SettingsWriteLock = new(1, 1);
+    internal static UserSettings Settings { get; private set; } = new();
+    internal static Exception? SettingsLoadError { get; private set; }
+
+    internal static Task LoadSettingsAsync() => Task.Run(() =>
     {
+        SettingsLoadError = null;
         try
         {
-            return JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(SettingsPath))
+            Settings = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(SettingsPath))
                 ?? throw new JsonException("用户设置不能为空");
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new UserSettings();
+            Settings = new();
+        }
+        catch (Exception ex)
+        {
+            // 读取失败后，保存语言偏好时不能意外启用 MCP。
+            Settings = new() { McpEnabled = false };
+            SettingsLoadError = ex;
         }
     });
 
-    public static Task SaveSettingsAsync(UserSettings settings) =>
-        Task.Run(() => WriteJson(SettingsPath, settings));
+    internal static async Task SaveSettingsAsync()
+    {
+        // 在等待写锁前保存本次修改的完整快照。
+        var snapshot = new UserSettings { Language = Settings.Language, McpEnabled = Settings.McpEnabled };
+        await SettingsWriteLock.WaitAsync().ConfigureAwait(false);
+        try { await Task.Run(() => WriteJson(SettingsPath, snapshot)).ConfigureAwait(false); }
+        finally { SettingsWriteLock.Release(); }
+    }
 
     public static Task<string[]> LoadRecentProjectsAsync() => Task.Run<string[]>(() =>
     {

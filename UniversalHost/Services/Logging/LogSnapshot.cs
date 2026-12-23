@@ -39,7 +39,7 @@ public sealed record LogSnapshot(LogReadCursor Cursor, LogEntry[] Entries, strin
         return new(batch.Cursor, entries, entries.Select(entry => entry.Module).Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal).ToArray(), previous.LoadedCount + batch.Entries.Length,
             previous.SkippedLines + batch.SkippedLines, batch.Entries.LastOrDefault()?.Id ?? LastId,
-            batch.FileLength, batch.Reset ? "文件已截断或改写，已从头重新读取。" : Notice);
+            batch.FileLength, batch.Reset ? Strings.LogFileReset : Notice);
     }
 
     public static LogFileItem[] GetFiles(string folder, CancellationToken token) =>

@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Services;
 using UniversalHost.Services.Communication;
+using UniversalHost.Services.ProjectFiles;
 using UniversalHost.Symbols;
 using UniversalHost.ViewModels.Windows;
 
@@ -162,17 +163,17 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
         if (unknownItems.Count > 0)
         {
             var errorDetails = string.Join(", ", unknownItems.Select(i => $"{i.Symbol.Name}({i.Symbol.Alias})"));
-            NotificationService.Show("标定错误", $"变量 {errorDetails} 类型为 Unknown", NotificationType.Warning);
+            NotificationService.Show(Strings.CalibrationError, Strings.UnknownVariableType(errorDetails), NotificationType.Warning);
             return;
         }
         try
         {
             int cnt = await XcpService.Client!.DownloadSymbols(DisplaySymbolRuntimes);
-            NotificationService.Show("标定成功", $"共下载 {cnt} 个变量\n{DisplaySymbolRuntimes.Count - cnt} 个变量值未改变", NotificationType.Success);
+            NotificationService.Show(Strings.CalibrationComplete, Strings.DownloadSummary(cnt, DisplaySymbolRuntimes.Count - cnt), NotificationType.Success);
         }
         catch (Exception ex)
         {
-            NotificationService.Show("标定错误", ex.Message, NotificationType.Error);
+            NotificationService.Show(Strings.CalibrationError, ex.Message, NotificationType.Error);
         }
     }
     [ReactiveCommand]
@@ -185,7 +186,7 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
         if (unknownItems.Count > 0)
         {
             var errorDetails = string.Join(", ", unknownItems.Select(i => $"{i.Symbol.Name}({i.Symbol.Alias})"));
-            NotificationService.Show("上传标定变量错误", $"变量 {errorDetails} 类型为 Unknown", NotificationType.Warning);
+            NotificationService.Show(Strings.CalibrationUploadFailed, Strings.UnknownVariableType(errorDetails), NotificationType.Warning);
             return;
         }
         try
@@ -194,11 +195,11 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
             {
                 await XcpService.Client!.UploadSymbol(item);
             }
-            NotificationService.Show("此窗口变量已上传", $"共上传 {symbols.Length} 个变量", NotificationType.Success);
+            NotificationService.Show(Strings.VariablesUploaded, Strings.UploadedVariables(symbols.Length), NotificationType.Success);
         }
         catch (Exception ex)
         {
-            NotificationService.Show("上传标定变量错误", ex.Message, NotificationType.Error);
+            NotificationService.Show(Strings.CalibrationUploadFailed, ex.Message, NotificationType.Error);
         }
     }
     [ReactiveCommand]
@@ -210,23 +211,23 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
         }
         if (SelectedSymbolRuntime.Symbol.DataType == ScalarType.Unknown)
         {
-            NotificationService.Show("标定错误", $"{SelectedSymbolRuntime.Symbol.Name}({SelectedSymbolRuntime.Symbol.Alias}) 类型为 Unknown", NotificationType.Warning);
+            NotificationService.Show(Strings.CalibrationError, Strings.UnknownVariableWithAlias(SelectedSymbolRuntime.Symbol.Name, SelectedSymbolRuntime.Symbol.Alias), NotificationType.Warning);
             return;
         }
         try
         {
             if (await XcpService.Client!.DownloadSymbol(SelectedSymbolRuntime))
             {
-                NotificationService.Show("标定成功", $"{SelectedSymbolRuntime.Symbol.Name} ({SelectedSymbolRuntime.Symbol.Alias}) : {SelectedSymbolRuntime.ValueString}\n已成功下载至设备", NotificationType.Success);
+                NotificationService.Show(Strings.CalibrationComplete, Strings.VariableDownloaded(SelectedSymbolRuntime.Symbol.Name, SelectedSymbolRuntime.Symbol.Alias, SelectedSymbolRuntime.ValueString), NotificationType.Success);
             }
             else
             {
-                NotificationService.Show("未标定", $"{SelectedSymbolRuntime.Symbol.Name} ({SelectedSymbolRuntime.Symbol.Alias})\n变量值未改变", NotificationType.Success);
+                NotificationService.Show(Strings.CalibrationSkipped, Strings.VariableUnchanged(SelectedSymbolRuntime.Symbol.Name, SelectedSymbolRuntime.Symbol.Alias), NotificationType.Success);
             }
         }
         catch (Exception ex)
         {
-            NotificationService.Show("标定错误", ex.Message, NotificationType.Error);
+            NotificationService.Show(Strings.CalibrationError, ex.Message, NotificationType.Error);
         }
     }
     [ReactiveCommand]
@@ -238,17 +239,17 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
         }
         if (SelectedSymbolRuntime.Symbol.DataType == ScalarType.Unknown)
         {
-            NotificationService.Show("上传标定变量错误", $"{SelectedSymbolRuntime.Symbol.Name}({SelectedSymbolRuntime.Symbol.Alias}) 类型为 Unknown", NotificationType.Warning);
+            NotificationService.Show(Strings.CalibrationUploadFailed, Strings.UnknownVariableWithAlias(SelectedSymbolRuntime.Symbol.Name, SelectedSymbolRuntime.Symbol.Alias), NotificationType.Warning);
             return;
         }
         try
         {
             await XcpService.Client!.UploadSymbol(SelectedSymbolRuntime);
-            NotificationService.Show("变量已上传", $"{SelectedSymbolRuntime.Symbol.Name}({SelectedSymbolRuntime.Symbol.Alias})", NotificationType.Success);
+            NotificationService.Show(Strings.VariableUploaded, $"{SelectedSymbolRuntime.Symbol.Name}({SelectedSymbolRuntime.Symbol.Alias})", NotificationType.Success);
         }
         catch (Exception ex)
         {
-            NotificationService.Show("上传标定变量错误", ex.Message, NotificationType.Error);
+            NotificationService.Show(Strings.CalibrationUploadFailed, ex.Message, NotificationType.Error);
         }
     }
     public void Dispose()

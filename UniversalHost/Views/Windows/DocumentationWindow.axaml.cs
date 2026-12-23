@@ -6,7 +6,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using System;
 using System.Linq;
-using UniversalHost.Models;
+using UniversalHost.Services.Localization;
 using UniversalHost.ViewModels.Windows;
 
 namespace UniversalHost.Views.Windows;
@@ -18,22 +18,42 @@ public partial class DocumentationWindow : Window
     public DocumentationWindow()
     {
         InitializeComponent();
+        Opened += (_, _) => { RefreshDocument(); Loc.Changed += RefreshDocument; };
+        Closed += (_, _) => Loc.Changed -= RefreshDocument;
         DocumentScroller.LayoutUpdated += (_, _) => UpdateTrailingSpace();
         ContentsList.AddHandler(KeyDownEvent, ContentsListKeyDown, RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
-    public DocumentationWindow(Documentation document) : this()
+    private readonly DocumentationTopic _topic;
+
+    public DocumentationWindow(DocumentationTopic topic) : this()
     {
-        DataContext = new DocumentationWindowViewModel(document);
+        _topic = topic;
+        RefreshDocument();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
         if (DataContext is not DocumentationWindowViewModel viewModel) return;
+        Title = _topic == DocumentationTopic.Shortcuts ? Strings.Shortcuts : Strings.UserGuide;
         DocumentPanel.SetDocument(viewModel.Document);
         _trailingSpace.Height = 0;
         DocumentPanel.Children.Add(_trailingSpace);
+    }
+
+    private void RefreshDocument()
+    {
+        var document = DocumentationService.Get(_topic);
+        if (DataContext is DocumentationWindowViewModel vm && ReferenceEquals(vm.Document, document)) return;
+
+        // 两种语言按同一章节顺序编写，切换时保持当前阅读章节。
+        int section = DocumentPanel.Headings.Values.Count(h => h.Bounds.Top <= DocumentScroller.Offset.Y + 1) - 1;
+        DataContext = new DocumentationWindowViewModel(document);
+        if (section >= 0 && section < document.Headings.Count)
+            ContentsList.SelectedIndex = section;
+        else
+            DocumentScroller.Offset = default;
     }
 
     private void UpdateTrailingSpace()

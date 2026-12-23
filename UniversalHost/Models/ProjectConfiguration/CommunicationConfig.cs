@@ -4,7 +4,7 @@ using System;
 using System.IO;
 using System.IO.Ports;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.ProjectConfiguration;
 
 public enum CommunicationMode
 {

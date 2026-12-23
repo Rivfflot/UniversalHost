@@ -17,18 +17,18 @@ internal sealed record StartupOptions(string? ProjectPath, string? Error)
             {
                 case "--open":
                     if (++i == args.Length)
-                        return new(null, "--open 后需要提供工程文件路径。");
+                        return new(null, Strings.ProvideAProjectPathAfterOpen);
                     candidate = args[i];
                     break;
                 default:
                     if (args[i].StartsWith("-", StringComparison.Ordinal))
-                        return new(null, $"未知启动参数: {args[i]}");
+                        return new(null, Strings.UnknownArgument(args[i]));
                     candidate = args[i];
                     break;
             }
 
             if (projectPath != null)
-                return new(null, "一次只能打开一个工程文件。");
+                return new(null, Strings.OpenOneProjectAtATime);
             projectPath = candidate;
         }
 

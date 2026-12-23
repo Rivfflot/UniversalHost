@@ -2,7 +2,9 @@ using Avalonia.Threading;
 using System;
 using System.Threading;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication.Serial;
+using UniversalHost.Services.ProjectFiles;
 
 namespace UniversalHost.Services.Communication;
 
@@ -21,11 +23,11 @@ internal static class CommunicationSessionCoordinator
         lock (Gate)
         {
             if (_iap?.Mode == CommunicationMode.Serial)
-                throw new InvalidOperationException("串口 IAP 正在准备、执行或清理，请等待升级会话结束后连接设备");
+                throw new InvalidOperationException(Strings.WaitForTheSerialIAPSession);
             if (_xcp != null)
-                throw new InvalidOperationException("XCP 正在连接、已连接或正在断开，请勿重复连接");
+                throw new InvalidOperationException(Strings.XcpConnectionBusy);
             if (mode == CommunicationMode.Serial && serial?.DuplexMode != SerialDuplexMode.FullDuplex)
-                throw new InvalidOperationException("半双工串口仅支持 IAP，禁止连接 XCP；请按实际物理链路设置双工模式");
+                throw new InvalidOperationException(Strings.HalfDuplexSupportsIAPOnlyCheck);
             var lease = new SessionLease(mode, isXcp: true);
             _xcp = lease;
             Interlocked.Increment(ref _connectionGeneration);
@@ -39,9 +41,9 @@ internal static class CommunicationSessionCoordinator
         lock (Gate)
         {
             if (_iap != null)
-                throw new InvalidOperationException("IAP 会话尚未结束，请勿重复开始升级");
+                throw new InvalidOperationException(Strings.WaitForTheCurrentIAPSession);
             if (mode == CommunicationMode.Serial && _xcp != null)
-                throw new InvalidOperationException("请先断开设备 XCP 连接，再开始串口 IAP 升级");
+                throw new InvalidOperationException(Strings.DisconnectXCPBeforeStartingSerialIAP);
             var lease = new SessionLease(mode, isXcp: false);
             _iap = lease;
             PublishStatus();

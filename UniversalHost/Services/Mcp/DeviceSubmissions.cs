@@ -6,9 +6,12 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication;
+using UniversalHost.Services.Logging;
+using UniversalHost.Services.ProjectFiles;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.Mcp;
 
 internal sealed partial class DesktopOperations
 {

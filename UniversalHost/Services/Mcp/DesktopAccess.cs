@@ -10,16 +10,18 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Local;
+using UniversalHost.Services.Localization;
+using UniversalHost.Services.Logging;
+using UniversalHost.Services.ProjectFiles;
 using UniversalHost.ViewModels;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.Mcp;
 
 public enum McpAccessState { Disabled, Waiting, Connected, Failed }
 
 public sealed partial class DesktopAccess : ReactiveObject
 {
     public static DesktopAccess Instance { get; } = new();
-    private LocalUserFiles.UserSettings _settings = new();
     private bool _shutdown;
     [Reactive] private bool _initialized;
     private IObservable<bool> CanToggle => this.WhenAnyValue(x => x.Initialized);
@@ -29,7 +31,7 @@ public sealed partial class DesktopAccess : ReactiveObject
     private bool _enabled;
     public string InstanceId { get; } = $"{Environment.ProcessId}-{Guid.NewGuid():N}";
     [Reactive] private McpAccessState _state = McpAccessState.Disabled;
-    [Reactive] private string _status = "已停用";
+    [Reactive] private string _status = Strings.Disabled;
 
     public bool Enabled => _enabled;
 
@@ -45,12 +47,16 @@ public sealed partial class DesktopAccess : ReactiveObject
     {
         _operations = new(main);
         var cleanup = Task.Run(CleanupInstances);
+        Loc.Changed += RefreshStatus;
         try
         {
-            _settings = await LocalUserFiles.LoadSettingsAsync();
-            if (!_shutdown) Apply(_settings.McpEnabled);
+            if (LocalUserFiles.SettingsLoadError is { } error) throw error;
+            if (!_shutdown) Apply(LocalUserFiles.Settings.McpEnabled);
         }
-        catch (Exception ex) { SetState(McpAccessState.Failed, "接入设置读取失败：" + ex.Message); }
+        catch (Exception ex)
+        {
+            SetState(McpAccessState.Failed, Strings.CannotReadAccessSettings + ex.Message);
+        }
         Initialized = !_shutdown;
         await cleanup;
     }
@@ -70,18 +76,30 @@ public sealed partial class DesktopAccess : ReactiveObject
     [ReactiveCommand(CanExecute = nameof(CanToggle))]
     private async Task ToggleAsync()
     {
-        _settings.McpEnabled = !Enabled;
-        Apply(_settings.McpEnabled);
-        try { await LocalUserFiles.SaveSettingsAsync(_settings); }
-        catch (Exception ex) { Status += "（设置保存失败：" + ex.Message + "）"; }
-        Audit(OperationSource.Ui, "mcp_enable", Status).Information("MCP 接入设置变更 {Enabled}", _settings.McpEnabled);
+        LocalUserFiles.Settings.McpEnabled = !Enabled;
+        Apply(LocalUserFiles.Settings.McpEnabled);
+        try { await LocalUserFiles.SaveSettingsAsync(); }
+        catch (Exception ex) { Status += Strings.CannotSaveSettings(ex.Message); }
+        Audit(OperationSource.Ui, "mcp_enable", Status).Information("MCP 接入设置变更 {Enabled}", LocalUserFiles.Settings.McpEnabled);
     }
 
     internal void Shutdown()
     {
+        Loc.Changed -= RefreshStatus;
         _shutdown = true;
         Initialized = false;
         Apply(false);
+    }
+
+    private void RefreshStatus()
+    {
+        Status = State switch
+        {
+            McpAccessState.Disabled => Strings.Disabled,
+            McpAccessState.Waiting => Strings.WaitingForConnection,
+            McpAccessState.Connected => Strings.Connected,
+            _ => Status
+        };
     }
 
     private void SetState(McpAccessState state, string status)
@@ -95,10 +113,10 @@ public sealed partial class DesktopAccess : ReactiveObject
         var old = _listener;
         _listener = null;
         old?.Stop();
-        foreach (var id in _sessions) LogDisconnect(id, "桌面停用接入");
+        foreach (var id in _sessions) LogDisconnect(id, Strings.AccessDisabledOnDesktop);
         _sessions.Clear();
         this.RaiseAndSetIfChanged(ref _enabled, enable, nameof(Enabled));
-        SetState(McpAccessState.Disabled, "已停用");
+        SetState(McpAccessState.Disabled, Strings.Disabled);
         if (!enable) return;
         DesktopInstance? endpoint = null;
         NamedPipeServerStream? first = null;
@@ -109,7 +127,7 @@ public sealed partial class DesktopAccess : ReactiveObject
             endpoint.Register();
             var generation = new Listener(endpoint);
             _listener = generation;
-            SetState(McpAccessState.Waiting, "等待接入");
+            SetState(McpAccessState.Waiting, Strings.WaitingForConnection);
             _ = Task.Run(() => ListenAsync(first, generation));
         }
         catch (Exception ex)
@@ -127,7 +145,7 @@ public sealed partial class DesktopAccess : ReactiveObject
 
     private void Failed(Exception ex)
     {
-        SetState(McpAccessState.Failed, "监听失败：" + ex.Message);
+        SetState(McpAccessState.Failed, Strings.ListenerFailed + ex.Message);
         Audit(OperationSource.Ui, "mcp_listen", "failed").Error("监听失败 {Reason}", ex.Message);
     }
 
@@ -167,7 +185,7 @@ public sealed partial class DesktopAccess : ReactiveObject
     {
         var id = Guid.NewGuid();
         bool joined = false;
-        string reason = "客户端断开";
+        string reason = Strings.ClientDisconnected;
         using var owned = pipe;
         using var session = CancellationTokenSource.CreateLinkedTokenSource(token);
         using var stop = token.Register(pipe.Dispose);
@@ -183,14 +201,14 @@ public sealed partial class DesktopAccess : ReactiveObject
                 await DesktopPipe.WriteAsync(pipe, info, handshake.Token);
                 return;
             }
-            if (hello.GetProperty("hello").GetInt32() != 1) throw new InvalidDataException("握手版本不匹配");
+            if (hello.GetProperty("hello").GetInt32() != 1) throw new InvalidDataException(Strings.HandshakeVersionMismatch);
             await DesktopPipe.WriteAsync(pipe, new { instance = InstanceId }, handshake.Token);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 token.ThrowIfCancellationRequested();
                 joined = true;
                 _sessions.Add(id);
-                SetState(McpAccessState.Connected, "已接入");
+                SetState(McpAccessState.Connected, Strings.Connected);
                 Audit(OperationSource.Mcp, "session_connect", "ok").Information("客户端接入 {SessionId}", id);
             });
             var next = DesktopPipe.ReadAsync(pipe, session.Token);
@@ -205,7 +223,7 @@ public sealed partial class DesktopAccess : ReactiveObject
                 await DesktopPipe.WriteAsync(pipe, await reply, session.Token);
             }
         }
-        catch (Exception) when (token.IsCancellationRequested) { reason = "桌面停用接入"; }
+        catch (Exception) when (token.IsCancellationRequested) { reason = Strings.AccessDisabledOnDesktop; }
         catch (EndOfStreamException) { }
         catch (IOException ex) { reason = ex.Message; }
         catch (Exception ex)
@@ -222,7 +240,7 @@ public sealed partial class DesktopAccess : ReactiveObject
                 {
                     if (!_sessions.Remove(id)) return;
                     LogDisconnect(id, reason);
-                    if (!token.IsCancellationRequested && _sessions.Count == 0) SetState(McpAccessState.Waiting, "等待接入");
+                    if (!token.IsCancellationRequested && _sessions.Count == 0) SetState(McpAccessState.Waiting, Strings.WaitingForConnection);
                 });
             }
         }

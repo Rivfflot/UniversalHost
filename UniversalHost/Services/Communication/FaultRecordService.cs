@@ -1,13 +1,14 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Services.ProjectFiles;
 
 namespace UniversalHost.Services.Communication;
 
 internal sealed class FaultRecordNotCompletedException : InvalidOperationException
 {
-    public FaultRecordNotCompletedException() : base("录波未完成") { }
+    public FaultRecordNotCompletedException() : base(Strings.RecordingIncomplete) { }
 }
 
 public class FaultRecordService
@@ -40,31 +41,31 @@ public class FaultRecordService
 #if DEBUG
         var watch = System.Diagnostics.Stopwatch.StartNew();
 #endif
-        var client = XcpService.Client ?? throw new InvalidOperationException("设备未连接");
-        _stage.Report("获取录波状态");
+        var client = XcpService.Client ?? throw new InvalidOperationException(Strings.DeviceDisconnected);
+        _stage.Report(Strings.ReadingRecorderStatus);
         _progress.Report(0);
         // 检查录波状态
-        var recorderStatus = await ReadAgAsync(client, client.CalculateAgLen(1), _recordStatusSymbol.Address, "获取录波状态");
+        var recorderStatus = await ReadAgAsync(client, client.CalculateAgLen(1), _recordStatusSymbol.Address, Strings.ReadingRecorderStatus);
         if (recorderStatus == null || recorderStatus.Length == 0)
         {
-            _stage.Report("录波状态错误");
-            throw new InvalidOperationException("录波状态错误");
+            _stage.Report(Strings.InvalidRecorderStatus);
+            throw new InvalidOperationException(Strings.InvalidRecorderStatus);
         }
         if (recorderStatus[0] != (byte)RecorderStatus.Finish)
         {
-            _stage.Report("录波未完成");
+            _stage.Report(Strings.RecordingIncomplete);
             throw new FaultRecordNotCompletedException();
         }
-        _stage.Report("获取录波变量数据");
+        _stage.Report(Strings.ReadingRecordedVariables);
         _progress.Report(1.0);
         // 读取 Header
         byte headerAgLen = client.CalculateAgLen(HeaderBytes);
         uint agOffset = 0;
-        byte[] header = await ReadAgAsync(client, headerAgLen, _recordDataSymbol.Address + agOffset, "获取录波头");
+        byte[] header = await ReadAgAsync(client, headerAgLen, _recordDataSymbol.Address + agOffset, Strings.ReadingRecordHeader);
         if (header == null || header.Length < HeaderBytes)
         {
-            _stage.Report("录波数据帧头长度错误");
-            throw new InvalidOperationException("录波数据帧头长度错误");
+            _stage.Report(Strings.InvalidRecordFrameHeaderLength);
+            throw new InvalidOperationException(Strings.InvalidRecordFrameHeaderLength);
         }
 
         FaultRecord faultRecord = new();
@@ -75,11 +76,12 @@ public class FaultRecordService
         byte channelAgLen = client.CalculateAgLen(ChannelInfoBytes);
         for (int i = 0; i < faultRecord.ChannelNum; i++)
         {
-            byte[] channelInfo = await ReadAgAsync(client, channelAgLen, _recordDataSymbol.Address + agOffset, $"获取第 {i + 1} 通道信息");
+            byte[] channelInfo = await ReadAgAsync(client, channelAgLen, _recordDataSymbol.Address + agOffset, Strings.ReadingChannel(i + 1));
             if (channelInfo == null || channelInfo.Length < ChannelInfoBytes)
             {
-                _stage.Report($"录波第 {i} 通道信息长度错误");
-                throw new InvalidOperationException($"录波第 {i} 通道信息长度错误");
+                var channel = i;
+                _stage.Report(Strings.InvalidMetadataLengthForChannel(channel));
+                throw new InvalidOperationException(Strings.InvalidMetadataLengthForChannel(i));
             }
 
             var name = channelInfo.AsSpan()[..20];
@@ -94,7 +96,9 @@ public class FaultRecordService
 
         for (int i = 0; i < faultRecord.RecordSymbolRuntimes.Count; i++)
         {
-            _stage.Report($"上传第 {i + 1} / {faultRecord.RecordSymbolRuntimes.Count} 个变量");
+            var number = i + 1;
+            var total = faultRecord.RecordSymbolRuntimes.Count;
+            _stage.Report(Strings.UploadingVariableOf(number, total));
             var runtime = faultRecord.RecordSymbolRuntimes[i];
             byte elementAg = client.CalculateAgLen(runtime.ValueSizeInBytes);
             uint totalElements = faultRecord.RecordLength;
@@ -120,11 +124,11 @@ public class FaultRecordService
         }
 
         var path = DataSaveService.SaveToCsv(faultRecord.RecordSymbolRuntimes, "fault");
-        _stage.Report("录波完成");
+        _stage.Report(Strings.RecordingComplete);
         _progress.Report(100.0);
 #if DEBUG
         watch.Stop();
-        Debug.WriteLine($"故障录波耗时: {watch.ElapsedMilliseconds} ms");
+        Debug.WriteLine(Strings.FaultRecordingTookMs(watch.ElapsedMilliseconds));
 #endif
         return path;
     }
@@ -144,7 +148,7 @@ public class FaultRecordService
             byte items = (byte)Math.Min(maxElementsPerPacket, remaining);
             byte agToRead = (byte)(items * elementAgSize);
 
-            byte[] data = await ReadAgAsync(client, agToRead, currentAg, $"上传通道 {runtime.Symbol.Name.TrimEnd('\0')}");
+            byte[] data = await ReadAgAsync(client, agToRead, currentAg, Strings.UploadingChannel(runtime.Symbol.Name.TrimEnd('\0')));
 
             for (int j = 0; j < items; j++)
             {
@@ -164,12 +168,12 @@ public class FaultRecordService
             byte[] data = await client.UploadAgAsync(agNumber, address);
             int expectedBytes = client.CalculateByteLen(agNumber);
             if (data.Length < expectedBytes)
-                throw new InvalidOperationException($"应答数据不完整：期望 {expectedBytes} 字节，实际 {data.Length} 字节");
+                throw new InvalidOperationException(Strings.IncompleteResponseExpectedBytesReceived(expectedBytes, data.Length));
             return data;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            throw new InvalidOperationException($"{stage}失败：AG 地址 0x{address:X8}，长度 {agNumber} AG。{ex.Message}", ex);
+            throw new InvalidOperationException(Strings.FaultRecordReadError(stage, address, agNumber, ex.Message), ex);
         }
     }
 }

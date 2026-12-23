@@ -160,7 +160,7 @@ public static class XcpProtocol
     {
         if (response.IsEmpty)
         {
-            throw new Exception($"[XCP 协议错误] 命令 {cmd} 收到空的网络载荷。");
+            throw new Exception(Strings.XcpEmptyResponse(cmd));
         }
         CtoResponsePid pid = (CtoResponsePid)response[0];
         // 正常的肯定响应
@@ -179,18 +179,18 @@ public static class XcpProtocol
             if (Enum.IsDefined(typeof(Error), rawErrCode))
             {
                 var err = (Error)rawErrCode;
-                throw new Exception($"[下位机拒绝命令] 执行 {cmd} 失败！错误原因: {err} (0x{rawErrCode:X2})。");
+                throw new Exception(Strings.XcpCommandRejected(cmd, err, rawErrCode));
             }
             else
             {
-                throw new Exception($"[下位机拒绝命令] 执行 {cmd} 失败！收到未知错误码: 0x{rawErrCode:X2}。");
+                throw new Exception(Strings.XcpUnknownError(cmd, rawErrCode));
             }
         }
 
         // 如果 PID 是 0xFD，说明下位机在推送 DTO 的时，上位机发了命令，下位机回错了
         else
         {
-            throw new Exception($"[XCP 串线错误] 正在等待命令 {cmd} 的响应，却意外收到了 DAQ 的 DTO 数据帧 (PID: 0x{pid:X2})。请检查接收线程的分流路由。");
+            throw new Exception(Strings.UnexpectedDaqFrame(cmd, pid));
         }
     }
     public interface IXcpCommand<TParams, TResponse>
@@ -362,7 +362,7 @@ public static class XcpProtocol
                     0b00 => Std.AddressGranularity.Byte, // 0: 8-bit (绝大多数单片机)
                     0b01 => Std.AddressGranularity.Word, // 1: 16-bit (C2000 系列DSP)
                     0b10 => Std.AddressGranularity.DWord,  // 2: 32-bit
-                    _ => throw new NotSupportedException($"XCP connect 寻址粒度值不支持: {granularityBit}")
+                    _ => throw new NotSupportedException(Strings.UnsupportedXCPAddressGranularity(granularityBit))
                 };
 
                 res.BlockMode = (response[2] & 0b0100_0000) != 0; // Bit 6: SLAVE_BLOCK_MODE
@@ -451,7 +451,7 @@ public static class XcpProtocol
                 {
                     return true; // 完美的同步成功响应
                 }
-                throw new Exception($"[同步失败] 下位机对 SYNCH 无响应或返回了非预期的 PID: 0x{response[0]:X2}");
+                throw new Exception(Strings.XcpSyncFailed(response[0]));
             }
         }
         public readonly struct SetMtaParams
@@ -861,7 +861,7 @@ public static class XcpProtocol
             {
                 XcpProtocol.AssertResponse(response, Command.Daq_StartStopDaqList);
                 if (response.Length < 2)
-                    throw new InvalidOperationException("START_STOP_DAQ_LIST 响应缺少 FIRST_PID。");
+                    throw new InvalidOperationException(Strings.FIRSTPIDMissingFromSTARTSTOP);
                 return response[1];
             }
         }

@@ -104,7 +104,7 @@ public partial class GridCalibrateView : UserControl
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
         {
             e.Cancel = true;
-            NotificationService.Show("标定输入错误", $"{runtime.Symbol.Name}：{ex.Message}", NotificationType.Warning);
+            NotificationService.Show(Strings.InvalidCalibrationInput, $"{runtime.Symbol.Name}：{ex.Message}", NotificationType.Warning);
         }
     }
 

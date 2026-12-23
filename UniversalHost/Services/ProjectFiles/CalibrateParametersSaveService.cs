@@ -6,9 +6,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Symbols;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.ProjectFiles;
 
 public sealed record CalibrateParametersLoadResult(int LoadedCount, int SkippedCount, IReadOnlyList<string> Messages);
 
@@ -74,7 +75,7 @@ public static class CalibrateParametersSaveService
             || parameter.DataType == ScalarType.Unknown || parameter.StorageBits is not (8 or 16 or 32 or 64)
             || (parameter.Mode == AccessMode.Automatic && parameter.Offset != 0)
             || string.IsNullOrWhiteSpace(parameter.ValueString))
-            throw new InvalidDataException("参数文件包含缺失或无效的变量信息。");
+            throw new InvalidDataException(Strings.InvalidParameterVariable);
     }
 
     public static Task<string> SaveAsync()
@@ -95,11 +96,11 @@ public static class CalibrateParametersSaveService
             Validate(parameter);
             var encoded = runtime.EncodeValue(parameter.ValueString);
             if (encodedValues.TryGetValue(parameter.Key, out var previous) && !previous.AsSpan().SequenceEqual(encoded))
-                throw new InvalidOperationException("同一变量存在不同的参数值，请统一重复变量的值后再保存。");
+                throw new InvalidOperationException(Strings.ConflictingValuesForTheSameVariable);
             encodedValues[parameter.Key] = encoded;
             parameters.Add(parameter);
         }
-        if (parameters.Count == 0) throw new InvalidOperationException("无可保存参数");
+        if (parameters.Count == 0) throw new InvalidOperationException(Strings.NoParametersToSave);
         var groups = parameters.GroupBy(parameter => parameter.Key).ToArray();
 
         string savePath = Path.Combine(Path.GetDirectoryName(projectPath)!,
@@ -122,7 +123,7 @@ public static class CalibrateParametersSaveService
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
         var parameters = await JsonSerializer.DeserializeAsync<CalibrateParameter[]>(stream, _jsonOptions)
             .ConfigureAwait(false);
-        if (parameters is not { Length: > 0 }) throw new InvalidDataException("参数文件格式错误或没有参数。");
+        if (parameters is not { Length: > 0 }) throw new InvalidDataException(Strings.InvalidOrEmptyParameterFile);
         foreach (var parameter in parameters) Validate(parameter);
 
         return parameters;
@@ -130,7 +131,7 @@ public static class CalibrateParametersSaveService
 
     private static CalibrateParametersLoadResult ApplyParameters(CalibrateParameter[] parameters, ProjectSettings project)
     {
-        if (project != ProjectSaveService.Instance.Settings) throw new OperationCanceledException("读取参数期间已切换工程");
+        if (project != ProjectSaveService.Instance.Settings) throw new OperationCanceledException(Strings.ProjectChangedWhileReadingParameters);
         var runtimes = SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items.ToArray();
         var lookup = runtimes.ToLookup(runtime => CreateParameter(runtime).Key);
         int loaded = 0, skipped = 0;
@@ -141,20 +142,20 @@ public static class CalibrateParametersSaveService
             string label = $"{parameter.FirmwareName} : {parameter.RootSymbol}{parameter.MemberPath}";
             string? reason = null;
             var matches = lookup[group.Key].ToArray();
-            if (matches.Length == 0) reason = "未找到来源、根符号、访问位置和类型完全匹配的标定变量";
+            if (matches.Length == 0) reason = Strings.NoCalibrationVariableMatchesTheSource;
             else
             {
                 try
                 {
                     var encoded = matches[0].EncodeValue(parameter.ValueString);
                     if (group.Any(item => !encoded.AsSpan().SequenceEqual(matches[0].EncodeValue(item.ValueString))))
-                        reason = "文件中同一变量的参数值冲突";
+                        reason = Strings.ParameterFileConflict;
                     // 先验证所有重复配置，避免部分填值；仅编码校验，不向设备写入。
                     foreach (var runtime in matches) runtime.EncodeValue(parameter.ValueString);
                 }
                 catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or InvalidOperationException)
                 {
-                    reason = $"参数值无效：{ex.Message}";
+                    reason = Strings.InvalidValue(ex.Message);
                 }
             }
             if (reason != null)

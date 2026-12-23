@@ -22,8 +22,11 @@ using System.Reactive.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
 using UniversalHost.Services.Communication.Serial;
+using UniversalHost.Services.Localization;
+using UniversalHost.Services.ProjectFiles;
 using UniversalHost.Symbols;
 
 
@@ -37,12 +40,12 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         try
         {
             FirmwareSymbolService.EnsureLayoutEditable();
-            if (ImportCoordinator.IsBusy) throw new InvalidOperationException("请等待固件解析完成");
+            if (ImportCoordinator.IsBusy) throw new InvalidOperationException(Strings.WaitForFirmware);
             return true;
         }
         catch (InvalidOperationException ex)
         {
-            NotificationService.Show("变量访问设置", ex.Message, NotificationType.Warning);
+            NotificationService.Show(Strings.VariableAccess, ex.Message, NotificationType.Warning);
             return false;
         }
     }
@@ -50,7 +53,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private bool CanChangeCalibrateSymbols()
     {
         if (!ImportCoordinator.IsBusy) return true;
-        NotificationService.Show("变量访问设置", "请等待固件解析完成", NotificationType.Warning);
+        NotificationService.Show(Strings.VariableAccess, Strings.WaitForFirmware, NotificationType.Warning);
         return false;
     }
     internal void AddSymbol(SymbolTableEntry row, bool calibrate)
@@ -58,10 +61,10 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         try
         {
             var access = SymbolSelectionService.AddConfiguredSymbol(row, calibrate);
-            NotificationService.Show(calibrate ? "符号已添加至标定列表" : "符号已添加至监控列表",
+            NotificationService.Show(calibrate ? Strings.SymbolAddedToCalibration : Strings.SymbolAddedToMonitoring,
                 $"{access.SourceFileName} : {access.Name}", NotificationType.Success);
         }
-        catch (Exception ex) { NotificationService.Show("添加变量", ex.Message, NotificationType.Warning); }
+        catch (Exception ex) { NotificationService.Show(Strings.AddVariable, ex.Message, NotificationType.Warning); }
     }
     public static SettingViewModel Instance { get; private set; } = new SettingViewModel();
     private readonly CompositeDisposable _disposables = [];
@@ -159,8 +162,27 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     public static IEnumerable<Serilog.Events.LogEventLevel> AvailableLogEventLevel => Enum.GetValues<Serilog.Events.LogEventLevel>();
 
 
+    private void RefreshLanguage()
+    {
+        foreach (var row in MonitorChannelFilters) row.RefreshLabel();
+        // Reuse resolved firmware rows. Only translated type labels can change.
+        _symbolRows.Edit(rows =>
+        {
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                string type = SymbolSelectionService.DisplayType(row.TypeCode);
+                if (row.TypeName != type) rows[i] = row with { TypeName = type };
+            }
+        });
+        if (!string.IsNullOrEmpty(RemoteAddressError)) RemoteAddressError = Strings.EnterAValidIPv4Address;
+        if (!string.IsNullOrEmpty(IapFilePathError)) IapFilePathError = Strings.EnterAValidPath;
+        RefreshSerialBudget(ProjectSaveService.Instance.Settings);
+    }
+
     public SettingViewModel()
     {
+        Loc.Changed += RefreshLanguage;
 
         //符号表路径
         // 使用 DynamicData 的 Switch：切换工程时退订旧集合，并清除旧项。
@@ -316,7 +338,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
             else
             {
                 // 如果不合法则不做任何操作
-                RemoteAddressError = "请输入合法的 IPv4 地址";
+                RemoteAddressError = Strings.EnterAValidIPv4Address;
             }
         })).DisposeWith(_projectSubscriptions);
 
@@ -384,7 +406,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
             else
             {
                 // 非法路径 → 提示错误
-                IapFilePathError = "请输入合法路径";
+                IapFilePathError = Strings.EnterAValidPath;
             }
         }).DisposeWith(_projectSubscriptions);
 
@@ -418,6 +440,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     public void Dispose()
     {
         _confirmChannelDeleteTimer.Stop();
+        Loc.Changed -= RefreshLanguage;
         _disposables.Dispose();
         _projectSubscriptions.Dispose();
         _serialPortSource.Dispose();
@@ -429,7 +452,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         try { action(); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            NotificationService.Show("监控设置", ex.Message, NotificationType.Warning);
+            NotificationService.Show(Strings.MonitoringSettings, ex.Message, NotificationType.Warning);
         }
     }
 
@@ -446,7 +469,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         var port = settings.SerialConfig;
         MonitorSerialBudget = settings.DeviceConfig.Mode == CommunicationMode.Serial &&
             port.DuplexMode == SerialDuplexMode.FullDuplex && port.BaudRate > 0
-            ? $"串口接收建议预算 {SerialConnectionOptions.GetSuggestedReceiveBudget(port.BaudRate, port.ParitySetting, port.StopBitsSetting):N0} 字节/秒"
+            ? Strings.SerialReceiveBudget(SerialConnectionOptions.GetSuggestedReceiveBudget(port.BaudRate, port.ParitySetting, port.StopBitsSetting))
             : null;
     }
 
@@ -454,7 +477,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private void AddMonitorChannel() => EditMonitor(() =>
     {
         if (NewMonitorChannelId is not { } id || id != decimal.Truncate(id))
-            throw new ArgumentException("请输入整数通道编号。");
+            throw new ArgumentException(Strings.EnterAnIntegerChannelID);
         MonitoringConfiguration.Add((int)id);
     });
 
@@ -462,10 +485,10 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private void ApplyMonitorChannelSamples(MonitorChannelRow row) => EditMonitor(() =>
     {
         if (row.PendingSamples is not { } samples || samples != decimal.Truncate(samples))
-            throw new ArgumentException("请输入整数历史长度。");
+            throw new ArgumentException(Strings.EnterAnIntegerHistoryLength);
         if (row.Channel?.Samples == samples) return;
         MonitoringConfiguration.Update(row.ChannelId, samples: (int)samples);
-        NotificationService.Show("应用成功", $"通道 {row.ChannelId} 的历史长度已设为 {samples} 点", NotificationType.Success);
+        NotificationService.Show(Strings.Applied, Strings.ChannelHistoryLengthSetToSamples(row.ChannelId, samples), NotificationType.Success);
     });
 
     [ReactiveCommand]
@@ -480,7 +503,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         }
         ResetChannelDeleteConfirmation();
         var moved = MonitoringConfiguration.Delete(row.ChannelId);
-        NotificationService.Show("通道已删除", $"通道 {row.ChannelId} 已删除，{moved.Length} 个变量已移至通道 0 并停用", NotificationType.Success);
+        NotificationService.Show(Strings.ChannelRemoved, Strings.ChannelRemovedSummary(row.ChannelId, moved.Length), NotificationType.Success);
     });
 
     private void ResetChannelDeleteConfirmation()
@@ -511,14 +534,14 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         var symbols = MonitoringConfiguration.Current.MonitoredSymbols;
         var count = symbols.Count;
         MonitoringConfiguration.Edit(symbols.Clear);
-        NotificationService.Show("监控符号列表已清空", $"移除了{count}个变量", NotificationType.Success);
+        NotificationService.Show(Strings.MonitoredVariablesCleared, Strings.RemovedVariables(count), NotificationType.Success);
     });
     [ReactiveCommand]
     private void RemoveDuplicateMonitorSymbols() => EditMonitor(() =>
     {
         int cnt = 0;
         MonitoringConfiguration.Edit(() => cnt = MonitoringConfiguration.Current.RemoveDuplicateSymbols());
-        NotificationService.Show("移除成功", $"已移除 {cnt} 个重复变量", NotificationType.Success);
+        NotificationService.Show(Strings.Removed, Strings.RemovedDuplicateVariables(cnt), NotificationType.Success);
     });
     [ReactiveCommand]
     private void RemoveMonitorSymbol(UserSymbolInfo symbol) => RemoveMonitorSymbols([symbol]);
@@ -526,7 +549,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     internal void RemoveMonitorSymbols(UserSymbolInfo[] symbols) => EditMonitor(() =>
     {
         MonitoringConfiguration.Edit(() => MonitoringConfiguration.Current.MonitoredSymbols.Remove(symbols));
-        NotifySymbolsRemoved(symbols, "监控");
+        NotifySymbolsRemoved(symbols, Strings.Monitoring);
     });
     #endregion
     #region CAL
@@ -536,14 +559,14 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         if (!CanChangeCalibrateSymbols()) return;
         var count = ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Count;
         ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Clear();
-        NotificationService.Show("标定符号列表已清空", $"移除了{count}个变量", NotificationType.Success);
+        NotificationService.Show(Strings.CalibrationVariablesCleared, Strings.RemovedVariables(count), NotificationType.Success);
     }
     [ReactiveCommand]
     private void RemoveDuplicateCalibrateSymbols()
     {
         if (!CanChangeCalibrateSymbols()) return;
         var cnt = ProjectSaveService.Instance.Settings.CalibrateConfig.RemoveDuplicateSymbols();
-        NotificationService.Show("移除成功", $"已移除 {cnt} 个重复变量", NotificationType.Success);
+        NotificationService.Show(Strings.Removed, Strings.RemovedDuplicateVariables(cnt), NotificationType.Success);
     }
     [ReactiveCommand]
     private void AddCalibrateSymbol(SymbolTableEntry symbol) => AddSymbol(symbol, true);
@@ -554,7 +577,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     {
         if (!CanChangeCalibrateSymbols()) return;
         ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Remove(symbols);
-        NotifySymbolsRemoved(symbols, "标定");
+        NotifySymbolsRemoved(symbols, Strings.Calibration);
     }
     #endregion
 
@@ -562,8 +585,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     {
         var message = symbols.Length == 1
             ? $"{symbols[0].SourceFileName} : {symbols[0].Name}"
-            : $"移除了 {symbols.Length} 个变量";
-        NotificationService.Show($"符号已移除出{listName}列表", message, NotificationType.Success);
+            : Strings.RemovedCalibrationVariables(symbols.Length);
+        NotificationService.Show(Strings.SymbolRemovedFrom(listName), message, NotificationType.Success);
     }
 
     [ReactiveCommand]
@@ -581,7 +604,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                 count++;
             symbol.BitAliasesStorage = null;
         }
-        NotificationService.Show("位别名已清空", $"已清空 {count} 个变量的位别名", NotificationType.Success);
+        NotificationService.Show(Strings.BitAliasesCleared, Strings.ClearedBitAliasesForVariables(count), NotificationType.Success);
     }
 
     [ReactiveCommand(CanExecute = nameof(_canEditFirmwareSymbols))]
@@ -590,7 +613,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand(CanExecute = nameof(_canEditFirmwareSymbols))]
     private async Task SelectSymbolFileAsync(Window window)
     {
-        var path = await PickSymbolFileAsync(window, "选择符号表文件");
+        var path = await PickSymbolFileAsync(window, Strings.SelectSymbolFile);
         if (path != null)
             await ImportCoordinator.ImportAsync(path);
     }
@@ -603,13 +626,13 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         var projectPath = project.ProjectFilePath;
         try
         {
-            var path = await PickSymbolFileAsync(window, "选择替换的固件符号文件");
+            var path = await PickSymbolFileAsync(window, Strings.SelectReplacementFirmwareSymbolFile);
             if (path != null && ReferenceEquals(settings, project.Settings) && projectPath == project.ProjectFilePath)
                 await ImportCoordinator.ImportAsync(path, previousPath);
         }
         catch (Exception ex)
         {
-            NotificationService.Show("更新路径失败", ex.Message, NotificationType.Error);
+            NotificationService.Show(Strings.PathUpdateFailed, ex.Message, NotificationType.Error);
         }
     }
 
@@ -621,8 +644,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
             AllowMultiple = false,
             FileTypeFilter =
             [
-                new("固件符号文件") { Patterns = ["*.elf", "*.axf", "*.out"] },
-                new("所有文件") { Patterns = ["*"] }
+                new(Strings.FirmwareSymbolFiles) { Patterns = ["*.elf", "*.axf", "*.out"] },
+                new(Strings.AllFiles) { Patterns = ["*"] }
             ]
         });
 
@@ -636,7 +659,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         var count = ProjectSaveService.Instance.Settings.DeviceConfig.SymbolFilePaths.Count;
         ProjectSaveService.Instance.Settings.DeviceConfig.SymbolFilePaths.Clear();
         FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Settings);
-        NotificationService.Show("符号文件列表已清空", $"删除了{count}个路径", NotificationType.Success);
+        NotificationService.Show(Strings.SymbolFileListCleared, Strings.RemovedPaths(count), NotificationType.Success);
     }
 
     [ReactiveCommand(CanExecute = nameof(_canEditFirmwareSymbols))]
@@ -645,7 +668,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         if (!CanChangeLayout()) return;
         var count = ProjectSaveService.Instance.Settings.DeviceConfig.Symbols.Count;
         FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Settings);
-        NotificationService.Show("符号表已清空", $"删除了{count}个符号", NotificationType.Success);
+        NotificationService.Show(Strings.SymbolsCleared, Strings.RemovedSymbols(count), NotificationType.Success);
     }
 
     [ReactiveCommand(CanExecute = nameof(_canEditFirmwareSymbols))]
@@ -657,15 +680,15 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
             ProjectSaveService.Instance.Settings.DeviceConfig.SymbolFilePaths.Remove(path);
             FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Settings, path);
         }
-        NotificationService.Show("文件已移除", $"移除文件: {path}", NotificationType.Success);
+        NotificationService.Show(Strings.FileRemoved, Strings.RemovedFile(path), NotificationType.Success);
     }
 
     [ReactiveCommand]
     private void ShowSymbolFileInformation(string path)
     {
         var image = ProjectSaveService.Instance.Settings.DeviceConfig.FirmwareSnapshots.FirstOrDefault(f => f.SourcePath == path);
-        NotificationService.Show("保存的固件信息", image == null ? "尚无解析快照，请主动更新固件" :
-            $"{image.Target.Format} / {image.Target.Platform} / {image.Target.Abi}\n地址单位 {image.Target.AddressUnitBits} bit；{(image.Target.LittleEndian ? "小端" : "大端")}\n{image.Backend}\nSHA256: {image.Sha256}", NotificationType.Info);
+        NotificationService.Show(Strings.SavedFirmwareDetails, image == null ? Strings.NoSnapshotUpdateFirmwareSymbols :
+            Strings.FirmwareDetailsFormat(image.Target.Format, image.Target.Platform, image.Target.Abi, image.Target.AddressUnitBits, image.Target.LittleEndian ? Strings.LittleEndian : Strings.BigEndian, image.Backend, image.Sha256), NotificationType.Info);
     }
 
     [ReactiveCommand]
@@ -681,7 +704,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                 await topLevel.Clipboard.SetTextAsync(path);
             }
         }
-        NotificationService.Show("文件路径已复制至剪贴板", path, NotificationType.Success);
+        NotificationService.Show(Strings.PathCopiedToClipboard, path, NotificationType.Success);
     }
 
     [ReactiveCommand]
@@ -700,7 +723,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         catch (Exception ex)
         {
             LogService.ForModule(LogModule.Symbols).Error(ex, "打开错误 {Reason}", ex.Message);
-            NotificationService.Show("打开错误", ex.Message, NotificationType.Error);
+            NotificationService.Show(Strings.OpenError, ex.Message, NotificationType.Error);
         }
     }
 
@@ -731,7 +754,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         {
             ProjectSaveService.Instance.Settings.SerialConfig.SelectedSerialPort = _availableSerialPorts[0];
         }
-        NotificationService.Show("串口刷新成功", String.Join(", ", _availableSerialPorts), NotificationType.Success);
+        NotificationService.Show(Strings.SerialPortsRefreshed, String.Join(", ", _availableSerialPorts), NotificationType.Success);
     }
 
     // 刷新本地IP
@@ -764,7 +787,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         if (_availableIPv4Addresses.Contains(current))
             ProjectSaveService.Instance.Settings.UdpConfig.LocalAddress = current;
 
-        NotificationService.Show("本地IP刷新成功", String.Join(" ,", _availableIPv4Addresses), NotificationType.Success);
+        NotificationService.Show(Strings.LocalIPAddressesRefreshed, String.Join(" ,", _availableIPv4Addresses), NotificationType.Success);
     }
 
     // 由 UI 线程上的初始化/刷新调用；不要清空仍有效的项，以免 ComboBox 丢失选择。

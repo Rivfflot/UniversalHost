@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <DocumentationMarkdown Include="../docs/快捷键.md;../docs/使用说明.md;../docs/Shortcuts.md;../docs/UserGuide.md" />
+  </ItemGroup>
+  <Import Project="../build/Documentation.targets" />
+  <Import Project="../build/Localization.targets" />
+</Project>

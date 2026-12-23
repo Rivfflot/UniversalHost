@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
+using UniversalHost.Services.ProjectFiles;
 using UniversalHost.Symbols;
 
 namespace UniversalHost.Services;
@@ -16,14 +18,25 @@ public static partial class SymbolSelectionService
     [GeneratedRegex(@"(?:^|\.)([^.\[]+)((?:\[-?\d+\])+)")]
     private static partial Regex IndexedMembers();
 
-    public static string TypeName(FirmwareImage? image, TypeLayout? type) => type?.Kind switch
+    private static string TypeCode(FirmwareImage? image, TypeLayout? type) => type?.Kind switch
     {
         LayoutKind.Scalar or LayoutKind.Enumeration => type.Scalar.ToString(),
-        LayoutKind.Structure => "结构体",
-        LayoutKind.Union => "联合体",
-        LayoutKind.Array => TypeName(image, image == null ? null : ElementType(image, type)) + "数组",
-        LayoutKind.Pointer => "指针",
+        LayoutKind.Structure => "Struct",
+        LayoutKind.Union => "Union",
+        LayoutKind.Array => TypeCode(image, image == null ? null : ElementType(image, type)) + "[]",
+        LayoutKind.Pointer => "Pointer",
         _ => "Unknown"
+    };
+
+    public static string TypeName(FirmwareImage? image, TypeLayout? type) => DisplayType(TypeCode(image, type));
+
+    internal static string DisplayType(string code) => code switch
+    {
+        "Struct" => Strings.Struct,
+        "Union" => Strings.Union,
+        "Pointer" => Strings.Pointer,
+        _ when code.EndsWith("[]", StringComparison.Ordinal) => DisplayType(code[..^2]) + Strings.Array,
+        _ => code
     };
 
     public static IReadOnlyList<SymbolTableEntry> BuildRows(DeviceConfig device)
@@ -42,9 +55,10 @@ public static partial class SymbolSelectionService
                 var dimensions = ArrayDimensions(image, current);
                 string lengths = string.Concat(dimensions.Select(d => $"[{d.Count?.ToString(CultureInfo.InvariantCulture) ?? "?"}]"));
                 ulong? address = offset.HasValue && offset <= uint.MaxValue - (ulong)root.Address ? root.Address + offset : null;
-                rows.Add(new(root, path, root.Name + path + lengths, TypeName(image, current), address,
+                string code = TypeCode(image, current);
+                rows.Add(new(root, path, root.Name + path + lengths, DisplayType(code), address,
                     current?.SizeUnits ?? (path.Length == 0 ? root.Size : null), canAdd && offset.HasValue &&
-                    !dimensions.Any(d => d.Count == 0)));
+                    !dimensions.Any(d => d.Count == 0)) { TypeCode = code });
                 if (current == null || image == null || visiting.Count >= 64 || !visiting.Add(current.Id)) return;
                 try
                 {
@@ -96,9 +110,9 @@ public static partial class SymbolSelectionService
 
     internal static UserSymbolInfo AddConfiguredSymbol(SymbolTableEntry row, bool calibrate)
     {
-        if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("请等待固件解析完成");
+        if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException(Strings.WaitForFirmware);
         var settings = ProjectSaveService.Instance.Settings;
-        if (!settings.DeviceConfig.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException("符号快照已变化，请重新选择变量");
+        if (!settings.DeviceConfig.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException(Strings.SymbolSnapshotChangedSelectTheVariable);
         var access = CreateAccess(settings.DeviceConfig, row);
         var otherSymbols = calibrate
             ? settings.MonitorConfig.MonitoredSymbols.Items
@@ -111,9 +125,9 @@ public static partial class SymbolSelectionService
             && (symbol.Mode == AccessMode.Automatic ? symbol.Access?.OffsetUnits : symbol.Offset)
                 == (access.Mode == AccessMode.Automatic ? access.Access?.OffsetUnits : access.Offset)))
         {
-            string existingList = calibrate ? "监控" : "标定";
-            string targetList = calibrate ? "标定" : "监控";
-            throw new InvalidOperationException($"{access.SourceFileName} : {access.Name} 已存在于{existingList}列表，无法添加至{targetList}列表，请先从{existingList}列表移除。");
+            string existingList = calibrate ? Strings.Monitoring : Strings.Calibration;
+            string targetList = calibrate ? Strings.Calibration : Strings.Monitoring;
+            throw new InvalidOperationException(Strings.VariableListConflict(access.SourceFileName, access.Name, existingList, targetList, existingList));
         }
         if (calibrate) settings.CalibrateConfig.CalibratedSymbols.AddOrUpdate(access);
         else MonitoringConfiguration.AddVariable(access);
@@ -123,7 +137,7 @@ public static partial class SymbolSelectionService
     public static UserSymbolInfo CreateAccess(DeviceConfig device, SymbolTableEntry row)
     {
         // 只创建独立访问项，不修改已有变量或设备采集布局；调用方负责列表修改限制。
-        if (!row.CanAdd) throw new InvalidOperationException("此成员的位置不确定或为位域，不能直接添加");
+        if (!row.CanAdd) throw new InvalidOperationException(Strings.UnsupportedMember);
         var image = FirmwareSymbolService.FindImage(device, row.Root);
         var definition = row.Root.Definition;
         string path = row.Path;
@@ -161,14 +175,23 @@ public static partial class SymbolSelectionService
         return symbol.Mode != AccessMode.Automatic || Indices().IsMatch(symbol.MemberPath);
     }
 
-    public static IReadOnlyList<(long Value, long Minimum, long Maximum, string Label)> GetInputValues(
+    public readonly record struct InputLabel(string? Member, int Index)
+    {
+        public string Text => Member switch
+        {
+            null => Index == 0 ? Strings.InputOffset : Strings.IndexNumber(Index),
+            _ => Index == 0 ? Strings.NamedIndex(Member) : Strings.DimensionIndex(Member, Index)
+        };
+    }
+
+    public static IReadOnlyList<(long Value, long Minimum, long Maximum, InputLabel Label)> GetInputValues(
         DeviceConfig device, UserSymbolInfo symbol, SymbolInputKind kind)
     {
         if (kind == SymbolInputKind.Offset)
         {
             var value = symbol.Mode == AccessMode.Automatic ? symbol.Access?.OffsetUnits ?? symbol.Offset : symbol.Offset;
             long maximum = Math.Min(uint.MaxValue - symbol.Address, symbol.Size > 0 ? symbol.Size - 1 : uint.MaxValue);
-            return [(checked((long)value), 0, maximum, "偏移量")];
+            return [(checked((long)value), 0, maximum, new InputLabel(null, 0))];
         }
         var (image, root, template) = ArrayInputContext(device, symbol);
         var dimensions = AccessPathResolver.GetArrayDimensions(image, root, template);
@@ -178,13 +201,13 @@ public static partial class SymbolSelectionService
             string name = member.Groups[1].Value;
             int count = Indices().Matches(member.Groups[2].Value).Count;
             return Enumerable.Range(1, count).Select(dimension =>
-                count == 1 ? $"{name} 下标" : $"{name} 第 {dimension} 维下标");
+                new InputLabel(name, count == 1 ? 0 : dimension));
         }).ToArray();
         return dimensions.Select((dimension, index) => (
             long.Parse(matches[index].Groups[1].Value, CultureInfo.InvariantCulture),
             dimension.LowerBound,
             (long)Math.Min(long.MaxValue, (decimal)dimension.LowerBound + dimension.Count!.Value - 1),
-            labels.Length == dimensions.Count ? labels[index] : $"第 {index + 1} 个下标")).ToArray();
+            labels.Length == dimensions.Count ? labels[index] : new InputLabel(null, index + 1))).ToArray();
     }
 
     public static void ApplyInput(DeviceConfig device, UserSymbolInfo symbol, SymbolInputKind kind, IReadOnlyList<long> values)
@@ -198,14 +221,14 @@ public static partial class SymbolSelectionService
     private static void ApplyInputCore(DeviceConfig device, UserSymbolInfo symbol, SymbolInputKind kind, IReadOnlyList<long> values)
     {
         FirmwareSymbolService.EnsureSymbolEditable();
-        if (!CanEditInput(device, symbol)) throw new InvalidOperationException("基本类型变量的偏移量/下标不可编辑");
+        if (!CanEditInput(device, symbol)) throw new InvalidOperationException(Strings.PrimitiveVariablesDoNotSupportOffset);
         if (kind == SymbolInputKind.Offset)
         {
             if (values.Count != 1 || values[0] < 0 || values[0] > uint.MaxValue)
-                throw new InvalidOperationException("偏移量超出目标地址范围");
+                throw new InvalidOperationException(Strings.OffsetExceedsTheTargetAddressRange);
             uint offset = (uint)values[0];
             if ((ulong)symbol.Address + offset > uint.MaxValue || (symbol.Size > 0 && offset >= symbol.Size))
-                throw new InvalidOperationException("偏移量超出根变量范围");
+                throw new InvalidOperationException(Strings.OffsetExceedsTheRootVariableRange);
             // Initial binding does not call ApplyInput. An explicit offset edit
             // is the user's request for manual access, including an equal value.
             FirmwareSymbolService.MakeManual(symbol);
@@ -215,7 +238,7 @@ public static partial class SymbolSelectionService
         }
         var (image, root, template) = ArrayInputContext(device, symbol);
         int count = Indices().Matches(template).Count;
-        if (values.Count != count) throw new InvalidOperationException($"请填写全部 {count} 维下标");
+        if (values.Count != count) throw new InvalidOperationException(Strings.EnterIndicesForAllDimensions(count));
         int i = 0;
         string path = Indices().Replace(template, _ => "[" + values[i++].ToString(CultureInfo.InvariantCulture) + "]");
         var access = AccessPathResolver.ResolveObject(image, root, path);
@@ -235,12 +258,12 @@ public static partial class SymbolSelectionService
 
     private static (FirmwareImage Image, FirmwareSymbol Root, string Template) ArrayInputContext(DeviceConfig device, UserSymbolInfo symbol)
     {
-        var image = FirmwareSymbolService.FindImage(device, symbol) ?? throw new InvalidOperationException("缺少数组类型信息，请更新符号表");
-        var root = symbol.Definition ?? throw new InvalidOperationException("缺少根变量信息");
+        var image = FirmwareSymbolService.FindImage(device, symbol) ?? throw new InvalidOperationException(Strings.ArrayTypeMissingUpdateSymbols);
+        var root = symbol.Definition ?? throw new InvalidOperationException(Strings.MissingRootVariableInformation);
         string template = symbol.MemberPath;
         if (!Indices().IsMatch(template) && image.Types.TryGetValue(root.TypeId, out var type))
             template = AccessPathResolver.GetDefaultElementPath(image, type, template);
-        if (!Indices().IsMatch(template)) throw new InvalidOperationException("此变量没有可编辑的数组下标，请使用偏移量");
+        if (!Indices().IsMatch(template)) throw new InvalidOperationException(Strings.NoEditableIndexUseAnOffset);
         return (image, root, template);
     }
 }

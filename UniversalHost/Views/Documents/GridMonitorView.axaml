@@ -39,22 +39,22 @@
 	<DockPanel>
 		<!--  顶部菜单栏  -->
 		<Menu DockPanel.Dock="Top" Padding="0" Height="25" HorizontalAlignment="Left">
-			<MenuItem Header="🔽" Padding="1" ToolTip.Tip="选择显示列">
-				<CheckBox Content="变量名" IsChecked="{Binding IsNameColumnVisible}"/>
-				<CheckBox Content="别名" IsChecked="{Binding IsAliasColumnVisible}"/>
-				<CheckBox Content="值" IsChecked="{Binding IsValueColumnVisible}"/>
-				<CheckBox Content="单位" IsChecked="{Binding IsUnitColumnVisible}"/>
+			<MenuItem Header="🔽" Padding="1" ToolTip.Tip="{DynamicResource L.ChooseColumns}">
+				<CheckBox Content="{DynamicResource L.Variable}" IsChecked="{Binding IsNameColumnVisible}"/>
+				<CheckBox Content="{DynamicResource L.Alias}" IsChecked="{Binding IsAliasColumnVisible}"/>
+				<CheckBox Content="{DynamicResource L.Value}" IsChecked="{Binding IsValueColumnVisible}"/>
+				<CheckBox Content="{DynamicResource L.Unit}" IsChecked="{Binding IsUnitColumnVisible}"/>
 			</MenuItem>
 			<MenuItem
 			Header="➕"
 			Padding="1"
-			ToolTip.Tip="添加监控变量"
+			ToolTip.Tip="{DynamicResource L.AddMonitoredVariable}"
 			Command="{Binding OpenAddDisplaySymbolWindowCommand}"
 			Cursor="Hand"/>
 		</Menu>
 		<!--  描述显示及编辑区域  -->
 		<TextBox
-		DockPanel.Dock="Top" PlaceholderText="变量描述"
+		DockPanel.Dock="Top" PlaceholderText="{DynamicResource L.VariableDescription}"
 		FontSize="12"
 		Text="{Binding SelectedSymbolRuntime.Symbol.Description}"
 		TextWrapping="Wrap"
@@ -86,20 +86,20 @@
 			<DataGrid.ContextMenu>
 				<ContextMenu>
 					<MenuItem
-					Header="添加变量"
+					Header="{DynamicResource L.AddVariable}"
 					Command="{Binding OpenAddDisplaySymbolWindowCommand}"/>
 					<MenuItem
-					Header="移除变量"
+					Header="{DynamicResource L.RemoveVariable}"
 					Command="{Binding RemoveSelectedSymbolCommand}"/>
 					<MenuItem
-					Header="清空变量"
+					Header="{DynamicResource L.ClearVariables}"
 					Command="{Binding ClearSelectedSymbolsCommand}"/>
 					<MenuItem
-					Header="复制变量名"
+					Header="{DynamicResource L.CopyVariableName}"
 					Command="{Binding CopySymbolNameCommand}"
 					CommandParameter="{Binding $parent[TopLevel]}"/>
 					<MenuItem
-					Header="复制变量值"
+					Header="{DynamicResource L.CopyValue}"
 					Command="{Binding CopySymbolValueCommand}"
 					CommandParameter="{Binding $parent[TopLevel]}"/>
 				</ContextMenu>
@@ -107,7 +107,7 @@
 
 			<DataGrid.Columns>
 				<DataGridTextColumn
-				Header="变量名"
+				Header="{DynamicResource L.Variable}"
 				Binding="{Binding Symbol.Name}"
 				Width="Auto"
 				IsVisible="{Binding IsNameColumnVisible}"
@@ -115,20 +115,20 @@
 				/>
 				<DataGridTextColumn
 				IsReadOnly="False"
-				Header="别名"
+				Header="{DynamicResource L.Alias}"
 				Binding="{Binding Symbol.Alias}"
 				Width="Auto"
 				IsVisible="{Binding IsAliasColumnVisible}"
 				CellStyleClasses="draggable-column"/>
 				<DataGridTextColumn
-				Header="值"
+				Header="{DynamicResource L.Value}"
 				Binding="{Binding ValueString}"
 				Width="Auto"
 				IsReadOnly="True"
 				IsVisible="{Binding IsValueColumnVisible}"/>
 				<DataGridTextColumn
 				IsReadOnly="False"
-				Header="单位"
+				Header="{DynamicResource L.Unit}"
 				Binding="{Binding Symbol.Unit}"
 				Width="Auto"
 				IsVisible="{Binding IsUnitColumnVisible}"/>

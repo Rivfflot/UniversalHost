@@ -1,10 +1,13 @@
-﻿using ReactiveUI;
+using ReactiveUI;
 using ReactiveUI.SourceGenerators;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
 using UniversalHost.Services.Communication;
+using UniversalHost.Services.Logging;
+using UniversalHost.Services.ProjectFiles;
 
 namespace UniversalHost.ViewModels.Tools;
 
@@ -12,7 +15,7 @@ public partial class FaultRecordViewModel : ReactiveObject
 {
 
     [Reactive] private double _progressVal = 0;
-    [Reactive] private string _stage = "准备就绪";
+    [Reactive] private string _stage = Strings.Ready;
     [Reactive] private string _stageTimestamp = DateTime.Now.ToString("yyyy/MM/dd HH:mm:ss");
 
     public FaultRecordViewModel() { }
@@ -23,19 +26,19 @@ public partial class FaultRecordViewModel : ReactiveObject
         try
         {
             var path = await UploadAsync();
-            NotificationService.Show("故障数据上传成功", $"保存至 {path}", NotificationType.Success);
+            NotificationService.Show(Strings.FaultDataUploaded, Strings.RecordSavedTo(path), NotificationType.Success);
             OperationContext.Ui("fault_record_upload", "ok", LogModule.FaultRecord).Information("故障录波数据上传成功，保存至 {Path}", path);
         }
         catch (FaultRecordNotCompletedException ex)
         {
-            UpdateStage(ex.Message);
-            NotificationService.Show("故障数据上传失败", ex.Message, NotificationType.Warning);
+            UpdateStage(Strings.RecordingIncomplete);
+            NotificationService.Show(Strings.FaultDataUploadFailed, ex.Message, NotificationType.Warning);
             OperationContext.Ui("fault_record_upload", "failed", LogModule.FaultRecord).Warning("故障数据上传失败：{Reason}", ex.Message);
         }
         catch (Exception ex)
         {
-            UpdateStage("上传失败");
-            NotificationService.Show("故障数据上传失败", ex.Message, NotificationType.Warning);
+            UpdateStage(Strings.UploadFailed);
+            NotificationService.Show(Strings.FaultDataUploadFailed, ex.Message, NotificationType.Warning);
             OperationContext.Ui("fault_record_upload", "failed", LogModule.FaultRecord).Error(ex, "故障数据上传失败：{Reason}", ex.Message);
         }
     }

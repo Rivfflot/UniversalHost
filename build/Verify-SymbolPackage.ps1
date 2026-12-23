@@ -1,7 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$PublishDirectory,
-    [Parameter(Mandatory)][ValidateSet('win-x64','win-arm64','linux-x64','linux-arm64','osx-x64','osx-arm64')][string]$Rid,
-    [switch]$RunConverter
+    [Parameter(Mandatory)][ValidateSet('win-x64','win-arm64','linux-x64','linux-arm64','osx-x64','osx-arm64')][string]$Rid
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $PublishDirectory).Path
@@ -35,7 +34,7 @@ function Test-AppHostArchitecture([string]$Path) {
         if ($machine -ne $expected) { throw "Architecture mismatch for $Rid in $Path" }
     } finally { $reader.Dispose() }
 }
-foreach ($app in 'UniversalHost', 'UniversalHost.Agent', 'UniversalHost.ProjectConverter') {
+foreach ($app in 'UniversalHost', 'UniversalHost.Agent') {
     $path = Join-Path $root "$app$extension"
     Test-AppHostArchitecture $path
     if (!$IsWindows -and !$extension -and ([IO.File]::GetUnixFileMode($path) -band [IO.UnixFileMode]::UserExecute) -eq 0) {
@@ -46,11 +45,9 @@ foreach ($app in 'UniversalHost', 'UniversalHost.Agent', 'UniversalHost.ProjectC
     }
 }
 if ((Test-Path -LiteralPath (Join-Path $root 'UniversalHost.Symbols.dll')) -ne $multi) { throw 'Invalid shared symbols assembly layout' }
-if ($RunConverter) {
-    $arch = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant()
-    $osName = if ($IsWindows) { 'win' } elseif ($IsLinux) { 'linux' } elseif ($IsMacOS) { 'osx' } else { 'unknown' }
-    if ("$osName-$arch" -ne $Rid) { throw 'Cannot run converter on a different host RID' }
-    $version = & (Join-Path $root "UniversalHost.ProjectConverter$extension") --version
-    if ($LASTEXITCODE -ne 0 -or ($version | ConvertFrom-Json).FormatVersion -lt 1) { throw 'Converter startup/version contract failed' }
+if ((Test-Path -LiteralPath (Join-Path $root 'UniversalHost.Localization.dll')) -ne $multi) { throw 'Invalid localization assembly layout' }
+if ((Test-Path -LiteralPath (Join-Path $root 'UniversalHost.ProjectConverter.dll')) -ne $multi) { throw 'Invalid converter assembly layout' }
+foreach ($suffix in '', '.exe', '.deps.json', '.runtimeconfig.json') {
+    if (Test-Path -LiteralPath (Join-Path $root "UniversalHost.ProjectConverter$suffix")) { throw "Obsolete converter file: UniversalHost.ProjectConverter$suffix" }
 }
 Write-Output "$Rid apphost architecture and package layout verified"

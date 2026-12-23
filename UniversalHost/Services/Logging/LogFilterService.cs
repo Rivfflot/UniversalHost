@@ -58,8 +58,8 @@ public static partial class LogFilterService
         var root = document.RootElement;
         var options = new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string exception = root.TryGetProperty("Exception", out var error)
-            ? error.ValueKind == JsonValueKind.String ? error.GetString() ?? "" : error.GetRawText() : "(无)";
+            ? error.ValueKind == JsonValueKind.String ? error.GetString() ?? "" : error.GetRawText() : Strings.None;
         string properties = root.TryGetProperty("Properties", out var values) ? JsonSerializer.Serialize(values, options) : "{}";
-        return $"时间：{entry.TimeText}\n等级：{entry.Level}\n来源模块：{entry.Module}\n文件行号：{entry.LineNumber}\n\n消息：\n{entry.Message}\n\n异常：\n{exception}\n\n结构化属性：\n{properties}\n\n原始 JSON：\n{entry.RawJson}";
+        return Strings.LogDetailsFormat(entry.TimeText, entry.Level, entry.Module, entry.LineNumber, entry.Message, exception, properties, entry.RawJson);
     }
 }

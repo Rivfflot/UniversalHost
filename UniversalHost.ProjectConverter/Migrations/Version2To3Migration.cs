@@ -30,6 +30,7 @@ internal sealed class Version2To3Migration : IProjectMigration
             throw new InvalidDataException("工程缺少有效的 MonitoredSymbols。");
         foreach (var variable in variables)
         {
+            token.ThrowIfCancellationRequested();
             if (variable is not JsonObject entry)
                 throw new InvalidDataException("监控变量配置无效。");
             entry["ChannelId"] = 0;

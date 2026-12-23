@@ -7,9 +7,9 @@ using Dock.Model.ReactiveUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using UniversalHost.ViewModels.Tools;
 using UniversalHost.Services;
 using UniversalHost.ViewModels.Documents;
+using UniversalHost.ViewModels.Tools;
 namespace UniversalHost;
 
 public class DockFactory : Factory
@@ -25,7 +25,7 @@ public class DockFactory : Factory
     internal IRootDock CreateStartLayout() => CreateLayout(new Document
     {
         Id = "StartPage",
-        Title = "起始页",
+        Title = Strings.StartPage,
         CanClose = false,
         CanDrag = false,
         CanFloat = false,
@@ -67,7 +67,7 @@ public class DockFactory : Factory
         {
             AllowedDropOperations = DockOperationMask.Fill,
             Id = Guid.NewGuid().ToString(),
-            Title = "标签页",
+            Title = Strings.Tab,
             VisibleDockables = CreateList<IDockable>(new DockDock
             {
                 Title = "__placeholder__",
@@ -110,7 +110,7 @@ public class DockFactory : Factory
         return new Document
         {
             Id = id,
-            Title = "表格监控窗口",
+            Title = Strings.TableMonitor,
             CanClose = true,
             CanFloat = false,
             CanPin = true,
@@ -124,7 +124,7 @@ public class DockFactory : Factory
         return new Document
         {
             Id = id,
-            Title = "曲线监控",
+            Title = Strings.CurveMonitor,
             CanClose = true,
             CanFloat = false,
             CanPin = true,
@@ -137,7 +137,7 @@ public class DockFactory : Factory
         return new Document
         {
             Id = id,
-            Title = "位监控",
+            Title = Strings.BitMonitor,
             CanClose = true,
             CanFloat = false,
             CanPin = true,
@@ -151,7 +151,7 @@ public class DockFactory : Factory
         return new Document
         {
             Id = id,
-            Title = "表格标定",
+            Title = Strings.CalibrationTable,
             CanClose = true,
             CanFloat = false,
             CanPin = true,
@@ -164,7 +164,7 @@ public class DockFactory : Factory
         return new Document
         {
             Id = id,
-            Title = "指令",
+            Title = Strings.Commands,
             CanClose = true,
             CanFloat = false,
             CanPin = true,
@@ -177,7 +177,7 @@ public class DockFactory : Factory
         return new Tool
         {
             Id = DockableRegistry.SettingsToolId,
-            Title = "设置",
+            Title = Strings.Settings,
             CanClose = true,
             CanDrag = false,
             CanFloat = false,
@@ -191,7 +191,7 @@ public class DockFactory : Factory
         var tool = new Tool
         {
             Id = DockableRegistry.IapToolId,
-            Title = "在线升级",
+            Title = Strings.FirmwareUpdate,
             CanClose = true,
             CanFloat = false,
             CanPin = true,
@@ -207,7 +207,7 @@ public class DockFactory : Factory
         var tool = new Tool
         {
             Id = DockableRegistry.FaultRecordToolId,
-            Title = "故障录波",
+            Title = Strings.FaultRecorder,
             CanClose = true,
             CanFloat = false,
             CanPin = true,
@@ -246,8 +246,29 @@ public class DockFactory : Factory
         tool.MdiBounds = new DockRect(bounds.X, bounds.Y, Math.Max(bounds.Width, minWidth), height);
     }
 
+    internal static string? FixedTitle(string? id) => id switch
+    {
+        "StartPage" => Strings.StartPage,
+        DockableRegistry.SettingsToolId => Strings.Settings,
+        DockableRegistry.IapToolId => Strings.FirmwareUpdate,
+        DockableRegistry.FaultRecordToolId => Strings.FaultRecorder,
+        _ => null
+    };
+
+    internal void RefreshTitles(IRootDock layout)
+    {
+        foreach (string id in new[] { "StartPage", DockableRegistry.SettingsToolId,
+                     DockableRegistry.IapToolId, DockableRegistry.FaultRecordToolId })
+        {
+            var item = FindDockable(layout, d => d.Id == id)
+                ?? layout.HiddenDockables?.FirstOrDefault(d => d.Id == id);
+            if (item != null) item.Title = FixedTitle(id)!;
+        }
+    }
+
     public override void InitDockable(IDockable dockable, IDockable? owner)
     {
+        if (FixedTitle(dockable.Id) is { } title) dockable.Title = title;
         ApplyToolSize(dockable);
         base.InitDockable(dockable, owner);
     }

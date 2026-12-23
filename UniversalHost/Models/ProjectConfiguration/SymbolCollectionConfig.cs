@@ -9,7 +9,7 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Text.Json.Serialization;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.ProjectConfiguration;
 
 public sealed partial class MonitorChannel : ReactiveObject
 {
@@ -18,7 +18,7 @@ public sealed partial class MonitorChannel : ReactiveObject
     [Reactive] private string _description = "";
     [Reactive] private int _samples = ProjectMetadata.DefaultMonitorSamples;
 
-    [JsonIgnore] public string Label => string.IsNullOrWhiteSpace(Alias) ? $"通道 {ChannelId}" : $"通道 {ChannelId} · {Alias}";
+    [JsonIgnore] public string Label => string.IsNullOrWhiteSpace(Alias) ? Strings.ChannelNumber(ChannelId) : Strings.ChannelAlias(ChannelId, Alias);
 }
 
 [Flags]
@@ -48,17 +48,17 @@ public class MonitorConfig : ReactiveObject
         set
         {
             if (value is null || value.Any(channel => channel is null))
-                throw new InvalidDataException("监控通道表无效。");
+                throw new InvalidDataException(Strings.InvalidChannelList);
             var ids = new HashSet<ushort>();
             foreach (var channel in value)
             {
                 if (!ids.Add(channel.ChannelId))
-                    throw new InvalidDataException($"通道 {channel.ChannelId} 的编号重复。");
+                    throw new InvalidDataException(Strings.DuplicateChannelID(channel.ChannelId));
                 if (channel.Samples is < 1 or > ProjectMetadata.MaximumMonitorSamples)
-                    throw new InvalidDataException($"通道 {channel.ChannelId} 的历史长度 {channel.Samples} 无效，应为 1 至 {ProjectMetadata.MaximumMonitorSamples}。");
+                    throw new InvalidDataException(Strings.InvalidHistoryLengthForChannelExpected(channel.ChannelId, channel.Samples, ProjectMetadata.MaximumMonitorSamples));
             }
             if (!ids.Contains(0))
-                throw new InvalidDataException("监控通道表缺少通道 0。");
+                throw new InvalidDataException(Strings.Channel0IsMissing);
             Channels.Edit(cache =>
             {
                 cache.Clear();
@@ -85,7 +85,7 @@ public class MonitorConfig : ReactiveObject
     {
         foreach (var symbol in MonitoredSymbols.Items)
             if (!Channels.Lookup(symbol.ChannelId).HasValue)
-                throw new InvalidDataException($"监控变量 {symbol.Name}（{symbol.Id}）引用不存在的通道 {symbol.ChannelId}。");
+                throw new InvalidDataException(Strings.MonitoredVariableReferencesMissingChannel(symbol.Name, symbol.Id, symbol.ChannelId));
     }
 
     internal void Edit(Action action)

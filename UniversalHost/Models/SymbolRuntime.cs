@@ -125,7 +125,7 @@ public partial class SymbolRuntime<T> : SymbolRuntime where T : struct
     public override bool UpdateValueFromBytes(ReadOnlySpan<byte> data, bool isLittleEndian)
     {
         // 大多数设备是小端序，或大小为1字节，不需要翻转端序，直接快速读取
-        if (data.Length < ValueSizeInBytes) throw new ArgumentException("变量数据长度不足");
+        if (data.Length < ValueSizeInBytes) throw new ArgumentException(Strings.InsufficientVariableData);
         if (typeof(T) == typeof(bool))
         {
             bool value = false;
@@ -216,7 +216,7 @@ public partial class SymbolRuntime<T> : SymbolRuntime where T : struct
 
     public override byte[] EncodeValue(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("输入数值为空");
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException(Strings.EnterAValue);
         text = text.Trim();
         T parsedValue = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
             ? ParseHex(text.AsSpan(2))
@@ -224,14 +224,14 @@ public partial class SymbolRuntime<T> : SymbolRuntime where T : struct
                 ? (object)(text switch { "0" => false, "1" => true, _ => bool.Parse(text) })
                 : Convert.ChangeType(text, typeof(T), CultureInfo.CurrentCulture));
         double val = ConvertToDouble(parsedValue);
-        if (!double.IsFinite(val)) throw new ArgumentOutOfRangeException(nameof(text), "不允许 NaN 或无穷大标定值");
+        if (!double.IsFinite(val)) throw new ArgumentOutOfRangeException(nameof(text), Strings.CalibrationValuesMustBeFinite);
         if (Symbol.MaxValue is { } maximum && CompareToLimit(parsedValue, val, maximum) > 0)
         {
-            throw new ArgumentOutOfRangeException($"变量 {Symbol.Name} 写入值 {text} 大于上限 {Symbol.MaxValue}");
+            throw new ArgumentOutOfRangeException(Strings.AboveCalibrationLimit(Symbol.Name, text, Symbol.MaxValue));
         }
         else if (Symbol.MinValue is { } minimum && CompareToLimit(parsedValue, val, minimum) < 0)
         {
-            throw new ArgumentOutOfRangeException($"变量 {Symbol.Name} 写入值 {text} 小于下限 {Symbol.MinValue}");
+            throw new ArgumentOutOfRangeException(Strings.BelowCalibrationLimit(Symbol.Name, text, Symbol.MinValue));
         }
 
         byte[] bytes = new byte[ValueSizeInBytes];
@@ -249,10 +249,10 @@ public partial class SymbolRuntime<T> : SymbolRuntime where T : struct
 
     private T ParseHex(ReadOnlySpan<char> digits)
     {
-        if (!Symbol.CanDisplayHex) throw new FormatException($"{Symbol.Name} 的类型不支持十六进制输入");
+        if (!Symbol.CanDisplayHex) throw new FormatException(Strings.DoesNotSupportHexadecimalInput(Symbol.Name));
         ulong bits = ulong.Parse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
         if (ValueSizeInBytes < sizeof(ulong) && bits >> (ValueSizeInBytes * 8) != 0)
-            throw new OverflowException($"{Symbol.Name} 的输入值超出 {Symbol.DataType} 的范围");
+            throw new OverflowException(Strings.InputOutOfRange(Symbol.Name, Symbol.DataType));
 
         object value = Symbol.DataType switch
         {

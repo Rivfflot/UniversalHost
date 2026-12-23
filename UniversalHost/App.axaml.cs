@@ -2,7 +2,10 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using System.Threading.Tasks;
+using UniversalHost.Local;
 using UniversalHost.Services;
+using UniversalHost.Services.Localization;
+using UniversalHost.Services.Mcp;
 using UniversalHost.ViewModels;
 using UniversalHost.Views;
 
@@ -13,6 +16,7 @@ namespace UniversalHost
         public override void Initialize()
         {
             AvaloniaXamlLoader.Load(this);
+            Loc.Apply(LocalUserFiles.Settings.Language);
 
 #if DEBUG
             this.AttachDeveloperTools();
@@ -39,7 +43,7 @@ namespace UniversalHost
                         DesktopAccess.Instance.InitializeAsync(viewModel));
 
                     if (startup.Error != null)
-                        NotificationService.Show("启动参数错误", startup.Error, NotificationType.Error);
+                        NotificationService.Show(Strings.InvalidStartupArguments, startup.Error, NotificationType.Error);
                     else if (startup.ProjectPath != null)
                         await viewModel.OpenProjectAsync(startup.ProjectPath);
                 };

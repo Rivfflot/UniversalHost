@@ -3,7 +3,9 @@
 	xmlns="https://github.com/avaloniaui"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:vm="using:UniversalHost.ViewModels"
-	xmlns:services="clr-namespace:UniversalHost.Services"
+	xmlns:views="using:UniversalHost.Views"
+	xmlns:project="using:UniversalHost.Services.ProjectFiles"
+	xmlns:mcp="using:UniversalHost.Services.Mcp"
 	Title="UniversalHost"
 	WindowDecorations="BorderOnly"
 	Width="1080"
@@ -30,42 +32,49 @@
 		<ResourceDictionary>
 			<ResourceDictionary.ThemeDictionaries>
 				<ResourceDictionary x:Key="Light">
+					<SolidColorBrush x:Key="SelectedLanguageBrush">#D6E9FF</SolidColorBrush>
 					<SolidColorBrush x:Key="WindowControlGlyphBrush">#202020</SolidColorBrush>
 					<SolidColorBrush x:Key="WindowControlHoverBrush">#E5E5E5</SolidColorBrush>
 				</ResourceDictionary>
 				<ResourceDictionary x:Key="Dark">
+					<SolidColorBrush x:Key="SelectedLanguageBrush">#234A70</SolidColorBrush>
 					<SolidColorBrush x:Key="WindowControlGlyphBrush">#F2F2F2</SolidColorBrush>
 					<SolidColorBrush x:Key="WindowControlHoverBrush">#414141</SolidColorBrush>
 				</ResourceDictionary>
 			</ResourceDictionary.ThemeDictionaries>
 			<ContextMenu x:Key="DocumentTabStripItemContextMenu">
-				<MenuItem Header="重命名" Command="{Binding $parent[Window].DataContext.RenameTabCommand}" CommandParameter="{Binding}"/>
-				<MenuItem Header="添加标签页"  Command="{Binding $parent[Window].DataContext.CreateNewTabCommand}" IsEnabled="True"/>
+				<MenuItem Header="{DynamicResource L.Rename}" IsVisible="{Binding Converter={x:Static views:MainWindow.CanRenameTab}}"
+						  Command="{Binding $parent[Window].DataContext.RenameTabCommand}" CommandParameter="{Binding}"/>
+				<MenuItem Header="{DynamicResource L.AddTab}"  Command="{Binding $parent[Window].DataContext.CreateNewTabCommand}" IsEnabled="True"/>
 			</ContextMenu>
 			<ContextMenu x:Key="MdiWorkspaceContextMenu" x:DataType="vm:MainWindowViewModel"
 						 DataContext="{Binding $parent[Window].DataContext}" Placement="Pointer"
-						 IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}">
-				<MenuItem Header="添加监控窗口">
-					<MenuItem Header="添加表格监控窗口" Command="{Binding AddGridMonitorPanelCommand}"
+						 IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}">
+				<MenuItem Header="{DynamicResource L.AddMonitor}">
+					<MenuItem Header="{DynamicResource L.AddTableMonitor}" Command="{Binding AddGridMonitorPanelCommand}"
 							  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
-					<MenuItem Header="添加曲线监控窗口" Command="{Binding AddCurveMonitorPanelCommand}"
+					<MenuItem Header="{DynamicResource L.AddCurveMonitor}" Command="{Binding AddCurveMonitorPanelCommand}"
 							  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
-					<MenuItem Header="添加位监控窗口" Command="{Binding AddBitsMonitorPanelCommand}"
+					<MenuItem Header="{DynamicResource L.AddBitMonitor}" Command="{Binding AddBitsMonitorPanelCommand}"
 							  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
 				</MenuItem>
-				<MenuItem Header="添加标定窗口" Command="{Binding AddGridCalibratePanelCommand}"
+				<MenuItem Header="{DynamicResource L.AddCalibrationWindow}" Command="{Binding AddGridCalibratePanelCommand}"
 						  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
-				<MenuItem Header="打开在线升级窗口" Command="{Binding OpenIapWindowCommand}"
+				<MenuItem Header="{DynamicResource L.OpenFirmwareUpdate}" Command="{Binding OpenIapWindowCommand}"
 						  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
-				<MenuItem Header="打开故障录波窗口" Command="{Binding OpenFaultRecordToolCommand}"
+				<MenuItem Header="{DynamicResource L.OpenFaultRecorder}" Command="{Binding OpenFaultRecordToolCommand}"
 						  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
 				<Separator />
-				<MenuItem Header="重置窗口布局" Command="{Binding ResetDockLayoutCommand}"/>
+				<MenuItem Header="{DynamicResource L.ResetLayout}" Command="{Binding ResetDockLayoutCommand}"/>
 			</ContextMenu>
 		</ResourceDictionary>
 	</Window.Resources>
 
 	<Window.Styles>
+		<Style Selector="MenuItem.current-language">
+			<Setter Property="FontWeight" Value="SemiBold"/>
+			<Setter Property="Background" Value="{DynamicResource SelectedLanguageBrush}"/>
+		</Style>
 		<Style Selector="MdiLayoutPanel">
 			<Setter Property="Background" Value="Transparent" />
 		</Style>
@@ -103,49 +112,54 @@
 		</Style>
 	</Window.Styles>
 
-	<Grid RowDefinitions="Auto,1,*" ColumnDefinitions="Auto,*,Auto">
+	<Grid RowDefinitions="Auto,1,*" ColumnDefinitions="Auto,*,Auto,Auto">
 		<Border Grid.Column="0" Background="Transparent" Padding="4,0"
 				PointerPressed="OnWindowDragPressed">
 			<Image Source="avares://UniversalHost/Assets/main.png" Width="22" Height="22"
 				   VerticalAlignment="Center"/>
 		</Border>
-		<Menu x:Name="MainMenu" Grid.Column="1" Background="Transparent">
+		<Menu x:Name="MainMenu" Grid.Column="1" Background="Transparent" ClipToBounds="True">
+			<Menu.Styles>
+				<Style Selector="Menu#MainMenu > MenuItem">
+					<Setter Property="Padding" Value="8,0"/>
+				</Style>
+			</Menu.Styles>
 			<Menu.ItemsPanel>
 				<ItemsPanelTemplate>
 					<DockPanel LastChildFill="False" HorizontalAlignment="Stretch"/>
 				</ItemsPanelTemplate>
 			</Menu.ItemsPanel>
-			<MenuItem Header="文件">
+			<MenuItem Header="{DynamicResource L.File}">
 				<MenuItem
-					Header="新建"
+					Header="{DynamicResource L.New}"
 					Command="{Binding NewProjectFileCommand}"
 					CommandParameter="{Binding $parent[Window]}">
 					<MenuItem.IsEnabled>
 						<MultiBinding Converter="{x:Static BoolConverters.And}">
-							<Binding Source="{x:Static services:GlobalStatus.Instance}" Path="!IsConnected" />
-							<Binding Source="{x:Static services:GlobalStatus.Instance}" Path="!IsIapRunning" />
+							<Binding Source="{x:Static project:GlobalStatus.Instance}" Path="!IsConnected" />
+							<Binding Source="{x:Static project:GlobalStatus.Instance}" Path="!IsIapRunning" />
 						</MultiBinding>
 					</MenuItem.IsEnabled>
 				</MenuItem>
 				<MenuItem
-					Header="打开"
+					Header="{DynamicResource L.Open}"
 					Command="{Binding OpenProjectFileCommand}"
 					CommandParameter="{Binding $parent[Window]}">
 					<MenuItem.IsEnabled>
 						<MultiBinding Converter="{x:Static BoolConverters.And}">
-							<Binding Source="{x:Static services:GlobalStatus.Instance}" Path="!IsConnected" />
-							<Binding Source="{x:Static services:GlobalStatus.Instance}" Path="!IsIapRunning" />
+							<Binding Source="{x:Static project:GlobalStatus.Instance}" Path="!IsConnected" />
+							<Binding Source="{x:Static project:GlobalStatus.Instance}" Path="!IsIapRunning" />
 						</MultiBinding>
 					</MenuItem.IsEnabled>
 				</MenuItem>
 				<MenuItem
-					Header="历史工程"
+					Header="{DynamicResource L.ProjectHistory}"
 					ItemsSource="{Binding Factory.StartPage.RecentProjects}">
 					<MenuItem.IsEnabled>
 						<MultiBinding Converter="{x:Static BoolConverters.And}">
 							<Binding Path="!!Factory.StartPage.RecentProjects.Length" />
-							<Binding Source="{x:Static services:GlobalStatus.Instance}" Path="!IsConnected" />
-							<Binding Source="{x:Static services:GlobalStatus.Instance}" Path="!IsIapRunning" />
+							<Binding Source="{x:Static project:GlobalStatus.Instance}" Path="!IsConnected" />
+							<Binding Source="{x:Static project:GlobalStatus.Instance}" Path="!IsIapRunning" />
 						</MultiBinding>
 					</MenuItem.IsEnabled>
 					<MenuItem.ItemContainerTheme>
@@ -164,26 +178,26 @@
 				</MenuItem>
 				<MenuItem
 					Command="{Binding SaveProjectCommand}"
-					Header="保存"
+					Header="{DynamicResource L.Save}"
 					InputGesture="Ctrl+S"/>
 				<MenuItem
-					Header="另存为"
+					Header="{DynamicResource L.SaveAs}"
 					Command="{Binding SaveAsProjectFileCommand}"
 					CommandParameter="{Binding $parent[Window]}"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}" />
+					IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}" />
 				<MenuItem
 					Command="{Binding ReloadSymbolsCommand}"
-					Header="重载符号表"
+					Header="{DynamicResource L.ReloadSymbols}"
 					InputGesture="Ctrl+R" />
 				<Separator />
 				<MenuItem
-					Header="日志查看器"
+					Header="{DynamicResource L.LogViewer}"
 					Command="{Binding OpenLogViewerCommand}"
 					InputGesture="Ctrl+L"/>
 			</MenuItem>
 			<MenuItem
 				Command="{Binding OpenSettingTabCommand}"
-				Header="设置"
+				Header="{DynamicResource L.Settings}"
 				InputGesture="Ctrl+,"
 				ToolTip.Tip="Ctrl + ,"
 				ToolTip.ShowOnDisabled="True">
@@ -191,119 +205,119 @@
 					<x:Int32>0</x:Int32>
 				</MenuItem.CommandParameter>
 			</MenuItem>
-			<MenuItem Header="设备" IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}">
+			<MenuItem Header="{DynamicResource L.Device}" IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}">
 				<MenuItem
 					Command="{Binding ShowDeviceInformationCommand}"
-					Header="设备信息"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}" />
+					Header="{DynamicResource L.DeviceInfo}"
+					IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}" />
 				<MenuItem
-					Header="连接设备"
+					Header="{DynamicResource L.Connect}"
 					Command="{Binding ConnectDeviceCommand}"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanConnectDevice}" />
+					IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanConnectDevice}" />
 				<MenuItem
 					Command="{Binding DisconnectDeviceCommand}"
-					Header="断开设备"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}" />
+					Header="{DynamicResource L.Disconnect}"
+					IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}" />
 				<MenuItem
 					Command="{Binding OpenIapWindowCommand}"
-					Header="在线升级"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}" />
+					Header="{DynamicResource L.FirmwareUpdate}"
+					IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}" />
 				<MenuItem
 					Command="{Binding OpenFaultRecordToolCommand}"
-					Header="故障录波"
+					Header="{DynamicResource L.FaultRecorder}"
 					/>
 			</MenuItem>
 			<MenuItem
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}"
-				Header="监控">
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}"
+				Header="{DynamicResource L.Monitoring}">
 				<MenuItem
-					Header="开始监控"
+					Header="{DynamicResource L.StartMonitoring}"
 					Command="{Binding StartMonitorCommand}"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanStartMonitor}"
+					IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanStartMonitor}"
 					/>
 				<MenuItem
-					Header="停止监控"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanStopMonitor}"
+					Header="{DynamicResource L.StopMonitoring}"
+					IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanStopMonitor}"
 					Command="{Binding StopMonitorCommand}"/>
 				<MenuItem
-					Header="切换坐标自适应"
+					Header="{DynamicResource L.ToggleAutoFit}"
 					Command="{Binding ToggleAllCurveYAxisAutoScaleCommand}"
 					InputGesture="Ctrl+E"/>
 				<MenuItem
-					Header="监控设置"
+					Header="{DynamicResource L.MonitoringSettings}"
 					Command="{Binding OpenSettingTabCommand}">
 					<MenuItem.CommandParameter>
 						<x:Int32>2</x:Int32>
 					</MenuItem.CommandParameter>
 				</MenuItem>
 				<MenuItem
-					Header="保存监控数据"
+					Header="{DynamicResource L.SaveRecordedData}"
 					Command="{Binding SaveMonitorDataCommand}"
-					IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanEditMonitorSymbol}"/>
+					IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanEditMonitorSymbol}"/>
 				<MenuItem
-					Header="新建表格监控窗口"
+					Header="{DynamicResource L.NewTableMonitor}"
 					Command="{Binding AddGridMonitorPanelCommand}"/>
 				<MenuItem
-					Header="新建曲线监控窗口"
+					Header="{DynamicResource L.NewCurveMonitor}"
 					Command="{Binding AddCurveMonitorPanelCommand}"/>
 				<MenuItem
-					Header="新建位监控窗口"
+					Header="{DynamicResource L.NewBitMonitor}"
 					Command="{Binding AddBitsMonitorPanelCommand}"/>
 			</MenuItem>
 			<MenuItem
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}"
-				Header="标定">
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}"
+				Header="{DynamicResource L.Calibration}">
 				<MenuItem
-					Header="参数下发"
+					Header="{DynamicResource L.DownloadParameters}"
 					Command="{Binding DownloadValuesCommand}"
 					InputGesture="Ctrl+D"/>
 				<MenuItem
-					Header="参数回传"
+					Header="{DynamicResource L.UploadParameters}"
 					Command="{Binding UploadValuesCommand}"
 					InputGesture="Ctrl+F"/>
 				<MenuItem
 					Command="{Binding OpenSettingTabCommand}"
-					Header="标定设置">
+					Header="{DynamicResource L.CalibrationSettings}">
 					<MenuItem.CommandParameter>
 						<x:Int32>3</x:Int32>
 					</MenuItem.CommandParameter>
 				</MenuItem>
 				<MenuItem
-					Header="新建标定窗口"
+					Header="{DynamicResource L.NewCalibrationWindow}"
 					Command="{Binding AddGridCalibratePanelCommand}"/>
 
 				<MenuItem
-					Header="保存参数"
+					Header="{DynamicResource L.SaveParameters}"
 					Command="{Binding SaveCalibrateParametersCommand}"/>
 
 				<MenuItem
-					Header="读取参数"
+					Header="{DynamicResource L.LoadParameters}"
 					Command="{Binding LoadCalibrateParametersCommand}"
 					CommandParameter="{Binding $parent[Window]}"/>
 
 			</MenuItem>
 
-			<MenuItem Header="关于">
-				<MenuItem Header="当前工程">
+			<MenuItem Header="{DynamicResource L.About}">
+				<MenuItem Header="{DynamicResource L.CurrentProject}">
 					<MenuItem.HeaderTemplate>
 						<DataTemplate>
-							<TextBlock Text="当前工程" />
+							<TextBlock Text="{DynamicResource L.CurrentProject}" />
 						</DataTemplate>
 					</MenuItem.HeaderTemplate>
 					<MenuItem.Items>
-						<MenuItem Header="{Binding Source={x:Static services:ProjectSaveService.Instance},Path=ProjectFilePath}"
+						<MenuItem Header="{Binding Source={x:Static project:ProjectSaveService.Instance},Path=ProjectFilePath}"
 								  Command="{Binding OpenProjectDirectoryCommand}"
 								  CommandParameter="{Binding $parent[Window]}"
-								  IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}" />
+								  IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}" />
 					</MenuItem.Items>
 				</MenuItem>
-				<MenuItem Header="重置窗口布局"
-						  IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}"
+				<MenuItem Header="{DynamicResource L.ResetLayout}"
+						  IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}"
 						  Command="{Binding ResetDockLayoutCommand}"
 						  />
-				<MenuItem Header="使用说明" Command="{Binding OpenUserManualCommand}" />
-				<MenuItem Header="快捷键" Command="{Binding OpenShortcutsCommand}" />
-				<MenuItem Header="项目地址" Command="{Binding OpenGitHubRepositoryCommand}" />
+				<MenuItem Header="{DynamicResource L.UserGuide}" Command="{Binding OpenUserManualCommand}" />
+				<MenuItem Header="{DynamicResource L.Shortcuts}" Command="{Binding OpenShortcutsCommand}" />
+				<MenuItem Header="{DynamicResource L.ProjectWebsite}" Command="{Binding OpenGitHubRepositoryCommand}" />
 				<MenuItem Header="{Binding AppVersion}" Classes="version-info" IsEnabled="False" />
 			</MenuItem>
 
@@ -314,9 +328,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				Padding="0"
 				FontSize="18"
-				ToolTip.Tip="连接设备"
+				ToolTip.Tip="{DynamicResource L.Connect}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanConnectDevice}" />
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanConnectDevice}" />
 
 			<MenuItem
 				Command="{Binding DisconnectDeviceCommand}"
@@ -325,9 +339,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				Padding="0"
 				FontSize="18"
-				ToolTip.Tip="断开设备"
+				ToolTip.Tip="{DynamicResource L.Disconnect}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsConnected}" />
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}" />
 
 			<Separator
 				Height="NaN"
@@ -341,7 +355,7 @@
 				Padding="0"
 				FontSize="18"
 				Cursor="Hand"
-				ToolTip.Tip="重新加载符号表"
+				ToolTip.Tip="{DynamicResource L.ReloadSymbolTable}"
 				ToolTip.ShowOnDisabled="True" />
 
 			<Separator
@@ -356,9 +370,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				Padding="0"
 				FontSize="18"
-				ToolTip.Tip="开始监控"
+				ToolTip.Tip="{DynamicResource L.StartMonitoring}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanStartMonitor}" />
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanStartMonitor}" />
 
 			<MenuItem
 				Command="{Binding StopMonitorCommand}"
@@ -367,9 +381,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				Padding="0"
 				FontSize="18"
-				ToolTip.Tip="停止监控"
+				ToolTip.Tip="{DynamicResource L.StopMonitoring}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanStopMonitor}" />
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanStopMonitor}" />
 
 			<MenuItem
 				Command="{Binding ToggleAllCurveYAxisAutoScaleCommand}"
@@ -378,7 +392,7 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="切换所有曲线窗口的坐标轴自动适应（状态不一致时全部开启）"
+				ToolTip.Tip="{DynamicResource L.ToggleAutoFitForAllPlots}"
 				ToolTip.ShowOnDisabled="True" />
 
 			<MenuItem
@@ -386,9 +400,9 @@
 				Classes="path-icon"
 				Cursor="Hand"
 				Padding="0"
-				ToolTip.Tip="新建表格监控窗口"
+				ToolTip.Tip="{DynamicResource L.NewTableMonitor}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}">
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}">
 				<MenuItem.Header>
 					<Viewbox Stretch="Uniform">
 						<Canvas Width="36" Height="36">
@@ -412,9 +426,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="新建曲线监控窗口"
+				ToolTip.Tip="{DynamicResource L.NewCurveMonitor}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}" />
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}" />
 
 			<MenuItem
 				Command="{Binding AddBitsMonitorPanelCommand}"
@@ -423,9 +437,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="新建位监控窗口"
+				ToolTip.Tip="{DynamicResource L.NewBitMonitor}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}" />
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}" />
 
 			<MenuItem
 				Command="{Binding SaveMonitorDataCommand}"
@@ -434,9 +448,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="保存监控数据。监控运行时不能操作。"
+				ToolTip.Tip="{DynamicResource L.SaveRecordedDataAfterStoppingMonitoring}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=CanEditMonitorSymbol}" />
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanEditMonitorSymbol}" />
 
 			<Separator
 				Height="NaN"
@@ -448,9 +462,9 @@
 				Classes="path-icon"
 				Cursor="Hand"
 				Padding="0"
-				ToolTip.Tip="新建表格标定窗口"
+				ToolTip.Tip="{DynamicResource L.NewCalibrationTable}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}">
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}">
 				<MenuItem.Header>
 					<Viewbox Stretch="Uniform">
 						<Canvas Width="36" Height="36">
@@ -476,7 +490,7 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="下载标定变量至设备"
+				ToolTip.Tip="{DynamicResource L.DownloadCalibrationValuesToTheDevice}"
 				ToolTip.ShowOnDisabled="True" />
 
 			<MenuItem
@@ -486,7 +500,7 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="从设备上传标定变量"
+				ToolTip.Tip="{DynamicResource L.UploadCalibrationValuesFromTheDevice}"
 				ToolTip.ShowOnDisabled="True" />
 
 			<MenuItem
@@ -496,9 +510,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="保存标定变量到文件"
+				ToolTip.Tip="{DynamicResource L.SaveCalibrationValuesToAFile}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}" />
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}" />
 
 			<MenuItem
 				Command="{Binding LoadCalibrateParametersCommand}"
@@ -508,9 +522,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="从文件读取标定变量"
+				ToolTip.Tip="{DynamicResource L.LoadCalibrationValuesFromAFile}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}"
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}"
 				/>
 
 			<Separator
@@ -523,9 +537,9 @@
 				Classes="path-icon"
 				Cursor="Hand"
 				Padding="0"
-				ToolTip.Tip="新建指令窗口"
+				ToolTip.Tip="{DynamicResource L.NewCommandWindow}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}">
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}">
 				<MenuItem.Header>
 					<Viewbox Stretch="Uniform">
 						<Canvas Width="36" Height="36">
@@ -554,9 +568,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="打开故障录波窗口"
+				ToolTip.Tip="{DynamicResource L.OpenFaultRecorder}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}"
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}"
 				/>
 
 			<MenuItem
@@ -566,9 +580,9 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="打开在线升级窗口"
+				ToolTip.Tip="{DynamicResource L.OpenFirmwareUpdate}"
 				ToolTip.ShowOnDisabled="True"
-				IsEnabled="{Binding Source={x:Static services:GlobalStatus.Instance}, Path=IsProjectOpened}"
+				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}"
 				/>
 
 			<Separator
@@ -583,7 +597,7 @@
 				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				FontSize="18"
 				Padding="0"
-				ToolTip.Tip="打开日志窗口">
+				ToolTip.Tip="{DynamicResource L.OpenLogViewer}">
 			</MenuItem>
 
 			<Separator
@@ -591,13 +605,13 @@
 				Width="1"
 				Margin="2,5"/>
 
-			<MenuItem Command="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=ToggleCommand}"
-					  Classes="path-icon" Cursor="Hand" Padding="0" Focusable="False" AutomationProperties.Name="MCP 接入"
-					  ToolTip.Tip="{Binding Source={x:Static services:DesktopAccess.Instance}, Path=Status}">
+			<MenuItem Command="{Binding Source={x:Static mcp:DesktopAccess.Instance}, Path=ToggleCommand}"
+					  Classes="path-icon" Cursor="Hand" Padding="0" Focusable="False" AutomationProperties.Name="{DynamicResource L.MCPAccess}"
+					  ToolTip.Tip="{Binding Source={x:Static mcp:DesktopAccess.Instance}, Path=Status}">
 				<MenuItem.Header>
 					<Grid Width="22" Height="22">
 						<Viewbox Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
-							<Canvas Width="24" Height="24" DataContext="{x:Static services:DesktopAccess.Instance}" x:DataType="services:DesktopAccess">
+							<Canvas Width="24" Height="24" DataContext="{x:Static mcp:DesktopAccess.Instance}" x:DataType="mcp:DesktopAccess">
 								<Canvas.Styles>
 									<Style Selector="Path">
 										<Setter Property="StrokeThickness" Value="3"/>
@@ -605,22 +619,22 @@
 										<Setter Property="StrokeJoin" Value="Round"/>
 									</Style>
 								</Canvas.Styles>
-								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Connected}}">
+								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static mcp:McpAccessState.Connected}}">
 									<Path Stroke="#299D8A" Data="M10,7 L13,4 A4.8,4.8 0 0 1 20,11 L16.5,14.5 A4.8,4.8 0 0 1 10,14.5"/>
 									<Path Stroke="#3689D1" Data="M14,17 L11,20 A4.8,4.8 0 0 1 4,13 L7.5,9.5 A4.8,4.8 0 0 1 14,9.5"/>
 								</Canvas>
-								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Waiting}}">
+								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static mcp:McpAccessState.Waiting}}">
 									<Path Stroke="#4996BA" Data="M11,6 L13.5,3.5 A4.5,4.5 0 0 1 20,10 L17.5,12.5"/>
 									<Path Stroke="#7198C7" Data="M6.5,11.5 L4,14 A4.5,4.5 0 0 0 10.5,20.5 L13,18"/>
 									<Ellipse Canvas.Left="12" Canvas.Top="12" Width="11" Height="11" Fill="#BC7211" Stroke="#FFF3CB" StrokeThickness="0.9"/>
 									<Path Stroke="#FFFFFF" StrokeThickness="1.8" Data="M17.5,14.5 V17.5 L19.8,18.6"/>
 								</Canvas>
-								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Disabled}}">
+								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static mcp:McpAccessState.Disabled}}">
 									<Path Stroke="#8C97AD" Data="M12,5 L14,3 A4.5,4.5 0 0 1 21,10 L19,12"/>
 									<Path Stroke="#8C97AD" Data="M5,12 L3,14 A4.5,4.5 0 0 0 10,21 L12,19"/>
 									<Path Stroke="#D76C74" StrokeThickness="2.4" Data="M4,4 L7,7 M17,17 L20,20"/>
 								</Canvas>
-								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static services:McpAccessState.Failed}}">
+								<Canvas IsVisible="{Binding State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static mcp:McpAccessState.Failed}}">
 									<Path Stroke="#8C97AD" Data="M11,6 L13.5,3.5 A4.5,4.5 0 0 1 20,10 L17.5,12.5 M6.5,11.5 L4,14 A4.5,4.5 0 0 0 10.5,20.5 L13,18"/>
 									<Ellipse Canvas.Left="12" Canvas.Top="12" Width="11" Height="11" Fill="#BC5066"/>
 									<Path Stroke="White" StrokeThickness="1.8" Data="M17.5,14.3 V17.7 M17.5,20 V20.1"/>
@@ -630,13 +644,20 @@
 					</Grid>
 				</MenuItem.Header>
 			</MenuItem>
-			<!-- 主题项，在最右边 -->
+		</Menu>
+		<Menu x:Name="AppearanceMenu" Grid.Column="2" Background="Transparent">
+			<Menu.ItemsPanel>
+				<ItemsPanelTemplate>
+					<DockPanel LastChildFill="False"/>
+				</ItemsPanelTemplate>
+			</Menu.ItemsPanel>
+			<!-- 语言图标位于主题图标左侧。 -->
 			<MenuItem
 				DockPanel.Dock="Right"
 				Command="{Binding ToggleThemeCommand}"
 				Cursor="Hand"
 				Padding="0"
-				ToolTip.Tip="切换主题">
+				ToolTip.Tip="{DynamicResource L.SwitchTheme}">
 				<MenuItem.Header>
 					<TransitioningContentControl Content="{Binding CurrentThemeIcon}">
 						<!-- 定义过渡效果， 0.3 秒的淡入淡出 -->
@@ -653,26 +674,45 @@
 					</TransitioningContentControl>
 				</MenuItem.Header>
 			</MenuItem>
+			<MenuItem DockPanel.Dock="Right" Classes="path-icon" Cursor="Hand" Padding="0"
+					  ToolTip.Tip="{DynamicResource L.Language}" AutomationProperties.Name="{DynamicResource L.Language}">
+				<MenuItem.Header>
+					<Viewbox Stretch="Uniform">
+						<Canvas Width="36" Height="36">
+							<Path Data="M14,5 V8 M4,8 H24 M20,8 C18,15 13,21 6,26 M9,13 Q12,19 18,23"
+								  Stroke="#3689D1" StrokeThickness="3" StrokeLineCap="Round"/>
+							<Path Data="M19,31 L25.5,15 L32,31 M21,26 H30"
+								  Stroke="#299D8A" StrokeThickness="3" StrokeLineCap="Round" StrokeJoin="Round"/>
+						</Canvas>
+					</Viewbox>
+				</MenuItem.Header>
+				<MenuItem x:Name="SystemLanguage" Header="{DynamicResource L.FollowSystem}" Tag="system"
+						  Click="OnLanguageClick"/>
+				<MenuItem x:Name="ChineseLanguage" Header="简体中文" Tag="zh-CN"
+						  Click="OnLanguageClick"/>
+				<MenuItem x:Name="EnglishLanguage" Header="English" Tag="en-US"
+						  Click="OnLanguageClick"/>
+			</MenuItem>
 
 		</Menu>
-		<Grid Grid.Column="2" ColumnDefinitions="Auto,Auto,Auto" MinHeight="32">
+		<Grid Grid.Column="3" ColumnDefinitions="Auto,Auto,Auto" MinHeight="32">
 			<Button Grid.Column="0" Classes="window-control" Click="OnMinimizeClick"
-					AutomationProperties.Name="最小化" ToolTip.Tip="最小化">
+					AutomationProperties.Name="{DynamicResource L.Minimize}" ToolTip.Tip="{DynamicResource L.Minimize}">
 				<Path Classes="window-control-glyph" Data="M1,6 H11"/>
 			</Button>
 			<Button x:Name="MaximizeButton" Grid.Column="1" Classes="window-control" Click="OnMaximizeClick">
 				<Path x:Name="MaximizeGlyph" Classes="window-control-glyph"/>
 			</Button>
 			<Button Grid.Column="2" Classes="window-control" Click="OnCloseClick"
-					AutomationProperties.Name="关闭" ToolTip.Tip="关闭">
+					AutomationProperties.Name="{DynamicResource L.Close}" ToolTip.Tip="{DynamicResource L.Close}">
 				<Path Classes="window-control-glyph" Data="M1,1 L11,11 M11,1 L1,11"/>
 			</Button>
 		</Grid>
-		<Border Grid.Row="1" Grid.ColumnSpan="3" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
+		<Border Grid.Row="1" Grid.ColumnSpan="4" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
 		<!--  主内容区域  -->
-		<DockControl Grid.Row="2" Grid.ColumnSpan="3"
-			Factory="{Binding Factory}" BorderThickness="0"
-			Layout="{Binding Layout}">
+		<DockControl Grid.Row="2" Grid.ColumnSpan="4"
+					 Factory="{Binding Factory}" BorderThickness="0"
+					 Layout="{Binding Layout}">
 		</DockControl>
 
 	</Grid>

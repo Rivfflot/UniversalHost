@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using UniversalHost.Models;
 using UniversalHost.Models.Communication;
+using UniversalHost.Models.ProjectConfiguration;
+using UniversalHost.Services.ProjectFiles;
 
 namespace UniversalHost.Services;
 
@@ -15,7 +17,7 @@ internal static class MonitoringConfiguration
     {
         var state = GlobalStatus.Instance;
         if (state.IsMonitorBusy)
-            throw new InvalidOperationException("请等待当前监控操作完成。");
+            throw new InvalidOperationException(Strings.WaitForTheCurrentMonitoringOperation);
         state.IsMonitorBusy = true;
         return System.Reactive.Disposables.Disposable.Create(() => state.IsMonitorBusy = false);
     }
@@ -24,7 +26,7 @@ internal static class MonitoringConfiguration
     {
         FirmwareSymbolService.EnsureSymbolEditable();
         if (FirmwareImportCoordinator.Instance.IsBusy)
-            throw new InvalidOperationException("请等待固件解析完成。");
+            throw new InvalidOperationException(Strings.WaitForParsing);
     }
 
     internal static void Edit(Action action)
@@ -34,15 +36,15 @@ internal static class MonitoringConfiguration
     }
 
     private static ushort ValidateId(int id) => id is >= 0 and <= ushort.MaxValue
-        ? (ushort)id : throw new ArgumentException($"通道编号 {id} 超出范围 0 至 {ushort.MaxValue}。");
+        ? (ushort)id : throw new ArgumentException(Strings.ChannelIDIsOutsideTheRange(id, ushort.MaxValue));
 
     private static int ValidateSamples(int samples) => samples is >= 1 and <= ProjectMetadata.MaximumMonitorSamples
-        ? samples : throw new ArgumentException($"历史长度 {samples} 超出范围 1 至 {ProjectMetadata.MaximumMonitorSamples}。");
+        ? samples : throw new ArgumentException(Strings.HistoryLengthIsOutsideTheRange(samples, ProjectMetadata.MaximumMonitorSamples));
 
     internal static MonitorChannel GetChannel(int id)
     {
         var channel = Current.Channels.Lookup(ValidateId(id));
-        return channel.HasValue ? channel.Value : throw new ArgumentException($"通道 {id} 不存在。");
+        return channel.HasValue ? channel.Value : throw new ArgumentException(Strings.ChannelDoesNotExist(id));
     }
 
     internal static MonitorChannel Add(int id, string? alias = null, string? description = null, int? samples = null)
@@ -57,7 +59,7 @@ internal static class MonitoringConfiguration
         Edit(() =>
         {
             if (Current.Channels.Lookup(channel.ChannelId).HasValue)
-                throw new ArgumentException($"通道 {id} 已存在");
+                throw new ArgumentException(Strings.ChannelAlreadyExists(id));
             Current.Channels.AddOrUpdate(channel);
         });
         return channel;
@@ -78,7 +80,7 @@ internal static class MonitoringConfiguration
 
     internal static Guid[] Delete(int id)
     {
-        if (id == 0) throw new ArgumentException("通道 0 无法删除。");
+        if (id == 0) throw new ArgumentException(Strings.CannotRemoveChannel0);
         var channel = GetChannel(id);
         List<Guid> moved = [];
         Edit(() =>
@@ -98,7 +100,7 @@ internal static class MonitoringConfiguration
     internal static UserSymbolInfo GetVariable(Guid id)
     {
         var symbol = Current.MonitoredSymbols.Lookup(id);
-        return symbol.HasValue ? symbol.Value : throw new ArgumentException($"找不到监控变量 {id}。");
+        return symbol.HasValue ? symbol.Value : throw new ArgumentException(Strings.MonitoredVariableNotFound(id));
     }
 
     internal static void Assign(Guid id, int channelId) =>

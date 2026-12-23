@@ -92,28 +92,28 @@
                 Grid.Row="0"
                 Padding="0"
                 Height="25">
-                <MenuItem Header="🔽" Classes="toolbar-icon-button" ToolTip.Tip="选择显示项">
-                    <CheckBox Content="变量名" IsChecked="{Binding CurvesLayout.IsNameVisible}"/>
-                    <CheckBox Content="别名" IsChecked="{Binding CurvesLayout.IsAliasVisible}"/>
-                    <CheckBox Content="值" IsChecked="{Binding CurvesLayout.IsValueVisible}"/>
-                    <CheckBox Content="单位" IsChecked="{Binding CurvesLayout.IsUnitVisible}"/>
+                <MenuItem Header="🔽" Classes="toolbar-icon-button" ToolTip.Tip="{DynamicResource L.DisplayOptions}">
+                    <CheckBox Content="{DynamicResource L.Variable}" IsChecked="{Binding CurvesLayout.IsNameVisible}"/>
+                    <CheckBox Content="{DynamicResource L.Alias}" IsChecked="{Binding CurvesLayout.IsAliasVisible}"/>
+                    <CheckBox Content="{DynamicResource L.Value}" IsChecked="{Binding CurvesLayout.IsValueVisible}"/>
+                    <CheckBox Content="{DynamicResource L.Unit}" IsChecked="{Binding CurvesLayout.IsUnitVisible}"/>
                 </MenuItem>
                 <MenuItem
                     Header="➕"
                     Classes="toolbar-icon-button"
-                    ToolTip.Tip="添加监控变量"
+                    ToolTip.Tip="{DynamicResource L.AddMonitoredVariable}"
                     Command="{Binding OpenAddDisplaySymbolWindowCommand}"
                     Cursor="Hand"/>
                 <MenuItem
                     Header="🔍"
-                    ToolTip.Tip="Y 轴随数据自动调整，开启时恢复各通道的完整横轴（E）"
+                    ToolTip.Tip="{DynamicResource L.FitTheYAxisToData}"
                     Classes="toolbar-icon-button axis-auto-scale"
                     ToggleType="CheckBox"
                     IsChecked="{Binding CurvesLayout.IsYAxisAutoScaleEnabled, Mode=TwoWay}"
                     Cursor="Hand"/>
                 <MenuItem
                     Classes="toolbar-icon-button axis-auto-scale"
-                    ToolTip.Tip="共用Y轴"
+                    ToolTip.Tip="{DynamicResource L.ShareYAxis}"
                     ToggleType="CheckBox"
                     IsChecked="{Binding CurvesLayout.IsSharedYAxisEnabled, Mode=TwoWay}"
                     Cursor="Hand">
@@ -133,9 +133,9 @@
                 <MenuItem
                     Header="⚙️"
                     Classes="toolbar-icon-button"
-                    ToolTip.Tip="设置"
+                    ToolTip.Tip="{DynamicResource L.Settings}"
                     Cursor="Hand">
-                    <MenuItem Header="重置曲线颜色"
+                    <MenuItem Header="{DynamicResource L.ResetCurveColors}"
                               Command="{Binding ResetCurveColorsCommand}"
                               CommandParameter="{Binding #CurvePlot.Plot.Add.Palette}"/>
                 </MenuItem>
@@ -149,7 +149,7 @@
                 Height="25">
                 <MenuItem
                     Classes="toolbar-icon-button measurement-mode"
-                    ToolTip.Tip="显示鼠标坐标(X)"
+                    ToolTip.Tip="{DynamicResource L.ShowPointerCoordinatesX}"
                     ToggleType="CheckBox"
                     IsChecked="{Binding IsMouseCoordinatesEnabled, Mode=TwoWay}"
                     Cursor="Hand">
@@ -175,7 +175,7 @@
                 </MenuItem>
                 <MenuItem
                     Classes="toolbar-icon-button measurement-mode"
-                    ToolTip.Tip="鼠标靠近所选曲线时显示曲线上最近的点坐标(C)"
+                    ToolTip.Tip="{DynamicResource L.NearestPointHint}"
                     ToggleType="CheckBox"
                     IsChecked="{Binding IsNearestPointEnabled, Mode=TwoWay}"
                     Cursor="Hand">
@@ -207,7 +207,7 @@
                 </MenuItem>
                 <MenuItem
                     Classes="toolbar-icon-button measurement-mode"
-                    ToolTip.Tip="垂直光标测量(V)"
+                    ToolTip.Tip="{DynamicResource L.VerticalCursorsV}"
                     ToggleType="CheckBox"
                     IsChecked="{Binding IsVerticalCursorsEnabled, Mode=TwoWay}"
                     Cursor="Hand">
@@ -253,7 +253,7 @@
                 </MenuItem>
                 <MenuItem
                     Classes="toolbar-icon-button measurement-mode"
-                    ToolTip.Tip="水平光标测量(B)"
+                    ToolTip.Tip="{DynamicResource L.HorizontalCursorsB}"
                     ToggleType="CheckBox"
                     IsChecked="{Binding IsHorizontalCursorsEnabled, Mode=TwoWay}"
                     Cursor="Hand">
@@ -300,25 +300,25 @@
                 <ListBox.ContextMenu>
                     <ContextMenu>
                         <MenuItem
-                            Header="切换显示"
+                            Header="{DynamicResource L.ToggleVisibility}"
                             Command="{Binding ToggleCurveItemVisibleCommand}"
                             InputGesture="Space"
                             />
                         <MenuItem
-                            Header="添加变量"
+                            Header="{DynamicResource L.AddVariable}"
                             Command="{Binding OpenAddDisplaySymbolWindowCommand}"/>
                         <MenuItem
-                            Header="移除变量"
+                            Header="{DynamicResource L.RemoveVariable}"
                             Command="{Binding RemoveSelectedSymbolCommand}"/>
                         <MenuItem
-                            Header="清空变量"
+                            Header="{DynamicResource L.ClearVariables}"
                             Command="{Binding ClearSelectedSymbolsCommand}"/>
                         <MenuItem
-                            Header="复制变量名"
+                            Header="{DynamicResource L.CopyVariableName}"
                             Command="{Binding CopySymbolNameCommand}"
                             CommandParameter="{Binding $parent[TopLevel]}"/>
                         <MenuItem
-                            Header="复制变量值"
+                            Header="{DynamicResource L.CopyValue}"
                             Command="{Binding CopySymbolValueCommand}"
                             CommandParameter="{Binding $parent[TopLevel]}"/>
                     </ContextMenu>

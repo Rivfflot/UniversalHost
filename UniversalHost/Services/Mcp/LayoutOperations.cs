@@ -6,10 +6,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using UniversalHost.ViewModels.Documents;
 using UniversalHost.Models.Plotting;
+using UniversalHost.Models.ProjectConfiguration;
+using UniversalHost.ViewModels.Documents;
 
-namespace UniversalHost.Services;
+namespace UniversalHost.Services.Mcp;
 
 internal sealed partial class DesktopOperations
 {
@@ -151,6 +152,7 @@ internal sealed partial class DesktopOperations
                 mdi.MdiBounds = new DockRect(bounds.X, bounds.Y, width, height);
                 break;
             case "window_rename":
+                if (DockFactory.FixedTitle(w.Id) != null) throw new InvalidOperationException(Strings.FixedTitle);
                 string title = a.Text("title").Trim();
                 if (title.Length == 0) throw new ArgumentException("名称不能为空");
                 w.Title = title;

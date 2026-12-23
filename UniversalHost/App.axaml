@@ -2,6 +2,7 @@
 x:Class="UniversalHost.App"
 xmlns="https://github.com/avaloniaui"
 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+xmlns:controls="using:UniversalHost.Views.Controls"
 xmlns:local="using:UniversalHost"
 xmlns:behaviors="using:UniversalHost.Views.Behaviors"
 RequestedThemeVariant="Default">
@@ -15,6 +16,13 @@ RequestedThemeVariant="Default">
         <FluentTheme />
         <DockFluentTheme />
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+        <Style Selector="ToolTip">
+            <Setter Property="ContentTemplate">
+                <DataTemplate DataType="x:String">
+                    <controls:ToolTipTextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="600" />
+                </DataTemplate>
+            </Setter>
+        </Style>
         <Style Selector="MdiDocumentWindow">
             <Setter Property="behaviors:MdiWindowRenderBehavior.IsEnabled" Value="True" />
         </Style>
@@ -23,9 +31,6 @@ RequestedThemeVariant="Default">
 
     <Application.Resources>
         <ResourceDictionary>
-            <x:String x:Key="StringTextFlyoutCutText">剪切</x:String>
-            <x:String x:Key="StringTextFlyoutCopyText">复制</x:String>
-            <x:String x:Key="StringTextFlyoutPasteText">粘贴</x:String>
             <ContextMenu x:Key="MdiDocumentWindowContextMenu" IsVisible="False">
             </ContextMenu>
         </ResourceDictionary>

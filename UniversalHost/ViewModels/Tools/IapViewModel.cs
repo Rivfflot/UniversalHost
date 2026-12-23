@@ -1,4 +1,4 @@
-﻿using Avalonia.Controls;
+using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using ReactiveUI;
 using ReactiveUI.Binding;
@@ -7,8 +7,12 @@ using ReactiveUI.SourceGenerators;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
 using UniversalHost.Services.Communication;
+using UniversalHost.Services.Logging;
+using UniversalHost.Services.Mcp;
+using UniversalHost.Services.ProjectFiles;
 
 namespace UniversalHost.ViewModels.Tools
 {
@@ -22,7 +26,7 @@ namespace UniversalHost.ViewModels.Tools
         private CancellationTokenSource? _iapCancellation;
 
         [Reactive] private double _iapProgressBar;
-        [Reactive] private string _currentStage = "准备就绪";
+        [Reactive] private string _currentStage = Strings.Ready;
         [Reactive] private string _stageTimestamp = DateTime.Now.ToString("yyyy/MM/dd HH:mm:ss");
         [Reactive] private bool _isRunning;
         public ReactiveCommand<Window, RxVoid> SelectIapFileCommand { get; }
@@ -43,12 +47,12 @@ namespace UniversalHost.ViewModels.Tools
         {
             var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "选择 IAP 文件",
+                Title = Strings.ChooseIAPFile,
                 AllowMultiple = false,
                 FileTypeFilter =
                 [
-                    new("BIN 文件") { Patterns = ["*.bin"] },
-                    new("所有文件") { Patterns = ["*"] }
+                    new(Strings.BINFiles) { Patterns = ["*.bin"] },
+                    new(Strings.AllFiles) { Patterns = ["*"] }
                 ]
             });
 
@@ -67,14 +71,14 @@ namespace UniversalHost.ViewModels.Tools
 
         internal async Task StartIapAsync(OperationSource source, string? path = null)
         {
-            if (IsRunning) throw new InvalidOperationException("已有升级任务正在执行");
+            if (IsRunning) throw new InvalidOperationException(Strings.UpdateAlreadyRunning);
             if (source == OperationSource.Mcp && !ProjectSaveService.Instance.Settings.McpPermissions.StartIap)
-                throw new InvalidOperationException("缺少权限：IAP · 允许启动升级");
+                throw new InvalidOperationException(Strings.PermissionRequiredAllowFirmwareUpdates);
             if (path != null)
                 ProjectSaveService.Instance.Settings.IapConfig.IapFilePath =
                     ProjectFilePathService.ToStoredPath(path, ProjectSaveService.Instance.ProjectFilePath);
             Outcome = "running";
-            UpdateStage("准备升级");
+            UpdateStage(Strings.PreparingUpdate);
             IapProgressBar = 0;
             using var cancellation = new CancellationTokenSource();
             _iapCancellation = cancellation;
@@ -94,25 +98,26 @@ namespace UniversalHost.ViewModels.Tools
                 DesktopAccess.Audit(source, "iap_start", "started").Information("在线升级开始");
                 var iapCommService = new IapService(iapProgress, stageProgress, ProjectSaveService.Instance.Settings);
                 await iapCommService.RunIapSequenceAsync(cancellation.Token);
-                UpdateStage("升级完成");
+                UpdateStage(Strings.UpdateComplete);
                 IapProgressBar = 100;
                 Outcome = "completed";
             }
             catch (OperationCanceledException ex)
             {
-                UpdateStage("升级取消");
+                UpdateStage(Strings.UpdateCancelled);
                 IapProgressBar = 0;
-                NotificationService.Show("在线升级任务已取消", ex.Message, NotificationType.Info);
+                NotificationService.Show(Strings.FirmwareUpdateCancelled, ex.Message, NotificationType.Info);
                 Outcome = "cancelled";
             }
             catch (Exception ex)
             {
                 failure = ex;
-                UpdateStage("升级停止");
+                UpdateStage(Strings.UpdateStopped);
                 IapProgressBar = 0;
-                NotificationService.Show("在线升级停止", ex.Message, NotificationType.Error);
+                NotificationService.Show(Strings.FirmwareUpdateStopped, ex.Message, NotificationType.Error);
                 Outcome = "failed";
-                UpdateStage(ex.Message);
+                var message = ex.Message;
+                UpdateStage(message);
             }
             finally
             {

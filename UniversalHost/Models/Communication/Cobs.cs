@@ -14,7 +14,7 @@ public static class Cobs
     public static int Encode(ReadOnlySpan<byte> data, Span<byte> output)
     {
         if (output.Length < GetMaxEncodedLength(data.Length))
-            throw new ArgumentException("COBS 编码缓存不足", nameof(output));
+            throw new ArgumentException(Strings.COBSEncodingBufferIsTooSmall, nameof(output));
 
         int codeOffset = 0;
         int offset = 1;

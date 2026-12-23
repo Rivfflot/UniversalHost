@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UniversalHost.Models;
+using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Symbols;
 
 namespace UniversalHost.Services;
@@ -15,29 +16,29 @@ public static class CalibrationPreflight
     public static void ValidateAccess(DeviceConfig device, SymbolRuntime runtime, int granularityBytes, bool littleEndian)
     {
         var s = runtime.Symbol;
-        if (!runtime.LayoutMatches) throw new InvalidOperationException($"{s.Name}: 运行时布局已过期");
-        if (s.DataType == ScalarType.Unknown) throw new InvalidOperationException($"{s.Name}: 类型未知");
-        if (granularityBytes is not (1 or 2 or 4)) throw new InvalidOperationException("未知 XCP 地址粒度");
+        if (!runtime.LayoutMatches) throw new InvalidOperationException(Strings.RuntimeLayoutIsOutOfDate(s.Name));
+        if (s.DataType == ScalarType.Unknown) throw new InvalidOperationException(Strings.UnknownType(s.Name));
+        if (granularityBytes is not (1 or 2 or 4)) throw new InvalidOperationException(Strings.UnknownXCPAddressGranularity);
         if (s.Mode == AccessMode.Automatic)
         {
             if (s.Definition == null || s.Access == null)
-                throw new InvalidOperationException($"{s.Name}: 缺少自动变量的解析结果");
-            var image = FirmwareSymbolService.FindImage(device, s) ?? throw new InvalidOperationException($"{s.Name}: 缺少保存的类型快照");
+                throw new InvalidOperationException(Strings.MissingResolvedAutomaticVariable(s.Name));
+            var image = FirmwareSymbolService.FindImage(device, s) ?? throw new InvalidOperationException(Strings.MissingSavedTypeSnapshot(s.Name));
             var (root, ambiguous) = FirmwareSymbolService.MatchRoot(image, s);
-            if (ambiguous) throw new InvalidOperationException($"{s.Name}: 同名根变量匹配不唯一");
-            if (root == null || root != s.Definition) throw new InvalidOperationException($"{s.Name}: 根变量身份已过期");
+            if (ambiguous) throw new InvalidOperationException(Strings.AmbiguousRootSymbol(s.Name));
+            if (root == null || root != s.Definition) throw new InvalidOperationException(Strings.RootIdentityExpired(s.Name));
             var actual = AccessPathResolver.Resolve(image, root, s.MemberPath);
             if (actual.Status != AccessStatus.Verified) throw new InvalidOperationException($"{s.Name}: {actual.Reason}");
             if (actual != s.Access ||
                 actual.StorageBits != s.StorageBits ||
                 actual.Scalar != s.DataType || s.Offset != 0 || s.Address != s.Definition.Address || s.Target != image.Target ||
                 runtime.ValueSizeInBytes * 8 != actual.StorageBits)
-                throw new InvalidOperationException($"{s.Name}: 自动路径的类型、位宽或地址与符号表不一致");
+                throw new InvalidOperationException(Strings.TypeBitWidthOrAddressDiffers(s.Name));
             if (s.Target.AddressUnitBits != granularityBytes * 8 || s.Target.LittleEndian != littleEndian)
-                throw new InvalidOperationException($"{s.Name}: 固件地址单位或端序与 XCP 连接信息冲突");
+                throw new InvalidOperationException(Strings.FirmwareAddressUnitOrByteOrder(s.Name));
         }
         else if (s.Target.AddressUnitBits != 0 && s.Target.AddressUnitBits != granularityBytes * 8)
-            throw new InvalidOperationException($"{s.Name}: 手动偏移地址单位与 XCP 不一致");
+            throw new InvalidOperationException(Strings.OffsetUnitMismatch(s.Name));
 
         ulong address = s.ActualAddress;
         // The existing XCP encoder pads sub-granularity values. Validate the
@@ -50,13 +51,13 @@ public static class CalibrationPreflight
                 ? AccessPathResolver.ResolveObject(image, s.Definition, s.MemberPath) : null;
             if (element?.Status != AccessStatus.Verified || element.Address != address || units > element.SizeUnits ||
                 element != s.Access)
-                throw new InvalidOperationException($"{s.Name}: 数组元素地址或访问边界不一致");
+                throw new InvalidOperationException(Strings.ArrayElementAddressOrBoundsMismatch(s.Name));
         }
-        if (checked(address + units - 1) > uint.MaxValue) throw new InvalidOperationException($"{s.Name}: 地址溢出");
+        if (checked(address + units - 1) > uint.MaxValue) throw new InvalidOperationException(Strings.SymbolAddressOverflow(s.Name));
         if (s.Size > 0 && (address < s.Address || checked(address + units) > (ulong)s.Address + s.Size))
-            throw new InvalidOperationException($"{s.Name}: 访问超出根符号边界");
+            throw new InvalidOperationException(Strings.AccessExceedsRootSymbolBounds(s.Name));
         if (s.Mode == AccessMode.Automatic && units != s.Access!.SizeUnits)
-            throw new InvalidOperationException($"{s.Name}: XCP 对齐填充超出自动成员边界");
+            throw new InvalidOperationException(Strings.XCPAlignmentPaddingExceedsMemberBounds(s.Name));
     }
 
     public static IReadOnlyList<PreparedCalibration> Prepare(DeviceConfig device, IEnumerable<SymbolRuntime> runtimes,
@@ -69,7 +70,7 @@ public static class CalibrationPreflight
             ValidateAccess(device, runtime, granularityBytes, littleEndian);
             if (requestedValues != null && (runtime.Symbol.MinValue is not double min ||
                 runtime.Symbol.MaxValue is not double max || !double.IsFinite(min) || !double.IsFinite(max) || min > max))
-                throw new InvalidOperationException($"{runtime.Symbol.Name}: 缺少有效上下限");
+                throw new InvalidOperationException(Strings.MissingValidLimits(runtime.Symbol.Name));
             string text = requestedValues == null ? runtime.ValueString : requestedValues[runtime.Symbol.Id];
             byte[] bytes;
             try { bytes = runtime.EncodeValue(text); }
@@ -82,7 +83,7 @@ public static class CalibrationPreflight
             ulong start = runtime.Symbol.ActualAddress;
             ulong end = checked(start + (ulong)Math.Max(1, (bytes.Length + granularityBytes - 1) / granularityBytes));
             if (intervals.Any(i => start < i.End && i.Start < end))
-                throw new InvalidOperationException($"{runtime.Symbol.Name}: 本批标定地址区间重叠（包括联合体成员和不同来源文件）");
+                throw new InvalidOperationException(Strings.OverlappingCalibrationRangesInThisBatch(runtime.Symbol.Name));
             intervals.Add((start, end, runtime.Symbol.Name));
             prepared.Add(new(runtime, (uint)start, bytes, runtime.ValueToStringWithoutUpdate(), text, hasChanged));
         }

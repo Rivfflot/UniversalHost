@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using UniversalHost.Localization;
 using UniversalHost.Models;
 using UniversalHost.ProjectConverter.Migrations;
 
@@ -9,13 +10,14 @@ namespace UniversalHost.ProjectConverter;
 
 public static class ProjectConversion
 {
-    public static string AppVersion { get; } = typeof(ProjectConversion).Assembly
+    private static string AppVersion { get; } = typeof(ProjectConversion).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "未知";
 
     private static readonly IProjectMigration[] Migrations = [new Version1To2Migration(), new Version2To3Migration()];
 
     public static async Task<ProjectConversionResult> ConvertAsync(string path, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         path = Path.GetFullPath(path);
         // 独占跨进程迁移锁；崩溃后只留下无锁文件，下次仍可重试。
         var lockPath = path + ".conversion.lock";
@@ -34,7 +36,7 @@ public static class ProjectConversion
                 {
                     var metadata = await ProjectJson.ReadAsync(archive, "metadata.json", token);
                     originalVersion = metadata.Deserialize<ProjectMetadata>()?.FormatVersion
-                        ?? throw new InvalidDataException("工程元信息为空。");
+                        ?? throw new InvalidDataException(Strings.EmptyProjectMetadata);
                 }
                 var steps = GetMigrationChain(originalVersion);
                 if (steps.Count == 0) return new(originalVersion, originalVersion, null);
@@ -81,7 +83,7 @@ public static class ProjectConversion
     private static List<IProjectMigration> GetMigrationChain(int version)
     {
         if (version < ProjectMetadata.MinimumFormatVersion)
-            throw new InvalidDataException("仅兼容含元数据的格式 1 及以上工程。");
+            throw new InvalidDataException(Strings.InvalidProjectFormatVersion);
         if (version > ProjectMetadata.CurrentFormatVersion)
             throw new InvalidDataException($"工程格式 {version} 高于转换器支持的格式 {ProjectMetadata.CurrentFormatVersion}，请更新程序。");
         List<IProjectMigration> steps = [];
