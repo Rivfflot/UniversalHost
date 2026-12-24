@@ -23,7 +23,9 @@ UniversalHost 是面向嵌入式设备开发与调试的通用桌面上位机，
 
 ## 截图
 
-![主界面](./images/main_window.png "主界面")
+![UniversalHost 中文界面，显示三相电流曲线、实时数值与标定表](images/main_window.zh-CN.png)
+
+电机控制演示使用模拟数据，展示三相电流曲线、实时数值和标定参数。
 
 ## 主要功能
 

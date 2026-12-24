@@ -23,7 +23,9 @@ UniversalHost combines live monitoring, parameter calibration, fault recording r
 
 ## Screenshot
 
-![UniversalHost main window](images/main_window.png)
+![UniversalHost in English showing phase-current curves, live values and a calibration table](images/main_window.en.png)
+
+Motor control demo with simulated phase currents, live readings and calibration parameters.
 
 ## Main functions
 
