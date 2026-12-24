@@ -111,6 +111,7 @@ public static partial class LanguageCatalog
         { "MCPAccess", "MCP 接入" },
         { "SwitchTheme", "切换主题" },
         { "Minimize", "最小化" },
+        { "Move", "移动" },
         { "Close", "关闭" },
         { "StartRecording", "开始" },
         { "ConnectToADeviceFirst", "未连接时无法使用" },

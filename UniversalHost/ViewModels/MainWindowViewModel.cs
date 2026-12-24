@@ -28,11 +28,14 @@ using UniversalHost.Services.Logging;
 using UniversalHost.Services.Mcp;
 using UniversalHost.Services.ProjectFiles;
 using UniversalHost.Symbols;
+using UniversalHost.ViewModels.Documents;
 using UniversalHost.ViewModels.Tools;
 using UniversalHost.ViewModels.Windows;
 using UniversalHost.Views.Windows;
 
 namespace UniversalHost.ViewModels;
+
+public sealed record WindowMove(IDockable Window, DocumentDock Target);
 
 public partial class MainWindowViewModel : ReactiveObject, IDisposable
 {
@@ -519,15 +522,39 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         Factory.CreateNewTab(Layout);
     }
     [ReactiveCommand]
-    private async Task RenameTab(IDockable tab)
+    private void CloseWindow(IDockable window)
     {
-        if (tab is not DocumentDock || DockFactory.FixedTitle(tab.Id) != null) return;
+        if (window is { CanClose: true }) Factory.CloseDockable(window);
+    }
 
-        string? newName = await ShowRenameDialog.Handle(tab.Title);
+    [ReactiveCommand]
+    private void MoveWindowToTab(WindowMove? move)
+    {
+        if (move is not (var window, var target)) return;
+        if (window.Owner is not DocumentDock source || source == target ||
+            Layout.DefaultDockable is not DocumentDock { VisibleDockables: { } tabs } ||
+            !tabs.Contains(source) || !tabs.Contains(target)) return;
+
+        Factory.MoveDockable(source, target, window, null);
+        Factory.SetActiveDockable(target);
+        Factory.SetActiveDockable(window);
+    }
+
+    internal static bool CanRename(IDockable item) =>
+        DockFactory.FixedTitle(item.Id) == null &&
+        (item is DocumentDock || item.Context is GridCalibrateViewModel or GridMonitorViewModel
+            or CurveMonitorViewModel or BitsMonitorViewModel);
+
+    [ReactiveCommand]
+    private async Task RenameDockable(IDockable item)
+    {
+        if (!CanRename(item)) return;
+
+        string? newName = await ShowRenameDialog.Handle(item.Title);
 
         if (!string.IsNullOrWhiteSpace(newName))
         {
-            tab.Title = newName;
+            item.Title = newName;
         }
     }
     #endregion

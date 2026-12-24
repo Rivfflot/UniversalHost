@@ -4,6 +4,7 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:vm="using:UniversalHost.ViewModels"
 	xmlns:views="using:UniversalHost.Views"
+	xmlns:dock="using:Dock.Model.Core"
 	xmlns:project="using:UniversalHost.Services.ProjectFiles"
 	xmlns:mcp="using:UniversalHost.Services.Mcp"
 	Title="UniversalHost"
@@ -43,9 +44,31 @@
 				</ResourceDictionary>
 			</ResourceDictionary.ThemeDictionaries>
 			<ContextMenu x:Key="DocumentTabStripItemContextMenu">
-				<MenuItem Header="{DynamicResource L.Rename}" IsVisible="{Binding Converter={x:Static views:MainWindow.CanRenameTab}}"
-						  Command="{Binding $parent[Window].DataContext.RenameTabCommand}" CommandParameter="{Binding}"/>
+				<MenuItem Header="{DynamicResource L.Rename}" IsVisible="{Binding Converter={x:Static views:MainWindow.CanRenameDockable}}"
+						  Command="{Binding $parent[Window].DataContext.RenameDockableCommand}" CommandParameter="{Binding}"/>
 				<MenuItem Header="{DynamicResource L.AddTab}"  Command="{Binding $parent[Window].DataContext.CreateNewTabCommand}" IsEnabled="True"/>
+			</ContextMenu>
+			<ContextMenu x:Key="MdiDocumentWindowContextMenu" x:DataType="dock:IDockable">
+				<MenuItem Header="{DynamicResource L.Rename}" IsVisible="{Binding Converter={x:Static views:MainWindow.CanRenameDockable}}"
+						  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RenameDockableCommand}" CommandParameter="{Binding}"/>
+				<MenuItem Header="{DynamicResource L.Move}" ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Layout.((dock:IDock)DefaultDockable).VisibleDockables}">
+					<MenuItem.ItemContainerTheme>
+						<ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="dock:IDockable">
+							<Setter Property="Header" Value="{Binding Title}"/>
+							<Setter Property="IsVisible" Value="{Binding Converter={x:Static views:MainWindow.IsWorkspaceTab}}"/>
+							<Setter Property="IsEnabled" Value="{Binding $self.CommandParameter, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+							<Setter Property="Command" Value="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).MoveWindowToTabCommand}"/>
+							<Setter Property="CommandParameter">
+								<MultiBinding Converter="{x:Static views:MainWindow.WindowMoveParameter}">
+									<Binding Path="$parent[ContextMenu].DataContext"/>
+									<Binding/>
+								</MultiBinding>
+							</Setter>
+						</ControlTheme>
+					</MenuItem.ItemContainerTheme>
+				</MenuItem>
+				<MenuItem Header="{DynamicResource L.Close}" IsEnabled="{Binding CanClose}"
+						  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseWindowCommand}" CommandParameter="{Binding}"/>
 			</ContextMenu>
 			<ContextMenu x:Key="MdiWorkspaceContextMenu" x:DataType="vm:MainWindowViewModel"
 						 DataContext="{Binding $parent[Window].DataContext}" Placement="Pointer"

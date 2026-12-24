@@ -29,11 +29,4 @@ RequestedThemeVariant="Default">
 
     </Application.Styles>
 
-    <Application.Resources>
-        <ResourceDictionary>
-            <ContextMenu x:Key="MdiDocumentWindowContextMenu" IsVisible="False">
-            </ContextMenu>
-        </ResourceDictionary>
-    </Application.Resources>
-
 </Application>

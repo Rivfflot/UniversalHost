@@ -6,6 +6,8 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
+using Dock.Model.ReactiveUI.Controls;
+using Dock.Model.Core;
 using ReactiveUI;
 using ReactiveUI.Avalonia;
 using ReactiveUI.Primitives;
@@ -23,8 +25,15 @@ namespace UniversalHost.Views
 {
     public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
     {
-        public static FuncValueConverter<object, bool> CanRenameTab { get; } =
-            new(item => item is global::Dock.Model.ReactiveUI.Controls.DocumentDock tab && DockFactory.FixedTitle(tab.Id) == null);
+        public static FuncValueConverter<object, bool> CanRenameDockable { get; } =
+            new(item => item is IDockable dockable && MainWindowViewModel.CanRename(dockable));
+
+        public static FuncValueConverter<object, bool> IsWorkspaceTab { get; } =
+            new(item => item is DocumentDock);
+
+        public static FuncMultiValueConverter<object, WindowMove?> WindowMoveParameter { get; } =
+            new(values => values is [IDockable window, DocumentDock target] && window.Owner != target
+                ? new WindowMove(window, target) : null);
 
         private static readonly Geometry MaximizeIcon = Geometry.Parse("M1,1 H11 V11 H1 Z");
         private static readonly Geometry RestoreIcon = Geometry.Parse("M1,4 H8 V11 H1 Z M4,4 V1 H11 V8 H8");
