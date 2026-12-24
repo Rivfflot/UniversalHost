@@ -7,91 +7,133 @@ namespace UniversalHost.Agent;
 
 internal sealed partial class DesktopTools(DesktopConnection desktop)
 {
-    [McpServerTool(Name = "discover_instances"), Description("列出本用户启用了本地接入的桌面实例。")]
+    [McpServerTool(Name = "discover_instances"), Description("List IDs of reachable desktop instances with local access enabled for the current OS user.")]
     public static Task<string[]> Discover(CancellationToken ct) => DesktopConnection.DiscoverAsync(ct);
 
-    [McpServerTool(Name = "inspect_instance"), Description("读取实例的工程路径和进程信息，保持未接入状态。")]
-    public static Task<JsonElement> Inspect(string instance, CancellationToken ct) => DesktopConnection.InspectAsync(instance, ct);
+    [McpServerTool(Name = "inspect_instance"), Description("Read the project path and process information without changing the selected instance.")]
+    public static Task<JsonElement> Inspect(
+        [Description("Instance ID from discover_instances.")] string instance,
+        CancellationToken ct) => DesktopConnection.InspectAsync(instance, ct);
 
-    [McpServerTool(Name = "select_instance"), Description("选择并接入指定实例。")]
-    public Task<JsonElement> Select(string instance, CancellationToken ct) => desktop.SelectAsync(instance, ct);
+    [McpServerTool(Name = "select_instance"), Description("Connect this MCP session to a desktop instance for subsequent calls. A sole instance is selected automatically on first use.")]
+    public Task<JsonElement> Select(
+        [Description("Instance ID from discover_instances or a select_instance response.")] string instance,
+        CancellationToken ct) => desktop.SelectAsync(instance, ct);
 
-    [McpServerTool(Name = "desktop_status"), Description("查询当前实例的工程、设备与采集状态。")]
+    [McpServerTool(Name = "desktop_status"), Description("Check the target instance, open project path, device connection, monitoring and firmware upgrade state.")]
     public Task<JsonElement> DesktopStatus(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.DesktopStatus, new {  }, ct);
 
-    [McpServerTool(Name = "symbol_search"), Description("分页查询固件符号和完整成员路径，返回来源及根地址。")]
-    public Task<JsonElement> SymbolSearch(CancellationToken ct, string query, int offset = 0, int limit = 50) =>
+    [McpServerTool(Name = "symbol_search"), Description("Search firmware symbols and members. Use an addable row's source, root, address and path together in variable_add.")]
+    public Task<JsonElement> SymbolSearch(
+        CancellationToken ct,
+        [Description("Case-insensitive substring of symbol name or source file name. Use an empty string for all.")] string query,
+        [Description("Matching rows to skip, starting at zero.")] int offset = 0,
+        [Description("Page size, clamped to 1-200.")] int limit = 50) =>
         desktop.CallAsync(DesktopOperation.SymbolSearch, new { query, offset, limit }, ct);
 
-    [McpServerTool(Name = "variable_add"), Description("从符号表添加指定来源、根地址和成员路径的监控或标定变量。")]
-    public Task<JsonElement> VariableAdd(CancellationToken ct, string source, string root, uint address, string path, bool calibration = false) =>
+    [McpServerTool(Name = "variable_add"), Description("Add a variable from one symbol_search row and return its ID. New monitoring variables start enabled on channel 0.")]
+    public Task<JsonElement> VariableAdd(
+        CancellationToken ct,
+        [Description("Exact source key.")] string source,
+        [Description("Root symbol name.")] string root,
+        [Description("Numeric root address, even for a member.")] uint address,
+        [Description("Exact member path, empty for the root.")] string path,
+        [Description("True for calibration, false for monitoring.")] bool calibration = false) =>
         desktop.CallAsync(DesktopOperation.VariableAdd, new { source, root, address, path, calibration }, ct);
 
-    [McpServerTool(Name = "variable_list"), Description("查询已配置变量、ID 和采样通道，可按通道和文本筛选。")]
-    public Task<JsonElement> VariableList(CancellationToken ct, bool calibration = false, int? channelId = null, string? query = null) =>
+    [McpServerTool(Name = "variable_list"), Description("List configured variables with IDs, types, addresses, limits, bit aliases and monitoring assignments.")]
+    public Task<JsonElement> VariableList(
+        CancellationToken ct,
+        [Description("True for calibration, false for monitoring.")] bool calibration = false,
+        [Description("Existing monitoring channel ID. Omit for calibration or all channels.")] int? channelId = null,
+        [Description("Case-insensitive search text such as a name, address or source file.")] string? query = null) =>
         desktop.CallAsync(DesktopOperation.VariableList, new { calibration, channelId, query }, ct);
 
-    [McpServerTool(Name = "monitor_channel_list"), Description("查询监控通道、历史长度和各通道的采样容量统计。")]
+    [McpServerTool(Name = "monitor_channel_list"), Description("List channels, history lengths, enabled variable counts and payload and frame sizes in bytes. Serial frame sizes are upper bounds.")]
     public Task<JsonElement> MonitorChannelList(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.MonitorChannelList, new { }, ct);
 
-    [McpServerTool(Name = "monitor_channel_add"), Description("按固件事件编号添加监控通道。")]
-    public Task<JsonElement> MonitorChannelAdd(CancellationToken ct, int channelId, string? alias = null,
-        string? description = null, int? samples = null) =>
+    [McpServerTool(Name = "monitor_channel_add"), Description("Create a monitoring channel while acquisition is stopped. Match its ID to a firmware event.")]
+    public Task<JsonElement> MonitorChannelAdd(
+        CancellationToken ct,
+        [Description("Unused firmware event ID, 0-65535. Channel 0 already exists.")] int channelId,
+        [Description("Channel display name.")] string? alias = null,
+        [Description("Channel description.")] string? description = null,
+        [Description("History length in samples, 1-1000000. Defaults to 100000.")] int? samples = null) =>
         desktop.CallAsync(DesktopOperation.MonitorChannelAdd, new { channelId, alias, description, samples }, ct);
 
-    [McpServerTool(Name = "monitor_channel_update"), Description("修改指定通道的别名、描述或应用历史长度。省略字段保留原值。")]
-    public Task<JsonElement> MonitorChannelUpdate(CancellationToken ct, int channelId, string? alias = null,
-        string? description = null, int? samples = null) =>
+    [McpServerTool(Name = "monitor_channel_update"), Description("Update a channel while acquisition is stopped. Omitted fields keep their values.")]
+    public Task<JsonElement> MonitorChannelUpdate(
+        CancellationToken ct,
+        [Description("Channel ID from monitor_channel_list.")] int channelId,
+        [Description("New display name.")] string? alias = null,
+        [Description("New channel description.")] string? description = null,
+        [Description("History length in samples, 1-1000000.")] int? samples = null) =>
         desktop.CallAsync(DesktopOperation.MonitorChannelUpdate, new { channelId, alias, description, samples }, ct);
 
-    [McpServerTool(Name = "monitor_channel_delete"), Description("删除非零通道，将变量移入通道 0 并停用，返回迁移的变量 ID。")]
-    public Task<JsonElement> MonitorChannelDelete(CancellationToken ct, int channelId) =>
+    [McpServerTool(Name = "monitor_channel_delete"), Description("Delete a channel while acquisition is stopped. Moves its variables to channel 0, disables their collection and returns their IDs.")]
+    public Task<JsonElement> MonitorChannelDelete(
+        CancellationToken ct,
+        [Description("Existing nonzero channel ID.")] int channelId) =>
         desktop.CallAsync(DesktopOperation.MonitorChannelDelete, new { channelId }, ct);
 
-    [McpServerTool(Name = "monitor_variable_assign"), Description("把监控变量分配到指定通道，保留监控勾选状态和变量 ID。")]
-    public Task<JsonElement> MonitorVariableAssign(CancellationToken ct, Guid id, int channelId) =>
+    [McpServerTool(Name = "monitor_variable_assign"), Description("Move a monitoring variable to another channel while stopped, preserving its ID and collection flag.")]
+    public Task<JsonElement> MonitorVariableAssign(
+        CancellationToken ct,
+        [Description("Monitoring variable UUID from variable_list.")] Guid id,
+        [Description("Destination ID from monitor_channel_list.")] int channelId) =>
         desktop.CallAsync(DesktopOperation.MonitorVariableAssign, new { id, channelId }, ct);
 
-    [McpServerTool(Name = "monitor_collect"), Description("设置指定监控变量是否采集。")]
-    public Task<JsonElement> MonitorCollect(CancellationToken ct, Guid id, bool enabled) =>
+    [McpServerTool(Name = "monitor_collect"), Description("Enable or disable collection for one variable while stopped. Use monitor_start to begin acquisition.")]
+    public Task<JsonElement> MonitorCollect(
+        CancellationToken ct,
+        [Description("Monitoring variable UUID from variable_list.")] Guid id,
+        [Description("True to include the variable in acquisition.")] bool enabled) =>
         desktop.CallAsync(DesktopOperation.MonitorCollect, new { id, enabled }, ct);
 
-    [McpServerTool(Name = "curve_list"), Description("查询曲线窗口、曲线变量及其采样通道。")]
+    [McpServerTool(Name = "curve_list"), Description("List curve windows and the variable IDs and channel IDs assigned to each.")]
     public Task<JsonElement> CurveList(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.CurveList, new {  }, ct);
 
-    [McpServerTool(Name = "curve_create"), Description("在指定标签页新建曲线窗口。省略标签页时使用当前工作区。")]
-    public Task<JsonElement> CurveCreate(CancellationToken ct,
-        [Description("window_list 返回的工作区标签页 ID。")] string? tab = null) =>
+    [McpServerTool(Name = "curve_create"), Description("Create a curve window and return its ID for curve_display.")]
+    public Task<JsonElement> CurveCreate(
+        CancellationToken ct,
+        [Description("Workspace tab ID from window_list. Defaults to the current workspace.")] string? tab = null) =>
         desktop.CallAsync(DesktopOperation.CurveCreate, new { tab }, ct);
 
-    [McpServerTool(Name = "curve_display"), Description("设置曲线窗口中显示的变量。")]
-    public Task<JsonElement> CurveDisplay(CancellationToken ct, string window, Guid id, bool visible) =>
+    [McpServerTool(Name = "curve_display"), Description("Add or remove a monitoring variable in a curve window. Use curve_style to hide a trace while keeping it assigned.")]
+    public Task<JsonElement> CurveDisplay(
+        CancellationToken ct,
+        [Description("Curve window ID from curve_list or curve_create.")] string window,
+        [Description("Monitoring variable UUID from variable_list.")] Guid id,
+        [Description("True to add, false to remove.")] bool visible) =>
         desktop.CallAsync(DesktopOperation.CurveDisplay, new { window, id, visible }, ct);
 
-    [McpServerTool(Name = "monitor_start"), Description("同步开始采集所有已启用的监控通道。")]
+    [McpServerTool(Name = "monitor_start"), Description("Start acquisition on all enabled channels together after device_connect. Use monitor_collect to configure variables first.")]
     public Task<JsonElement> MonitorStart(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.MonitorStart, new {  }, ct);
 
-    [McpServerTool(Name = "monitor_stop"), Description("停止全部监控通道并处理已接收的数据。")]
+    [McpServerTool(Name = "monitor_stop"), Description("Stop acquisition across all channels and process received samples before export.")]
     public Task<JsonElement> MonitorStop(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.MonitorStop, new {  }, ct);
 
-    [McpServerTool(Name = "monitor_samples"), Description("读取指定变量所属通道和最近样本。")]
-    public Task<JsonElement> MonitorSamples(CancellationToken ct, Guid id, int limit = 100) =>
+    [McpServerTool(Name = "monitor_samples"), Description("Read the latest buffered samples for a monitoring variable in chronological order. Returns its channel, count and formatted values.")]
+    public Task<JsonElement> MonitorSamples(
+        CancellationToken ct,
+        [Description("Monitoring variable UUID from variable_list.")] Guid id,
+        [Description("Maximum number of samples, clamped to 1-2048.")] int limit = 100) =>
         desktop.CallAsync(DesktopOperation.MonitorSamples, new { id, limit }, ct);
 
-    [McpServerTool(Name = "monitor_export"), Description("停止采样后按通道导出 CSV，返回成功文件及失败通道。")]
+    [McpServerTool(Name = "monitor_export"), Description("Export recorded data to CSV by channel after monitor_stop. Check both saved files and failed channels.")]
     public Task<JsonElement> MonitorExport(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.MonitorExport, new {  }, ct);
 
-    [McpServerTool(Name = "device_connect"), Description("使用当前工程的通信设置连接设备。")]
+    [McpServerTool(Name = "device_connect"), Description("Connect to the device over XCP using the current project's communication settings.")]
     public Task<JsonElement> DeviceConnect(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.DeviceConnect, new {  }, ct);
 
-    [McpServerTool(Name = "device_disconnect"), Description("断开 XCP 连接。")]
+    [McpServerTool(Name = "device_disconnect"), Description("Disconnect the current XCP device session.")]
     public Task<JsonElement> DeviceDisconnect(CancellationToken ct) =>
         desktop.CallAsync(DesktopOperation.DeviceDisconnect, new {  }, ct);
 }

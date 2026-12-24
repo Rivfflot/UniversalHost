@@ -25,7 +25,7 @@ internal sealed partial class DesktopOperations
         public void Check()
         {
             if (!State.IsProjectOpened || this != Capture())
-                throw new InvalidOperationException("工程、设备连接、通信设置或符号已变化，请重新预览");
+                throw new InvalidOperationException("The project, connection, communication settings or symbols changed. Run calibration_preview again.");
         }
     }
 
@@ -41,13 +41,13 @@ internal sealed partial class DesktopOperations
         return id;
     }
 
-    private static XcpClient Connected => State.IsConnected && XcpService.Client is { } client
-        ? client : throw new InvalidOperationException("未连接设备");
+    private static XcpClient RequireConnection(OperationSource source = OperationSource.Mcp) => State.IsConnected && XcpService.Client is { } client
+        ? client : throw new InvalidOperationException(source == OperationSource.Mcp ? "Device disconnected. Call device_connect first." : "未连接设备");
 
     private object PreviewCalibration(Dictionary<Guid, string> values)
     {
-        if (values.Count == 0) throw new ArgumentException("请选择标定变量");
-        var client = Connected;
+        if (values.Count == 0) throw new ArgumentException("Provide at least one calibration variable.");
+        var client = RequireConnection();
         var runtimes = values.Keys.Select(id => SymbolRuntimeService.CalibrateSymbolRuntimesSource.KeyValues[id]).ToArray();
         var batch = CalibrationPreflight.Prepare(Settings.DeviceConfig, runtimes, client.CalculateByteLen(1),
             client.DeviceStatus.ConnectRes.IsLittleEndian, values);
@@ -59,9 +59,9 @@ internal sealed partial class DesktopOperations
 
     private async Task<object> CommitCalibrationAsync(Guid preview)
     {
-        if (!Settings.McpPermissions.WriteCalibration) throw new InvalidOperationException("缺少权限：标定 · 允许下发");
-        if (!_calibration.Remove(preview, out var request)) throw new InvalidOperationException("预览无效，请重新预览");
-        var client = Connected;
+        if (!Settings.McpPermissions.WriteCalibration) throw new InvalidOperationException("Permission required to write calibration values.");
+        if (!_calibration.Remove(preview, out var request)) throw new InvalidOperationException("Invalid preview. Run calibration_preview again.");
+        var client = RequireConnection();
         request.Target.Check();
         foreach (var item in request.Items.Values)
         {
@@ -70,7 +70,7 @@ internal sealed partial class DesktopOperations
             if (!SymbolRuntimeService.CalibrateSymbolRuntimesSource.KeyValues.TryGetValue(symbol.Id, out var now)
                 || now != runtime || !runtime.LayoutMatches || symbol.MinValue != item.Min || symbol.MaxValue != item.Max ||
                 runtime.ValueToStringWithoutUpdate() != item.OldValue)
-                throw new InvalidOperationException($"{symbol.Name} 的符号、上下限或读回值已变化，请重新预览");
+                throw new InvalidOperationException($"The symbol, limits or readback changed for {symbol.Name}. Run calibration_preview again.");
         }
 
         List<Guid> confirmed = [];
@@ -93,9 +93,9 @@ internal sealed partial class DesktopOperations
 
     private static void SetLimits(Guid id, double min, double max)
     {
-        if (!Settings.McpPermissions.EditLimits) throw new InvalidOperationException("缺少权限：标定 · 允许修改上下限");
+        if (!Settings.McpPermissions.EditLimits) throw new InvalidOperationException("Permission required to edit calibration limits.");
         if (!double.IsFinite(min) || !double.IsFinite(max) || min > max)
-            throw new ArgumentException("需要有效的上下限，且下限不能超过上限");
+            throw new ArgumentException("Limits must be finite with minimum less than or equal to maximum.");
         var s = Settings.CalibrateConfig.CalibratedSymbols.KeyValues[id];
         s.MinValue = min;
         s.MaxValue = max;
@@ -106,7 +106,7 @@ internal sealed partial class DesktopOperations
         token.ThrowIfCancellationRequested();
         var iap = DockableRegistry.IapToolViewModel;
         if (iap.IsRunning || State.IsIapRunning)
-            return new { status = "busy", message = "IAP 忙" };
+            return new { status = "busy", message = "A firmware upgrade is already running." };
 
         string firmwarePath = ResolveBinPath(path ?? Settings.IapConfig.IapFilePath);
         var run = iap.StartIapAsync(OperationSource.Mcp, path == null ? null : firmwarePath);
@@ -117,7 +117,7 @@ internal sealed partial class DesktopOperations
     private static string ResolveBinPath(string path)
     {
         if (!string.Equals(Path.GetExtension(path), ".bin", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("请先在「在线升级」中选择 .bin 文件，或在调用时指定 .bin 路径");
+            throw new ArgumentException("Select a .bin file in the desktop app or provide its path to iap_start.");
         return ProjectFilePathService.ResolvePath(path, CurrentPath);
     }
 }

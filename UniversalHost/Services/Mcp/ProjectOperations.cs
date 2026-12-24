@@ -26,16 +26,16 @@ internal sealed partial class DesktopOperations
     private static string ProjectPath(string path)
     {
         if (!Path.IsPathFullyQualified(path) || !Path.GetExtension(path).Equals(".uhprj", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("请指定 .uhprj 文件的绝对路径");
+            throw new ArgumentException("Provide an absolute path to a .uhprj file.");
         return Path.GetFullPath(path);
     }
 
     private async Task<object> ChangeProjectAsync(string operation, JsonElement args)
     {
         if (_switching || !State.CanEditCommunicationSettings || FirmwareImportCoordinator.Instance.IsBusy)
-            throw new InvalidOperationException("请等待工程操作、设备连接、固件解析或升级结束");
+            throw new InvalidOperationException("Wait for project operations, device connections, firmware parsing and upgrades to finish.");
         string path = ProjectPath(args.Text("path"));
-        if (operation == "project_new" && File.Exists(path)) throw new IOException("目标工程已存在");
+        if (operation == "project_new" && File.Exists(path)) throw new IOException("The destination project already exists.");
         _switching = true;
         try
         {
@@ -57,14 +57,14 @@ internal sealed partial class DesktopOperations
             case "project_save":
             case "project_save_as":
                 string dest = op == "project_save" ? CurrentPath : ProjectPath(args.Text("path"));
-                if (op == "project_save_as" && File.Exists(dest)) throw new IOException("目标文件已存在");
+                if (op == "project_save_as" && File.Exists(dest)) throw new IOException("The destination file already exists.");
                 await ProjectSaveService.SaveProjectAsync(dest, main.Layout);
                 return new { path = dest };
             case "device_settings": return new { device.DeviceID, mode = device.Mode.ToString(),
                 Settings.UdpConfig, Settings.SerialConfig, Settings.McpPermissions };
             case "device_udp":
             case "device_serial":
-                if (!State.CanEditCommunicationSettings) throw new InvalidOperationException("请先断开设备并结束升级");
+                if (!State.CanEditCommunicationSettings) throw new InvalidOperationException("Disconnect the device and finish the firmware upgrade first.");
                 if (op == "device_udp") SetUdp(args);
                 else SetSerial(args);
                 UniversalHost.ViewModels.Tools.SettingViewModel.Instance.RefreshCommunicationSettings();
@@ -83,9 +83,9 @@ internal sealed partial class DesktopOperations
                     failures = report.Failures.Select(f => new { f.Path, reason = f.Error.Message }).ToArray() };
             case "symbol_remove":
                 FirmwareSymbolService.EnsureLayoutEditable();
-                if (fw.IsBusy) throw new InvalidOperationException("固件解析中");
+                if (fw.IsBusy) throw new InvalidOperationException("Firmware parsing is in progress.");
                 var source = args.Text("source");
-                if (!device.SymbolFilePaths.Items.Contains(source)) throw new ArgumentException("找不到固件来源");
+                if (!device.SymbolFilePaths.Items.Contains(source)) throw new ArgumentException("Firmware source not found. Check symbol_files.");
                 device.SymbolFilePaths.Remove(source);
                 FirmwareSymbolService.RemoveSnapshot(Settings, source);
                 return new { invalid = Settings.MonitorConfig.MonitoredSymbols.Items.Concat(Settings.CalibrateConfig.CalibratedSymbols.Items)
@@ -96,7 +96,7 @@ internal sealed partial class DesktopOperations
             case "variable_cleanup":
                 string action = args.Text("action");
                 if (action != "bit_aliases") FirmwareSymbolService.EnsureSymbolEditable();
-                if (fw.IsBusy) throw new InvalidOperationException("固件解析中");
+                if (fw.IsBusy) throw new InvalidOperationException("Firmware parsing is in progress.");
                 bool cal = args.Flag("calibration");
                 var list = cal ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
                 switch (action)
@@ -111,7 +111,7 @@ internal sealed partial class DesktopOperations
                         else MonitoringConfiguration.Edit(list.Clear);
                         break;
                     case "bit_aliases": foreach (var item in list.Items) item.BitAliasesStorage = null; break;
-                    default: throw new ArgumentException("未知清理操作");
+                    default: throw new ArgumentException("Expected duplicates, all or bit_aliases.");
                 }
                 break;
             case "variable_remove":
@@ -123,7 +123,7 @@ internal sealed partial class DesktopOperations
             case "calibration_commit": return await CommitCalibrationAsync(args.GetProperty("preview").GetGuid());
             case "calibration_limits": SetLimits(args.Id(), args.GetProperty("minimum").GetDouble(), args.GetProperty("maximum").GetDouble()); break;
             case "calibration_read":
-                var client = Connected;
+                var client = RequireConnection();
                 var items = args.GetProperty("ids").EnumerateArray().Select(x =>
                     SymbolRuntimeService.CalibrateSymbolRuntimesSource.KeyValues[x.GetGuid()]).ToArray();
                 foreach (var runtime in items) await client.UploadSymbol(runtime);
@@ -135,7 +135,7 @@ internal sealed partial class DesktopOperations
                 return DockableRegistry.IapToolViewModel.GetStatus();
             case "iap_cancel":
                 var task = DockableRegistry.IapToolViewModel;
-                if (!task.IsRunning) throw new InvalidOperationException("当前没有正在执行的升级任务");
+                if (!task.IsRunning) throw new InvalidOperationException("No firmware upgrade is running.");
                 task.Cancel(OperationSource.Mcp);
                 break;
             case "user_commands": return Settings.UserCommandConfig.UserCommands.Items.Where(Configured)
@@ -156,16 +156,16 @@ internal sealed partial class DesktopOperations
         if (source == OperationSource.Mcp)
         {
             if (!Settings.McpPermissions.RunUserCommand)
-                throw new InvalidOperationException("缺少权限：用户指令 · 允许执行已配置的用户指令");
+                throw new InvalidOperationException("Permission required to execute configured user commands.");
             if (!Configured(command))
-                throw new InvalidOperationException("请选择已配置的用户指令");
+                throw new InvalidOperationException("Select a configured command from user_commands.");
         }
-        return Connected.ExecuteUserCmd(command.Id);
+        return RequireConnection(source).ExecuteUserCmd(command.Id);
     }
 
     private static void EditVariable(string op, JsonElement args)
     {
-        if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("固件解析中");
+        if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("Firmware parsing is in progress.");
         bool cal = args.Flag("calibration");
         var list = cal ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
         var s = list.KeyValues[args.Id()];
@@ -188,13 +188,13 @@ internal sealed partial class DesktopOperations
             {
                 if (cal) FirmwareSymbolService.EnsureLayoutEditable();
                 if (cal && (s.MinValue != null || s.MaxValue != null) && !Settings.McpPermissions.EditLimits)
-                    throw new InvalidOperationException("已有上下限的标定变量更改访问位置需要允许修改上下限");
-                if (member != null && (type != null || offset != null)) throw new ArgumentException("请选择成员路径或手动模式");
+                    throw new InvalidOperationException("Changing access for a calibration variable with limits requires permission to edit limits.");
+                if (member != null && (type != null || offset != null)) throw new ArgumentException("Specify either memberPath or manual settings, not both.");
                 if (member != null) FirmwareSymbolService.ChangePath(Settings.DeviceConfig, s, member);
                 else
                 {
                     var scalar = type == null ? s.DataType : Enum.Parse<ScalarType>(type, true);
-                    if (!Enum.IsDefined(scalar) || scalar == ScalarType.Unknown) throw new ArgumentException("无效类型");
+                    if (!Enum.IsDefined(scalar) || scalar == ScalarType.Unknown) throw new ArgumentException("Invalid scalar type.");
                     if (offset.HasValue) SymbolSelectionService.ApplyInput(Settings.DeviceConfig, s, SymbolInputKind.Offset, [offset.Value]);
                     else FirmwareSymbolService.MakeManual(s);
                     s.DataType = scalar;
@@ -210,8 +210,8 @@ internal sealed partial class DesktopOperations
     private static void SetUdp(JsonElement a)
     {
         string Address(string key) => IPAddress.TryParse(a.Text(key), out var ip) && ip.AddressFamily == AddressFamily.InterNetwork
-            ? ip.ToString() : throw new ArgumentException("需要 IPv4 地址：" + key);
-        int Port(string key) => a.Number(key) is > 0 and <= ushort.MaxValue ? a.Number(key) : throw new ArgumentException("端口超出范围：" + key);
+            ? ip.ToString() : throw new ArgumentException("Expected an IPv4 address for " + key);
+        int Port(string key) => a.Number(key) is > 0 and <= ushort.MaxValue ? a.Number(key) : throw new ArgumentException("Port must be in the range 1-65535: " + key);
         var local = Address("localAddress");
         var remote = Address("remoteAddress");
         var xl = Port("xcpLocalPort");
@@ -221,7 +221,7 @@ internal sealed partial class DesktopOperations
         var timeout = a.Number("timeoutMilliseconds");
         var retries = a.GetProperty("retryTimes").GetUInt16();
         var device = a.GetProperty("deviceId").GetByte();
-        if (timeout <= 0) throw new ArgumentException("超时必须大于零");
+        if (timeout <= 0) throw new ArgumentException("Timeout must be positive.");
         var u = Settings.UdpConfig;
         u.LocalAddress = local;
         u.RemoteAddress = remote;
@@ -265,7 +265,7 @@ internal sealed partial class DesktopOperations
     {
         string folder = Path.GetDirectoryName(CurrentPath)!;
         string file = LogSnapshot.GetFiles(folder, CancellationToken.None).FirstOrDefault()?.FullPath
-            ?? throw new FileNotFoundException("工程目录没有日志");
+            ?? throw new FileNotFoundException("No logs found in the project directory.");
         if (op == "log_export")
         {
             var dest = Path.Combine(folder, $"log-export-{Guid.NewGuid():N}.txt");

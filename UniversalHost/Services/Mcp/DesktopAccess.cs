@@ -197,7 +197,7 @@ public sealed partial class DesktopAccess : ReactiveObject
             if (hello.TryGetProperty("describe", out var describe) && describe.GetInt32() == 1)
             {
                 var info = await Dispatcher.UIThread.InvokeAsync(() => new { instance = InstanceId,
-                    pid = Environment.ProcessId, project = ProjectSaveService.Instance.ProjectFilePath, status = Status });
+                    pid = Environment.ProcessId, project = ProjectSaveService.Instance.ProjectFilePath, status = State.ToString() });
                 await DesktopPipe.WriteAsync(pipe, info, handshake.Token);
                 return;
             }

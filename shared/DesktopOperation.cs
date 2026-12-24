@@ -82,5 +82,5 @@ internal static class DesktopOperationNames
 
     public static string Name(DesktopOperation op) => JsonNamingPolicy.SnakeCaseLower.ConvertName(op.ToString());
     public static DesktopOperation Parse(string name) => Operations.TryGetValue(name, out var operation)
-        ? operation : throw new ArgumentException("未知的桌面操作");
+        ? operation : throw new ArgumentException("Unknown desktop operation.");
 }

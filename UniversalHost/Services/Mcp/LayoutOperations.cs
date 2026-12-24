@@ -73,9 +73,9 @@ internal sealed partial class DesktopOperations
         if (kind == "tab")
         {
             if (tabId is not null)
-                throw new ArgumentException("新建标签页时不能指定目标标签页。");
+                throw new ArgumentException("Omit tab when creating a tab.");
             var newTab = main.Factory.CreateNewTab(main.Layout)
-                ?? throw new InvalidOperationException("当前工作区不能创建标签页。");
+                ?? throw new InvalidOperationException("Cannot create a tab in this workspace.");
             return new { window = newTab.Id };
         }
 
@@ -84,7 +84,7 @@ internal sealed partial class DesktopOperations
         {
             var tabDock = main.Layout.DefaultDockable as DocumentDock;
             tab = tabDock?.VisibleDockables?.OfType<DocumentDock>().FirstOrDefault(t => t.Id == tabId)
-                ?? throw new ArgumentException("找不到指定的工作区标签页，请使用 window_list 返回的标签页 ID。");
+                ?? throw new ArgumentException("Workspace tab not found. Use a tab ID from window_list.");
         }
 
         if (kind is "iap" or "fault")
@@ -102,7 +102,7 @@ internal sealed partial class DesktopOperations
             "bits" => main.Factory.GetOrCreateBitsMonitorDocument(id),
             "calibration" => main.Factory.GetOrCreateGridCalibrateDocument(id),
             "commands" => main.Factory.GetOrCreateUserCommandDocument(id),
-            _ => throw new ArgumentException("未知窗口类型")
+            _ => throw new ArgumentException("Unknown window kind.")
         };
         main.AddPanelToTab(panel, workspaceTab: tab);
         return new { window = id };
@@ -121,8 +121,8 @@ internal sealed partial class DesktopOperations
         }
         string windowId = a.Text("window");
         var w = Children(main.Layout).FirstOrDefault(d => d.Id == windowId && d is Document or Tool or DocumentDock)
-            ?? throw new ArgumentException("窗口已关闭或不存在");
-        if (w.Id == "RootTabDock") throw new ArgumentException("请选择工作区窗口");
+            ?? throw new ArgumentException("Window closed or missing. Check window_list.");
+        if (w.Id == "RootTabDock") throw new ArgumentException("Select a workspace window.");
         switch (op)
         {
             case "window_activate":
@@ -131,22 +131,22 @@ internal sealed partial class DesktopOperations
                 break;
             case "window_set_position":
                 if (GetMdiWindow(w, GetWorkspaceTab(w)) is null)
-                    throw new ArgumentException("只能设置工作区内窗口的位置。");
+                    throw new ArgumentException("Only workspace windows can be moved.");
                 double x = a.GetProperty("x").GetDouble();
                 double y = a.GetProperty("y").GetDouble();
                 if (!double.IsFinite(x) || !double.IsFinite(y))
-                    throw new ArgumentException("窗口坐标必须是有限数值。");
+                    throw new ArgumentException("Window coordinates must be finite.");
                 DockFactory.SetMdiPosition(w, new Point(x, y));
                 break;
             case "window_set_size":
                 var mdi = GetMdiWindow(w, GetWorkspaceTab(w))
-                    ?? throw new ArgumentException("只能设置工作区内窗口的大小。");
+                    ?? throw new ArgumentException("Only workspace windows can be resized.");
                 double width = a.GetProperty("width").GetDouble();
                 double height = a.GetProperty("height").GetDouble();
                 if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0)
-                    throw new ArgumentException("窗口宽度和高度必须是有限正数。");
+                    throw new ArgumentException("Width and height must be finite and positive.");
                 if (width < w.MinWidth || width > w.MaxWidth || height < w.MinHeight || height > w.MaxHeight)
-                    throw new ArgumentException("指定的宽度或高度超出此窗口允许的范围。");
+                    throw new ArgumentException("Width or height exceeds the allowed range for this window.");
                 mdi.MdiState = MdiWindowState.Normal;
                 var bounds = mdi.MdiBounds;
                 mdi.MdiBounds = new DockRect(bounds.X, bounds.Y, width, height);
@@ -154,11 +154,11 @@ internal sealed partial class DesktopOperations
             case "window_rename":
                 if (DockFactory.FixedTitle(w.Id) != null) throw new InvalidOperationException(Strings.FixedTitle);
                 string title = a.Text("title").Trim();
-                if (title.Length == 0) throw new ArgumentException("名称不能为空");
+                if (title.Length == 0) throw new ArgumentException("Title cannot be blank.");
                 w.Title = title;
                 break;
             case "window_close":
-                if (!w.CanClose) throw new InvalidOperationException("当前窗口不能关闭");
+                if (!w.CanClose) throw new InvalidOperationException("This window cannot be closed.");
                 main.Factory.CloseDockable(w);
                 break;
             case "window_display":
@@ -166,14 +166,14 @@ internal sealed partial class DesktopOperations
                 bool visible = a.Flag("visible");
                 if (visible && !(w.Context is GridCalibrateViewModel ? SymbolRuntimeService.CalibrateSymbolRuntimesSource :
                     SymbolRuntimeService.MonitorSymbolRuntimesSource).KeyValues.ContainsKey(id))
-                    throw new ArgumentException("找不到可显示的变量");
+                    throw new ArgumentException("No matching variable is available for display.");
                 switch (w.Context)
                 {
                     case GridMonitorViewModel grid: if (grid.Contains(id) != visible) grid.AddOrRemoveSymbol(id); break;
                     case CurveMonitorViewModel curve: if (curve.Contains(id) != visible) curve.AddOrRemoveSymbol(id); break;
                     case BitsMonitorViewModel bits: if (bits.Contains(id) != visible) bits.AddOrRemoveSymbol(id); break;
                     case GridCalibrateViewModel cal: if (cal.Contains(id) != visible) cal.AddOrRemoveSymbol(id); break;
-                    default: throw new ArgumentException("此窗口不显示变量");
+                    default: throw new ArgumentException("This window does not support variable display.");
                 }
                 break;
             case "window_select":
@@ -188,7 +188,7 @@ internal sealed partial class DesktopOperations
                         bits.SelectedBitsMonitorSymbol = bits.Layout.BitsMonitorSymbols.Single(x => x.Id == selection); break;
                     case CurveMonitorViewModel curve:
                         curve.SelectedCurveItem = curve.CurvesLayout.CurvesSource.Items.Single(i => i.Id == selection); break;
-                    default: throw new ArgumentException("请选择此窗口中已显示的变量");
+                    default: throw new ArgumentException("Select a variable already displayed in this window.");
                 }
                 break;
             case "command_display":
@@ -203,7 +203,7 @@ internal sealed partial class DesktopOperations
                 double first = a.GetProperty("first").GetDouble(), second = a.GetProperty("second").GetDouble();
                 if (!Plotting.CurveMeasurementQuery.TryGetIntersection(history, first, out var y1) ||
                     !Plotting.CurveMeasurementQuery.TryGetIntersection(history, second, out var y2))
-                    throw new ArgumentException("测量位置没有有效样本");
+                    throw new ArgumentException("No valid sample at one or both measurement positions.");
                 return new { channelId = measurement.Runtime.Symbol.ChannelId, first, second, y1, y2, deltaX = second - first, deltaY = y2 - y1 };
             case "curve_style":
                 var style = DockableRegistry.CurveMonitorDocuments[windowId];
@@ -228,19 +228,19 @@ internal sealed partial class DesktopOperations
                         break;
                     case "set":
                         var updated = CurveAxisRange.Create(a.GetProperty("minimum").GetDouble(), a.GetProperty("maximum").GetDouble())
-                            ?? throw new ArgumentException("横轴范围需要有限数值，且最大值须大于最小值。");
+                            ?? throw new ArgumentException("X-axis bounds must be finite with maximum greater than minimum.");
                         xView.SetXAxisRange(channel.ChannelId, updated);
                         break;
                     case "auto":
                         xView.SetXAxisRange(channel.ChannelId, null);
                         break;
                     default:
-                        throw new ArgumentException("横轴操作应为 get、set 或 auto。");
+                        throw new ArgumentException("Expected get, set or auto for the X-axis action.");
                 }
                 var manual = xView.CurvesLayout.GetManualXAxisRange(channel.ChannelId);
                 var effective = manual ?? CurveMonitorLayout.FullXAxisRange(channel.Samples);
                 return new { channelId = channel.ChannelId, minimum = effective.Min, maximum = effective.Max, auto = manual == null };
-            default: throw new ArgumentException("未知操作");
+            default: throw new ArgumentException("Unknown operation.");
         }
         return new { status = "ok" };
     }

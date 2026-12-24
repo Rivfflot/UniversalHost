@@ -42,7 +42,7 @@ internal sealed class DesktopConnection : IDisposable
 
     private static DesktopInstance Find(string instance) =>
         DesktopInstance.ReadAll().FirstOrDefault(endpoint => endpoint.Id == instance)
-        ?? throw new McpException("实例已关闭或停用，请重新选择");
+        ?? throw new McpException("Desktop instance unavailable. Call discover_instances and select_instance again.");
 
     private static NamedPipeClientStream OpenPipe(DesktopInstance endpoint) => new(".", endpoint.Address,
         PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -57,7 +57,7 @@ internal sealed class DesktopConnection : IDisposable
         var response = await DesktopPipe.ReadAsync(pipe, timeout.Token);
         if (response.ValueKind != JsonValueKind.Object || !response.TryGetProperty("instance", out var id)
             || id.ValueKind != JsonValueKind.String || id.GetString() != endpoint.Id)
-            throw new IOException("实例握手失败");
+            throw new IOException("Desktop handshake failed.");
         return response;
     }
 
@@ -109,14 +109,14 @@ internal sealed class DesktopConnection : IDisposable
             }
             await DesktopPipe.WriteAsync(_pipe!, new { operation = DesktopOperationNames.Name(operation), parameters }, ct);
             var response = await DesktopPipe.ReadAsync(_pipe!, ct);
-            if (response.TryGetProperty("error", out var error)) throw new McpException(error.GetString() ?? "请求失败");
+            if (response.TryGetProperty("error", out var error)) throw new McpException(error.GetString() ?? "Desktop request failed.");
             return response.GetProperty("result");
         }
         catch (Exception ex) when (ex is not McpException)
         {
             DropConnection();
             if (ex is OperationCanceledException && ct.IsCancellationRequested) throw;
-            throw new McpException("桌面会话中断：" + ex.Message);
+            throw new McpException("Desktop session interrupted: " + ex.Message);
         }
         finally { _gate.Release(); }
     }

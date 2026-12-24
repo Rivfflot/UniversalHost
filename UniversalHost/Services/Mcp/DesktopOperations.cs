@@ -25,7 +25,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
     internal async Task<object> InvokeAsync(DesktopOperation operationId, JsonElement args, CancellationToken token)
     {
         string operation = DesktopOperationNames.Name(operationId);
-        if (_switching) throw new InvalidOperationException("工程切换中");
+        if (_switching) throw new InvalidOperationException("Project switch in progress.");
         if (operation is "desktop_status" or "symbol_search" or "symbol_files" or "device_settings" or
             "serial_ports" or "monitor_samples" or "variable_list" or "window_list" or "curve_list" or
             "monitor_channel_list" or "user_commands" or "log_query" or "iap_status" or "curve_compare" ||
@@ -52,9 +52,9 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
     {
         if (operation == "desktop_status")
             return new { instance = DesktopAccess.Instance.InstanceId, project = ProjectSaveService.Instance.ProjectFilePath,
-                State.IsProjectOpened, State.IsConnected, State.IsMonitoring, State.IsIapRunning, DesktopAccess.Instance.Status };
+                State.IsProjectOpened, State.IsConnected, State.IsMonitoring, State.IsIapRunning, Status = DesktopAccess.Instance.State.ToString() };
         if (operation is "project_open" or "project_new") return await ChangeProjectAsync(operation, args);
-        if (!State.IsProjectOpened) throw new InvalidOperationException("未打开工程");
+        if (!State.IsProjectOpened) throw new InvalidOperationException("Open or create a project first.");
         switch (operation)
         {
             case "symbol_search":
@@ -68,7 +68,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                 int? channelId = args.OptionalNumber("channelId");
                 if (channelId.HasValue)
                 {
-                    if (calibration) throw new ArgumentException("通道筛选适用于监控变量。");
+                    if (calibration) throw new ArgumentException("Channel filtering is available only for monitoring variables.");
                     MonitoringConfiguration.GetChannel(channelId.Value);
                 }
                 var variables = calibration ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
@@ -112,7 +112,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                 if (curve.Contains(args.Id()) != args.Flag("visible")) curve.AddOrRemoveSymbol(args.Id());
                 break;
             case "device_connect":
-                if (!State.CanConnectDevice) throw new InvalidOperationException("当前状态不能连接设备");
+                if (!State.CanConnectDevice) throw new InvalidOperationException("Cannot connect to the device in the current state.");
                 await ConnectDeviceAsync();
                 break;
             case "device_disconnect":
@@ -158,13 +158,13 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
     {
         var matches = Settings.DeviceConfig.Symbols.Items.Where(r => r.SourceKey == source &&
             r.Name == root && r.Address == address).Take(2).ToArray();
-        if (matches.Length != 1) throw new InvalidOperationException("找不到唯一匹配的根符号，请重新搜索");
+        if (matches.Length != 1) throw new InvalidOperationException("No unique root symbol match. Run symbol_search again.");
         var symbol = matches[0];
         ulong resolved = address;
         if (path.Length != 0)
         {
             var image = FirmwareSymbolService.FindImage(Settings.DeviceConfig, symbol);
-            if (image == null || symbol.Definition == null) throw new InvalidOperationException("缺少类型快照");
+            if (image == null || symbol.Definition == null) throw new InvalidOperationException("Missing type snapshot.");
             var member = AccessPathResolver.ResolveObject(image, symbol.Definition, path);
             if (member.Status != AccessStatus.Verified) throw new ArgumentException(member.Reason);
             resolved = member.Address;
@@ -182,9 +182,12 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
 
     internal static async Task SetMonitoringAsync(bool start, OperationSource source)
     {
-        var client = XcpService.Client ?? throw new InvalidOperationException("未连接设备");
+        var client = XcpService.Client ?? throw new InvalidOperationException(source == OperationSource.Mcp
+            ? "Device disconnected. Call device_connect first." : "未连接设备");
         if (start ? !State.CanStartMonitor : !State.CanStopMonitor)
-            throw new InvalidOperationException(start ? "当前状态不能开始监控" : "当前状态不能停止监控");
+            throw new InvalidOperationException(source == OperationSource.Mcp
+                ? (start ? "Cannot start monitoring in the current state." : "Cannot stop monitoring in the current state.")
+                : start ? "当前状态不能开始监控" : "当前状态不能停止监控");
         using var transition = MonitoringConfiguration.BeginOperation();
         string operation = start ? "monitor_start" : "monitor_stop";
         try
@@ -192,7 +195,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
             if (start)
             {
                 if (FirmwareImportCoordinator.Instance.IsBusy)
-                    throw new InvalidOperationException("请等待固件解析完成。");
+                    throw new InvalidOperationException(source == OperationSource.Mcp ? "Wait for firmware parsing to finish." : "请等待固件解析完成。");
                 await client.StartDaq(SymbolRuntimeService.MonitorSymbolRuntimesSource.Items.ToArray());
             }
             else await client.StopDaq();

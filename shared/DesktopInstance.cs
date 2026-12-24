@@ -44,7 +44,7 @@ internal sealed class DesktopInstance
         try
         {
             if (!OperatingSystem.IsWindows() && !TryLock(_registration.SafeFileHandle, exclusive: false))
-                throw new IOException("无法锁定 MCP 实例记录");
+                throw new IOException("Cannot lock the MCP instance record.");
 
             JsonSerializer.Serialize(_registration, new Registration(Id, Address));
             _registration.Flush();
@@ -171,10 +171,10 @@ internal sealed class DesktopInstance
         }
 
         var directory = new DirectoryInfo(path);
-        if (directory.LinkTarget != null) throw new IOException("MCP 实例目录不能是符号链接");
+        if (directory.LinkTarget != null) throw new IOException("The MCP instance directory cannot be a symbolic link.");
         if (create) Directory.CreateDirectory(path, PrivateDirectory);
         if (!Directory.Exists(path)) return null;
-        if (File.GetUnixFileMode(path) != PrivateDirectory) throw new IOException("MCP 实例目录需要仅当前用户可访问");
+        if (File.GetUnixFileMode(path) != PrivateDirectory) throw new IOException("Only the current user may access the MCP instance directory.");
         return path;
     }
 
@@ -192,7 +192,7 @@ internal sealed class DesktopInstance
         var template = Encoding.ASCII.GetBytes(SocketDirectoryPrefix + "XXXXXX\0");
         var result = OperatingSystem.IsMacOS() ? MakeTemporaryDirectoryMacOS(template) : MakeTemporaryDirectoryLinux(template);
         if (result == IntPtr.Zero)
-            throw new IOException("无法创建 MCP 套接字目录", new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError()));
+            throw new IOException("Cannot create the MCP socket directory.", new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError()));
         return Encoding.ASCII.GetString(template, 0, template.Length - 1) + "/" + key;
     }
 
