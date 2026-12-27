@@ -156,52 +156,9 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
         }
     }
     [ReactiveCommand]
-    private async Task DownloadValues()
-    {
-        var unknownItems = DisplaySymbolRuntimes.Where(item => item.Symbol.DataType == ScalarType.Unknown).ToList();
-
-        if (unknownItems.Count > 0)
-        {
-            var errorDetails = string.Join(", ", unknownItems.Select(i => $"{i.Symbol.Name}({i.Symbol.Alias})"));
-            NotificationService.Show(Strings.CalibrationError, Strings.UnknownVariableType(errorDetails), NotificationType.Warning);
-            return;
-        }
-        try
-        {
-            int cnt = await XcpService.Client!.DownloadSymbols(DisplaySymbolRuntimes);
-            NotificationService.Show(Strings.CalibrationComplete, Strings.DownloadSummary(cnt, DisplaySymbolRuntimes.Count - cnt), NotificationType.Success);
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Show(Strings.CalibrationError, ex.Message, NotificationType.Error);
-        }
-    }
+    private Task DownloadValues() => CalibrationDownload.RunAsync(DisplaySymbolRuntimes);
     [ReactiveCommand]
-    private async Task UploadValues()
-    {
-        // 固定本次上传批次，等待设备响应期间允许增删标定列表。
-        var symbols = DisplaySymbolRuntimes.ToArray();
-        var unknownItems = symbols.Where(item => item.Symbol.DataType == ScalarType.Unknown).ToList();
-
-        if (unknownItems.Count > 0)
-        {
-            var errorDetails = string.Join(", ", unknownItems.Select(i => $"{i.Symbol.Name}({i.Symbol.Alias})"));
-            NotificationService.Show(Strings.CalibrationUploadFailed, Strings.UnknownVariableType(errorDetails), NotificationType.Warning);
-            return;
-        }
-        try
-        {
-            foreach (var item in symbols)
-            {
-                await XcpService.Client!.UploadSymbol(item);
-            }
-            NotificationService.Show(Strings.VariablesUploaded, Strings.UploadedVariables(symbols.Length), NotificationType.Success);
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Show(Strings.CalibrationUploadFailed, ex.Message, NotificationType.Error);
-        }
-    }
+    private Task UploadValues() => CalibrationUpload.RunAsync(DisplaySymbolRuntimes);
     [ReactiveCommand]
     public async Task DownloadSelectedSymbolValue()
     {

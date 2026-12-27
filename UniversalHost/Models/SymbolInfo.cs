@@ -23,18 +23,25 @@ public partial class SymbolInfo : ReactiveObject
     [Reactive] private string _sourceFileName = string.Empty;
     [Reactive] private string _name = string.Empty;
 
-    private uint _address = 0;
+    private uint _address;
+    private string _addressHex = "0x00000000";
     public uint Address
     {
         get => _address;
         set
         {
-            this.RaiseAndSetIfChanged(ref _address, value);
+            if (_address != value)
+            {
+                this.RaisePropertyChanging(nameof(Address));
+                _address = value;
+                _addressHex = $"0x{value:X8}";
+                this.RaisePropertyChanged(nameof(Address));
+            }
             this.RaisePropertyChanged(nameof(AddressHex));
         }
     }
     [Reactive] private uint _size = 0;
-    [JsonIgnore] public string AddressHex => $"0x{Address:X8}";//用于UI显示
+    [JsonIgnore] public string AddressHex => _addressHex;
     public static Func<SymbolInfo, bool> CreateSymbolInfoSearchFilter(string? searchText)
     {
         if (string.IsNullOrWhiteSpace(searchText))

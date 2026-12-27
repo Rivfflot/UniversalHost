@@ -560,51 +560,11 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     #endregion
     #region CAL command
     [ReactiveCommand(CanExecute = nameof(_canTransferCalibration))]
-    private async Task DownloadValuesAsync()
-    {
-        var items = SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items
-                      .Where(item => !string.IsNullOrEmpty(item.ValueString));
-        if (!items.Any())
-        {
-            NotificationService.Show(Strings.CalibrationDownloadFailed, Strings.NoVariablesToDownload, NotificationType.Warning);
-            return;
-        }
-        try
-        {
-            await XcpService.Client!.DownloadSymbols(items);
-            NotificationService.Show(Strings.CalibrationComplete, Strings.DownloadedVariables(items.Count()), NotificationType.Success);
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Show(Strings.CalibrationError, ex.Message, NotificationType.Error);
-        }
-
-    }
+    private Task DownloadValuesAsync() =>
+        CalibrationDownload.RunAsync(SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items
+            .Where(item => !string.IsNullOrEmpty(item.ValueString)));
     [ReactiveCommand(CanExecute = nameof(_canTransferCalibration))]
-    private async Task UploadValuesAsync()
-    {
-        var unknownItems = SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items.Where(item =>
-                                                item.Symbol.DataType == ScalarType.Unknown).ToList();
-
-        if (unknownItems.Count > 0)
-        {
-            var errorDetails = string.Join(", ", unknownItems.Select(i => $"{i.Symbol.Name}({i.Symbol.Alias})"));
-            NotificationService.Show(Strings.CalibrationUploadFailed, Strings.VariablesWithUnknownType(unknownItems.Count, errorDetails), NotificationType.Warning);
-            return;
-        }
-        try
-        {
-            foreach (var item in SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items)
-            {
-                await XcpService.Client!.UploadSymbol(item);
-            }
-            NotificationService.Show(Strings.CalibrationUploadComplete, Strings.UploadedAllVariables(SymbolRuntimeService.CalibrateSymbolRuntimesSource.Count), NotificationType.Success);
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Show(Strings.CalibrationUploadFailed, ex.Message, NotificationType.Error);
-        }
-    }
+    private Task UploadValuesAsync() => CalibrationUpload.RunAsync(SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items);
 
     [ReactiveCommand]
     private async Task SaveCalibrateParameters()

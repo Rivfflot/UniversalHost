@@ -476,11 +476,13 @@ public class XcpClient : IAsyncDisposable
     }
 
     private readonly SemaphoreSlim _calibrationGate = new(1, 1);
-    public async Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols)
+    public Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols) => DownloadSymbols(symbols, null);
+
+    internal async Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols, CalibrationDownload? progress)
     {
         try
         {
-            int written = await DownloadSymbols(symbols, null, null);
+            int written = await DownloadSymbols(symbols, null, null, progress);
             OperationContext.Ui("calibration_commit", "ok", LogModule.Calibration).Information("标定批次完成 {Written}", written);
             return written;
         }
@@ -492,33 +494,56 @@ public class XcpClient : IAsyncDisposable
     }
 
     internal async Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols, IReadOnlyDictionary<Guid, string>? values,
-        Action<Guid, bool>? trackWrite)
+        Action<Guid, bool>? trackWrite, CalibrationDownload? progress = null)
     {
         if (!await _calibrationGate.WaitAsync(0)) throw new InvalidOperationException(Strings.CalibrationBatchAlreadyRunning);
         try
         {
             // Materialize and validate the WHOLE batch before the first request.
-            var batch = CalibrationPreflight.Prepare(ProjectSaveService.Instance.Settings.DeviceConfig,
-                symbols.ToArray(), CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian, values);
-            byte[] frame = new byte[16];
-            foreach (var item in batch)
+            var device = ProjectSaveService.Instance.Settings.DeviceConfig;
+            var items = symbols.ToArray();
+            int granularity = CalculateByteLen(1);
+            bool littleEndian = DeviceStatus.ConnectRes.IsLittleEndian;
+            // Preflight stops at the first invalid variable. No writes have started yet.
+            IReadOnlyList<PreparedCalibration> batch;
+            try
             {
-                int length = XcpProtocol.Cal.ShortDownloadCommand.Encode(frame, new XcpProtocol.Cal.ShortDownloadParams
+                batch = CalibrationPreflight.Prepare(device, items, granularity, littleEndian, values);
+                byte[] frame = new byte[16];
+                foreach (var item in batch)
                 {
-                    Address = item.Address,
-                    Ag = DeviceStatus.ConnectRes.Granularity,
-                    IsLittleEndian = DeviceStatus.ConnectRes.IsLittleEndian,
-                    Data = item.Bytes
-                });
-                if (length > DeviceStatus.ConnectRes.MaxCtoLen)
-                    throw new InvalidOperationException(Strings.CalibrationFrameExceedsMAXCTO(item.Runtime.Symbol.Name));
+                    int length = XcpProtocol.Cal.ShortDownloadCommand.Encode(frame, new XcpProtocol.Cal.ShortDownloadParams
+                    {
+                        Address = item.Address,
+                        Ag = DeviceStatus.ConnectRes.Granularity,
+                        IsLittleEndian = DeviceStatus.ConnectRes.IsLittleEndian,
+                        Data = item.Bytes
+                    });
+                    if (length > DeviceStatus.ConnectRes.MaxCtoLen)
+                        throw new InvalidOperationException(Strings.CalibrationFrameExceedsMAXCTO(item.Runtime.Symbol.Name));
+                }
             }
+            catch
+            {
+                if (progress != null) progress.Failed = 1;
+                throw;
+            }
+            if (progress != null) progress.Unchanged = batch.Count(item => !item.HasChanged);
             int written = 0;
             foreach (var item in batch)
             {
                 if (!item.HasChanged) continue;
                 trackWrite?.Invoke(item.Runtime.Symbol.Id, false);
-                await Cal.ShortDownloadAsync(item.Address, item.Bytes);
+                try
+                {
+                    await Cal.ShortDownloadAsync(item.Address, item.Bytes);
+                }
+                catch
+                {
+                    if (progress != null) progress.Failed = 1;
+                    throw;
+                }
+                if (progress != null) progress.Written++;
                 trackWrite?.Invoke(item.Runtime.Symbol.Id, true);
                 item.Runtime.UpdateValueFromBytes(item.Bytes, true);
                 item.Runtime.ValueToString();

@@ -122,7 +122,7 @@ public static class Strings
     public static string DisconnectedTitle => Get(nameof(DisconnectedTitle));
     public static string DockNotFound(object? arg0) => string.Format(Get(nameof(DockNotFound)), arg0);
     public static string DoesNotSupportHexadecimalInput(object? arg0) => string.Format(Get(nameof(DoesNotSupportHexadecimalInput)), arg0);
-    public static string DownloadSummary(object? arg0, object? arg1) => string.Format(Get(nameof(DownloadSummary)), arg0, arg1);
+    public static string DownloadSummary(int written, int unchanged, int failed, int pending) => string.Format(Get(nameof(DownloadSummary)), written, unchanged, failed, pending);
     public static string DownloadedVariables(object? arg0) => string.Format(Get(nameof(DownloadedVariables)), arg0);
     public static string DuplicateChannelID(object? arg0) => string.Format(Get(nameof(DuplicateChannelID)), arg0);
     public static string EachSerialFrameMustContainExactly => Get(nameof(EachSerialFrameMustContainExactly));
@@ -415,7 +415,8 @@ public static class Strings
     public static string UpdateStopped => Get(nameof(UpdateStopped));
     public static string UpdatedFilesSymbolsIncludingMembersVariables(object? arg0, object? arg1, object? arg2) => string.Format(Get(nameof(UpdatedFilesSymbolsIncludingMembersVariables)), arg0, arg1, arg2);
     public static string UploadFailed => Get(nameof(UploadFailed));
-    public static string UploadedAllVariables(object? arg0) => string.Format(Get(nameof(UploadedAllVariables)), arg0);
+    public static string UploadSummary(int uploaded, int failed, int pending) => string.Format(Get(nameof(UploadSummary)), uploaded, failed, pending);
+    public static string NoVariablesToUpload => Get(nameof(NoVariablesToUpload));
     public static string UploadedVariables(object? arg0) => string.Format(Get(nameof(UploadedVariables)), arg0);
     public static string UploadingChannel(object? arg0) => string.Format(Get(nameof(UploadingChannel)), arg0);
     public static string UploadingVariableOf(object? arg0, object? arg1) => string.Format(Get(nameof(UploadingVariableOf)), arg0, arg1);
