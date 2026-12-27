@@ -34,7 +34,6 @@ public static class Strings
     public static string BinFileTooLarge => Get(nameof(BinFileTooLarge));
     public static string BitAliasesCleared => Get(nameof(BitAliasesCleared));
     public static string BitMonitor => Get(nameof(BitMonitor));
-    public static string Bottom => Get(nameof(Bottom));
     public static string ByteOrderBigEndian => Get(nameof(ByteOrderBigEndian));
     public static string ByteOrderLittleEndian => Get(nameof(ByteOrderLittleEndian));
     public static string Bytes(object? arg0, object? arg1) => string.Format(Get(nameof(Bytes)), arg0, arg1);
@@ -79,7 +78,6 @@ public static class Strings
     public static string ChannelNumber(object? arg0) => string.Format(Get(nameof(ChannelNumber)), arg0);
     public static string ChannelRemoved => Get(nameof(ChannelRemoved));
     public static string ChannelRemovedSummary(object? arg0, object? arg1) => string.Format(Get(nameof(ChannelRemovedSummary)), arg0, arg1);
-    public static string ChannelSuffix(object? arg0) => string.Format(Get(nameof(ChannelSuffix)), arg0);
     public static string ChannelVariableLimit(object? arg0, object? arg1, object? arg2) => string.Format(Get(nameof(ChannelVariableLimit)), arg0, arg1, arg2);
     public static string ChooseIAPFile => Get(nameof(ChooseIAPFile));
     public static string ChooseParameterFile => Get(nameof(ChooseParameterFile));
@@ -103,7 +101,6 @@ public static class Strings
     public static string ConvertedProjectLoaded(object? arg0, object? arg1) => string.Format(Get(nameof(ConvertedProjectLoaded)), arg0, arg1);
     public static string CopyFailed(object? arg0) => string.Format(Get(nameof(CopyFailed)), arg0);
     public static string CopyImage => Get(nameof(CopyImage));
-    public static string CursorOutsidePlot(object? arg0, object? arg1) => string.Format(Get(nameof(CursorOutsidePlot)), arg0, arg1);
     public static string CurveMonitor => Get(nameof(CurveMonitor));
     public static string DAQParsingError => Get(nameof(DAQParsingError));
     public static string DefaultLayoutCreated => Get(nameof(DefaultLayoutCreated));
@@ -223,7 +220,6 @@ public static class Strings
     public static string InvalidTimeRange => Get(nameof(InvalidTimeRange));
     public static string InvalidValue(object? arg0) => string.Format(Get(nameof(InvalidValue)), arg0);
     public static string JSONLLogs => Get(nameof(JSONLLogs));
-    public static string Left => Get(nameof(Left));
     public static string ListenerFailed => Get(nameof(ListenerFailed));
     public static string LittleEndian => Get(nameof(LittleEndian));
     public static string Loaded => Get(nameof(Loaded));
@@ -262,8 +258,6 @@ public static class Strings
     public static string MonitoringSettings => Get(nameof(MonitoringSettings));
     public static string MonitoringSettingsMissing => Get(nameof(MonitoringSettingsMissing));
     public static string MonitoringStarted => Get(nameof(MonitoringStarted));
-    public static string MoveCloserToTheSelectedCurve => Get(nameof(MoveCloserToTheSelectedCurve));
-    public static string MoveThePointerOverThePlot => Get(nameof(MoveThePointerOverThePlot));
     public static string NSeeTheLogForOtherReasons => Get(nameof(NSeeTheLogForOtherReasons));
     public static string NamedIndex(object? arg0) => string.Format(Get(nameof(NamedIndex)), arg0);
     public static string NearestPoint => Get(nameof(NearestPoint));
@@ -276,8 +270,6 @@ public static class Strings
     public static string NoProjectOpen => Get(nameof(NoProjectOpen));
     public static string NoResolvedAddressSavedForThis => Get(nameof(NoResolvedAddressSavedForThis));
     public static string NoSamplesAvailable => Get(nameof(NoSamplesAvailable));
-    public static string NoSamplesForThisCurve => Get(nameof(NoSamplesForThisCurve));
-    public static string NoSamplesNearThePointer => Get(nameof(NoSamplesNearThePointer));
     public static string NoSamplingVariables => Get(nameof(NoSamplingVariables));
     public static string NoSnapshotUpdateFirmwareSymbols => Get(nameof(NoSnapshotUpdateFirmwareSymbols));
     public static string NoVariablesToDownload => Get(nameof(NoVariablesToDownload));
@@ -352,7 +344,6 @@ public static class Strings
     public static string ReopenTheProjectToUpgradeIt => Get(nameof(ReopenTheProjectToUpgradeIt));
     public static string Restore => Get(nameof(Restore));
     public static string RetainedLinesEvicted(object? arg0, object? arg1, object? arg2) => string.Format(Get(nameof(RetainedLinesEvicted)), arg0, arg1, arg2);
-    public static string Right => Get(nameof(Right));
     public static string RootIdentityExpired(object? arg0) => string.Format(Get(nameof(RootIdentityExpired)), arg0);
     public static string RootSizeMissingCannotDetermineOffset => Get(nameof(RootSizeMissingCannotDetermineOffset));
     public static string RootSymbolNoLongerExists => Get(nameof(RootSymbolNoLongerExists));
@@ -368,11 +359,9 @@ public static class Strings
     public static string SavedFirmwareDetails => Get(nameof(SavedFirmwareDetails));
     public static string SavedTo(object? arg0) => string.Format(Get(nameof(SavedTo)), arg0);
     public static string SelectACompleteDateAndTime => Get(nameof(SelectACompleteDateAndTime));
-    public static string SelectACurveOnTheLeft => Get(nameof(SelectACurveOnTheLeft));
     public static string SelectASerialPortFirst => Get(nameof(SelectASerialPortFirst));
     public static string SelectReplacementFirmwareSymbolFile => Get(nameof(SelectReplacementFirmwareSymbolFile));
     public static string SelectSymbolFile => Get(nameof(SelectSymbolFile));
-    public static string SelectedCurveHidden => Get(nameof(SelectedCurveHidden));
     public static string SendingData(object? arg0) => string.Format(Get(nameof(SendingData)), arg0);
     public static string SendingData0 => Get(nameof(SendingData0));
     public static string SendingMetadata => Get(nameof(SendingMetadata));
@@ -386,7 +375,6 @@ public static class Strings
     public static string Settings => Get(nameof(Settings));
     public static string Shortcuts => Get(nameof(Shortcuts));
     public static string SomeChannelsCouldNotBeSaved => Get(nameof(SomeChannelsCouldNotBeSaved));
-    public static string SomeCursorsHaveNoValidIntersection => Get(nameof(SomeCursorsHaveNoValidIntersection));
     public static string StartPage => Get(nameof(StartPage));
     public static string StorageEraseWriteReadbackOrBoot => Get(nameof(StorageEraseWriteReadbackOrBoot));
     public static string Struct => Get(nameof(Struct));
@@ -405,7 +393,6 @@ public static class Strings
     public static string Test => Get(nameof(Test));
     public static string TheSelectedBINFileIsEmpty => Get(nameof(TheSelectedBINFileIsEmpty));
     public static string TimeFiltersAreAvailableAfterLoading => Get(nameof(TimeFiltersAreAvailableAfterLoading));
-    public static string Top => Get(nameof(Top));
     public static string TypeBitWidthOrAddressDiffers(object? arg0) => string.Format(Get(nameof(TypeBitWidthOrAddressDiffers)), arg0);
     public static string UnexpectedDaqFrame(object? arg0, object? arg1) => string.Format(Get(nameof(UnexpectedDaqFrame)), arg0, arg1);
     public static string UnexpectedHeartbeatError(object? arg0) => string.Format(Get(nameof(UnexpectedHeartbeatError)), arg0);
@@ -451,7 +438,6 @@ public static class Strings
     public static string WaitForTheSerialIAPSession => Get(nameof(WaitForTheSerialIAPSession));
     public static string WaitingForConnection => Get(nameof(WaitingForConnection));
     public static string WaitingForDevice => Get(nameof(WaitingForDevice));
-    public static string WaitingForPlotToInitializeCursors => Get(nameof(WaitingForPlotToInitializeCursors));
     public static string WaitingForRecovery => Get(nameof(WaitingForRecovery));
     public static string WaitingForRestart => Get(nameof(WaitingForRestart));
     public static string WritingTarget => Get(nameof(WritingTarget));

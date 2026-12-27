@@ -30,6 +30,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
     private CurveMeasurementController? _measurements;
     private IPointer? _measurementDragPointer;
     private readonly CurveYAxisDragController _yAxisDrag;
+    private (PointerPressedEventArgs Press, Point Start)? _pendingDrag;
     private IPointer? _yAxisDragPointer;
     private bool _isYAxisKeyPressed;
     private bool _plotInputWasEnabled;
@@ -70,7 +71,14 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         // Y 是按住生效的窗口级手势，需同时监听按下和松开，不能使用切换式 KeyBinding。
         AddHandler(KeyDownEvent, CurveMonitorView_KeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, CurveMonitorView_KeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
-        SymbolList.AddHandler(PointerPressedEvent, FirstRow_PointerPressed, handledEventsToo: true);
+        SymbolList.AddHandler(PointerMovedEvent, SymbolList_PointerMoved, handledEventsToo: true);
+        SymbolList.AddHandler(PointerReleasedEvent, (_, _) => _pendingDrag = null, handledEventsToo: true);
+        SymbolList.PointerCaptureLost += (_, _) => _pendingDrag = null;
+        SymbolList.SelectionChanged += (_, _) =>
+        {
+            EndYAxisDrag();
+            EndMeasurementDrag();
+        };
         SymbolList.AddHandler(DragDrop.DragOverEvent, ListBox_DragOver);
         SymbolList.AddHandler(DragDrop.DragLeaveEvent, ListBox_DragLeave);
         // 在 AvaPlot 处理鼠标按下之前拦截选中 Y 轴和光标拖动，避免同时启动图表平移。
@@ -105,15 +113,8 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                 window.Deactivated += deactivatedHandler;
                 Disposable.Create(() => window.Deactivated -= deactivatedHandler).DisposeWith(subscriptions);
             }
-            viewModel.WhenAnyValue(x => x.SelectedCurveItem)
-                .Skip(1)
-                .WitnessOn(RxSchedulers.MainThreadScheduler)
-                .Subscribe(_ => EndYAxisDrag()).DisposeWith(subscriptions);
             var measurements = new CurveMeasurementController(CurvePlot.Plot,
                 () => GetMeasurementTarget(viewModel.SelectedCurveItem),
-                () => GetMeasurementTarget(viewModel.SelectedCurveItem) ??
-                    GetMeasurementTarget(viewModel.DisplayCurves.FirstOrDefault(x => x.IsVisible)),
-                id => GetMeasurementTarget(viewModel.DisplayCurves.FirstOrDefault(curve => curve.Id == id)),
                 readout => viewModel.MeasurementReadout = readout);
             _measurements = measurements;
             CurvePlot.Plot.Add.Plottable(_scanLineLabels);
@@ -795,33 +796,22 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
 
         return item?.DataContext as CurveMonitorLayout.CurveItem;
     }
-    /// <summary>
-    /// 只在ListBox的第一行点击有效
-    /// </summary>
-    /// <param name="sender"></param>
-    /// <param name="e"></param>
-    private async void FirstRow_PointerPressed(object? sender, PointerPressedEventArgs e)
+
+    private void FirstRow_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.Properties.IsRightButtonPressed)
-        {
-            base.OnPointerPressed(e);
-        }
-        else
-        {
-            if (DataContext is not CurveMonitorViewModel vm)
-                return;
+        _pendingDrag = e.Properties.IsLeftButtonPressed && e.KeyModifiers == KeyModifiers.None
+            ? (e, e.GetPosition(SymbolList)) : null;
+    }
 
-            if (sender is not Control control)
-                return;
-
-            var row = control.FindAncestorOfType<ListBoxItem>();
-            if (row?.DataContext is not CurveMonitorLayout.CurveItem item)
-                return;
-
-            var transfer = new DataTransfer();
-            transfer.Add(DataTransferItem.Create(RowFormat, item));
-
-            await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
-        }
+    private async void SymbolList_PointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_pendingDrag is not { } drag || !e.GetCurrentPoint(SymbolList).Properties.IsLeftButtonPressed) return;
+        var delta = e.GetPosition(SymbolList) - drag.Start;
+        if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4) return;
+        _pendingDrag = null;
+        if (ViewModel?.SelectedCurveItem is not { } selected) return;
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.Create(RowFormat, selected));
+        await DragDrop.DoDragDropAsync(drag.Press, transfer, DragDropEffects.Move);
     }
 }

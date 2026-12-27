@@ -282,8 +282,8 @@
                 Grid.Row="4"
                 x:Name="SymbolList"
                 ItemsSource="{Binding DisplayCurves}"
-                SelectionMode="Single"
-                SelectedItem="{Binding SelectedCurveItem}"
+                SelectionMode="Multiple"
+                SelectedItems="{Binding SelectedCurveItems, Mode=OneWay}"
 
                 DragDrop.DragOver="ListBox_DragOver"
                 DragDrop.Drop="ListBox_Drop"
@@ -405,11 +405,6 @@
                     <TextBlock Text="{Binding MeasurementReadout.DeltaY}"
                                FontSize="12" TextWrapping="Wrap"
                                IsVisible="{Binding MeasurementReadout.HasDeltaY}"/>
-                    <TextBlock Text="{Binding MeasurementReadout.Status}"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Opacity="0.75"
-                               IsVisible="{Binding MeasurementReadout.HasStatus}"/>
                 </StackPanel>
             </Border>
         </Grid>

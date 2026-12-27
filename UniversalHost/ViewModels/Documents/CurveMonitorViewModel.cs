@@ -192,7 +192,19 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
             CurvesLayout.XAxisRanges[channelId] = range;
         ApplyXAxisRange?.Invoke(channelId, range);
     }
-    [Reactive] private CurveMonitorLayout.CurveItem? _selectedCurveItem;
+    public ObservableCollection<CurveMonitorLayout.CurveItem> SelectedCurveItems { get; } = [];
+
+    // 坐标轴、布局和测量统一使用选区末项。
+    public CurveMonitorLayout.CurveItem? SelectedCurveItem
+    {
+        get => SelectedCurveItems.LastOrDefault();
+        set
+        {
+            if (SelectedCurveItems.Count <= 1 && ReferenceEquals(value, SelectedCurveItem)) return;
+            SelectedCurveItems.Clear();
+            if (value != null) SelectedCurveItems.Add(value);
+        }
+    }
     // 测量模式和读数属于窗口运行时状态，不写入工程布局。
     private CurveMeasurementMode _measurementMode;
     public CurveMeasurementMode MeasurementMode
@@ -253,6 +265,12 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
     {
         Id = id;
         CurvesLayout = layout;
+        SelectedCurveItems.CollectionChanged += (_, _) =>
+        {
+            if (SelectedCurveItem is { } selected) CurvesLayout.SelectedCurveId = selected.Id;
+            this.RaisePropertyChanged(nameof(SelectedCurveItem));
+            RefreshCurve?.Invoke();
+        };
         CurvesLayout.RestoreRuntimes(SymbolRuntimeService.MonitorSymbolRuntimesSource);
 
         // 隐藏的窗口没有绘图对象，也要同步丢弃已失效的横轴范围。
@@ -279,10 +297,9 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
 
                         if (toRemove != null)
                         {
-                            bool wasSelected = ReferenceEquals(SelectedCurveItem, toRemove);
+                            SelectedCurveItems.Remove(toRemove);
                             RemoveCurve?.Invoke(toRemove);
                             CurvesLayout.CurvesSource.Remove(toRemove);
-                            if (wasSelected) SelectedCurveItem = null;
                         }
                     })
                     .Subscribe()
@@ -296,7 +313,7 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
 
                         if (oldItem != null)
                         {
-                            bool wasSelected = ReferenceEquals(SelectedCurveItem, oldItem);
+                            int selectedIndex = SelectedCurveItems.IndexOf(oldItem);
                             var newItem = new CurveMonitorLayout.CurveItem(current)
                             {
                                 IsVisible = oldItem.IsVisible,
@@ -307,13 +324,14 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
                             if (oldItem.HasColor) newItem.Color = oldItem.Color;
                             CurvesLayout.CurvesSource.Replace(oldItem, newItem);
                             AddCurve?.Invoke(newItem);
-                            if (wasSelected)
+                            if (selectedIndex >= 0)
                             {
                                 // 等待 DisplayCurves 绑定完成，避免 ListBox 因新项尚未出现而清空选择。
                                 RxSchedulers.MainThreadScheduler.Schedule(() =>
                                 {
-                                    if (SelectedCurveItem != null && !ReferenceEquals(SelectedCurveItem, oldItem)) return;
-                                    SelectedCurveItem = CurvesLayout.CurvesSource.Items.FirstOrDefault(x => x.Id == oldItem.Id);
+                                    SelectedCurveItems.Remove(oldItem);
+                                    if (DisplayCurves.Contains(newItem) && !SelectedCurveItems.Contains(newItem))
+                                        SelectedCurveItems.Insert(Math.Min(selectedIndex, SelectedCurveItems.Count), newItem);
                                 }).DisposeWith(_disposables);
                             }
                         }
@@ -338,11 +356,6 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
              .AutoRefresh(x => x.IsVisible)
              .Subscribe((_) => { RefreshCurve?.Invoke(); }).DisposeWith(_disposables);
 
-        this.WhenAnyValue(x => x.SelectedCurveItem).Subscribe(s =>
-        {
-            if (s != null) CurvesLayout.SelectedCurveId = s.Id;
-            RefreshCurve?.Invoke();
-        }).DisposeWith(_disposables);
 
     }
     public bool Contains(Guid symbolId)
@@ -355,10 +368,9 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
         // 如果存在，其移除
         if (item != null)
         {
-            bool wasSelected = ReferenceEquals(SelectedCurveItem, item);
+            SelectedCurveItems.Remove(item);
             RemoveCurve?.Invoke(item);
             CurvesLayout.CurvesSource.Remove(item);
-            if (wasSelected) SelectedCurveItem = null;
         }
         // 如果不存在，添加
         else
@@ -393,11 +405,8 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void ToggleCurveItemVisible()
     {
-        if (_selectedCurveItem == null)
-        {
-            return;
-        }
-        _selectedCurveItem.IsVisible = !_selectedCurveItem.IsVisible;
+        foreach (var item in SelectedCurveItems)
+            item.IsVisible = !item.IsVisible;
     }
     /// <summary>
     /// 手动添加变量的按钮命令
@@ -415,11 +424,11 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void RemoveSelectedSymbol()
     {
-        if (_selectedCurveItem == null) return;
-        RemoveCurve?.Invoke(_selectedCurveItem);
-        CurvesLayout.CurvesSource.Remove(_selectedCurveItem);
-
-        SelectedCurveItem = null;
+        if (SelectedCurveItems.Count == 0) return;
+        var items = SelectedCurveItems.ToArray();
+        SelectedCurveItems.Clear();
+        foreach (var item in items) RemoveCurve?.Invoke(item);
+        CurvesLayout.CurvesSource.RemoveMany(items);
     }
     [ReactiveCommand]
     void ClearSelectedSymbols()
@@ -432,20 +441,17 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
         SelectedCurveItem = null;
     }
     [ReactiveCommand]
-    private async Task CopySymbolNameAsync(Avalonia.Controls.TopLevel topLevel)
-    {
-        if (topLevel?.Clipboard is { } clipboard && _selectedCurveItem != null)
-        {
-            await clipboard.SetTextAsync(_selectedCurveItem.Runtime.Symbol.Name);
-        }
-    }
+    private Task CopySymbolNameAsync(TopLevel topLevel) =>
+        CopySelectionAsync(topLevel, item => item.Runtime.Symbol.Name);
     [ReactiveCommand]
-    private async Task CopySymbolValueAsync(Avalonia.Controls.TopLevel topLevel)
+    private Task CopySymbolValueAsync(TopLevel topLevel) =>
+        CopySelectionAsync(topLevel, item => item.Runtime.ValueString);
+
+    private async Task CopySelectionAsync(TopLevel topLevel, Func<CurveMonitorLayout.CurveItem, string> getText)
     {
-        if (topLevel?.Clipboard is { } clipboard && _selectedCurveItem != null)
-        {
-            await clipboard.SetTextAsync(_selectedCurveItem.Runtime.ValueString);
-        }
+        if (topLevel?.Clipboard is not { } clipboard || SelectedCurveItems.Count == 0) return;
+        var selected = SelectedCurveItems.ToHashSet();
+        await clipboard.SetTextAsync(string.Join(Environment.NewLine, DisplayCurves.Where(selected.Contains).Select(getText)));
     }
     public void Dispose()
     {
