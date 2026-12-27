@@ -35,11 +35,9 @@
 			<Setter Property="BorderThickness" Value="0,1" />
 			<Setter Property="BorderBrush" Value="{Binding HorizontalGridLinesBrush, RelativeSource={RelativeSource Self}}" />
 		</Style>
-		<Style Selector="DataGrid.symbol-settings">
-			<Setter Property="Height" Value="500" />
-		</Style>
-		<Style Selector="DataGrid.symbol-settings.symbol-properties-open">
-			<Setter Property="Height" Value="310" />
+		<Style Selector="ScrollViewer.variable-properties">
+			<Setter Property="Grid.Row" Value="2" />
+			<Setter Property="MaxHeight" Value="260" />
 		</Style>
 	</UserControl.Styles>
 
@@ -579,7 +577,7 @@
 			<!--  监控设置  -->
 			<TabItem Header="{DynamicResource L.Monitoring}">
 				<ScrollViewer IsEnabled="{Binding !ImportCoordinator.IsBusy}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-					<StackPanel Grid.IsSharedSizeScope="True">
+					<Grid RowDefinitions="Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="680" Grid.IsSharedSizeScope="True">
 						<Grid>
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto" SharedSizeGroup="MonitorLabelGroup" />
@@ -613,11 +611,11 @@
 									ToolTip.ShowOnDisabled="True"/>
 							</StackPanel>
 						</Grid>
-						<TabControl
+						<TabControl Grid.Row="1"
 									Padding="0,12,12,12"
 									Margin="0,0,4,0" >
 							<TabItem Header="{DynamicResource L.Symbols}" FontSize="15" Margin="-4,-4,0,-4">
-								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
+								<Grid RowDefinitions="Auto,*" Margin="0,1,0,0">
 									<TextBox
 										PlaceholderText="{DynamicResource L.SearchBySymbolAddressOrFile}"
 										MaxWidth="650"
@@ -632,7 +630,7 @@
 										IsReadOnly="True"
 										GridLinesVisibility="All"
 										VerticalScrollBarVisibility="Auto"
-										Height="500"
+										Grid.Row="1" MinHeight="240"
 										Margin="0,5,0,0"
 										x:CompileBindings="True">
 										<DataGrid.Columns>
@@ -663,22 +661,25 @@
 											<DataGridTextColumn Header="{DynamicResource L.SourceFile}" Binding="{Binding SourceFileName}" Width="Auto"/>
 										</DataGrid.Columns>
 									</DataGrid>
-								</StackPanel>
+								</Grid>
 							</TabItem>
 							<TabItem Header="{DynamicResource L.Channels}" FontSize="15" Margin="-4">
-								<StackPanel Spacing="6">
-									<StackPanel Orientation="Horizontal" Spacing="8"
-											IsEnabled="{Binding GlobalStatusInstance.CanEditMonitorSymbol}">
-										<NumericUpDown Width="130" Minimum="0" Maximum="65535"
-												AutomationProperties.Name="{DynamicResource L.ChannelID}" ParsingNumberStyle="Integer"
-												Value="{Binding NewMonitorChannelId}"/>
-										<Button Content="{DynamicResource L.AddChannel}" Command="{Binding AddMonitorChannelCommand}"/>
+								<Grid RowDefinitions="Auto,*">
+									<StackPanel Spacing="6" Margin="0,0,0,6">
+										<StackPanel Orientation="Horizontal" Spacing="8"
+												IsEnabled="{Binding GlobalStatusInstance.CanEditMonitorSymbol}">
+											<NumericUpDown Width="130" Minimum="0" Maximum="65535"
+													AutomationProperties.Name="{DynamicResource L.ChannelID}" ParsingNumberStyle="Integer"
+													Value="{Binding NewMonitorChannelId}"/>
+											<Button Content="{DynamicResource L.AddChannel}" Command="{Binding AddMonitorChannelCommand}"/>
+										</StackPanel>
+										<TextBlock Text="{Binding MonitorSerialBudget}"
+												IsVisible="{Binding MonitorSerialBudget, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 									</StackPanel>
-									<TextBlock Text="{Binding MonitorSerialBudget}"
-											IsVisible="{Binding MonitorSerialBudget, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-									<DataGrid ItemsSource="{Binding MonitorChannels}" AutoGenerateColumns="False"
+									<DataGrid Grid.Row="1" MinHeight="240" VerticalScrollBarVisibility="Auto"
+											ItemsSource="{Binding MonitorChannels}" AutoGenerateColumns="False"
 											CanUserResizeColumns="True" GridLinesVisibility="All"
-											IsReadOnly="{Binding !GlobalStatusInstance.CanEditMonitorSymbol}" MaxHeight="500">
+											IsReadOnly="{Binding !GlobalStatusInstance.CanEditMonitorSymbol}">
 										<DataGrid.Columns>
 											<DataGridTextColumn Header="{DynamicResource L.ChannelID}" Binding="{Binding ChannelId}" IsReadOnly="True"/>
 											<DataGridTextColumn Header="{DynamicResource L.Alias}" Binding="{Binding Channel.Alias, Mode=TwoWay}" IsReadOnly="False" Width="140"/>
@@ -718,10 +719,10 @@
 											</DataGridTemplateColumn>
 										</DataGrid.Columns>
 									</DataGrid>
-								</StackPanel>
+								</Grid>
 							</TabItem>
 							<TabItem Header="{DynamicResource L.MonitoredVariables}" FontSize="15" Margin="-4">
-								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
+								<Grid RowDefinitions="Auto,*,Auto" Margin="0,1,0,0">
 									<StackPanel Orientation="Horizontal" Spacing="8">
 										<ComboBox AutomationProperties.Name="{DynamicResource L.FilterByChannel}"
 												ItemsSource="{Binding MonitorChannelFilters}"
@@ -738,14 +739,12 @@
 										<ToggleButton Content="{DynamicResource L.Properties}"
 													  IsChecked="{Binding IsMonitorSymbolPropertiesOpen, Mode=TwoWay}" />
 									</StackPanel>
-									<DataGrid
+									<DataGrid Grid.Row="1" MinHeight="240"
 										ItemsSource="{Binding FilteredMonitorSymbols}"
 										ContextRequested="ShowSymbolCopyMenu"
-										Classes="symbol-settings"
 										x:Name="MonitorVariablesGrid"
 										SelectionMode="Extended"
 										IsReadOnly="{Binding !GlobalStatusInstance.CanEditMonitorSymbol}"
-										Classes.symbol-properties-open="{Binding #MonitorVariableProperties.IsVisible}"
 										AutoGenerateColumns="False"
 										CanUserSortColumns="True"
 										CanUserResizeColumns="True"
@@ -831,60 +830,62 @@
 											<DataGridTextColumn Header="{DynamicResource L.Description}" Binding="{Binding Description, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="500"/>
 										</DataGrid.Columns>
 									</DataGrid>
-									<ContentControl x:Name="MonitorVariableProperties" Content="{Binding #MonitorVariablesGrid.SelectedItem}">
-										<ContentControl.IsVisible>
-											<MultiBinding Converter="{x:Static BoolConverters.And}">
-												<Binding Path="IsMonitorSymbolPropertiesOpen" />
-												<Binding Path="#MonitorVariablesGrid.SelectedItem" Converter="{x:Static ObjectConverters.IsNotNull}" />
-											</MultiBinding>
-										</ContentControl.IsVisible>
-										<ContentControl.ContentTemplate>
-											<DataTemplate x:DataType="models:UserSymbolInfo">
-												<Border Padding="12" Margin="0,8,0,0" HorizontalAlignment="Left" CornerRadius="4"
-														Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
-													<StackPanel Spacing="8">
-														<StackPanel Orientation="Horizontal" Spacing="16">
-															<TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
-															<StackPanel Orientation="Horizontal" Spacing="8">
-																<TextBlock Text="{DynamicResource L.EffectiveAddress}" VerticalAlignment="Center" />
-																<SelectableTextBlock Text="{Binding ActualAddressHex}" VerticalAlignment="Center" />
+									<ScrollViewer Classes="variable-properties" HorizontalScrollBarVisibility="Auto" IsVisible="{Binding #MonitorVariableProperties.IsVisible}">
+										<ContentControl x:Name="MonitorVariableProperties" Content="{Binding #MonitorVariablesGrid.SelectedItem}">
+											<ContentControl.IsVisible>
+												<MultiBinding Converter="{x:Static BoolConverters.And}">
+													<Binding Path="IsMonitorSymbolPropertiesOpen" />
+													<Binding Path="#MonitorVariablesGrid.SelectedItem" Converter="{x:Static ObjectConverters.IsNotNull}" />
+												</MultiBinding>
+											</ContentControl.IsVisible>
+											<ContentControl.ContentTemplate>
+												<DataTemplate x:DataType="models:UserSymbolInfo">
+													<Border Padding="12" Margin="0,8,0,0" HorizontalAlignment="Left" CornerRadius="4"
+															Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
+														<StackPanel Spacing="8">
+															<StackPanel Orientation="Horizontal" Spacing="16">
+																<TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+																<StackPanel Orientation="Horizontal" Spacing="8">
+																	<TextBlock Text="{DynamicResource L.EffectiveAddress}" VerticalAlignment="Center" />
+																	<SelectableTextBlock Text="{Binding ActualAddressHex}" VerticalAlignment="Center" />
+																</StackPanel>
 															</StackPanel>
+															<StackPanel Orientation="Horizontal" Spacing="8">
+																<TextBlock Text="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" />
+																<CheckBox AutomationProperties.Name="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
+																	IsChecked="{Binding IsDisplayingHex, Mode=TwoWay}" IsEnabled="{Binding CanDisplayHex}" />
+																<TextBlock Text="{DynamicResource L.Type}" VerticalAlignment="Center" />
+																<ComboBox AutomationProperties.Name="{DynamicResource L.Type}"
+																		  ItemsSource="{Binding $parent[views:SettingView].DataContext.AvailableDataTypes}"
+																		  SelectedItem="{Binding DataType, Mode=TwoWay}">
+																	<ComboBox.IsEnabled>
+																		<MultiBinding Converter="{x:Static BoolConverters.And}">
+																			<Binding Path="CanEditType" />
+																			<Binding Path="$parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
+																		</MultiBinding>
+																	</ComboBox.IsEnabled>
+																</ComboBox>
+															<ContentControl Content="{Binding}" ContentTemplate="{StaticResource BitAliasControls}" />
+															</StackPanel>
+															<views:SymbolInputCell Symbol="{Binding}"
+																					  IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
 														</StackPanel>
-														<StackPanel Orientation="Horizontal" Spacing="8">
-															<TextBlock Text="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" />
-															<CheckBox AutomationProperties.Name="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
-																IsChecked="{Binding IsDisplayingHex, Mode=TwoWay}" IsEnabled="{Binding CanDisplayHex}" />
-															<TextBlock Text="{DynamicResource L.Type}" VerticalAlignment="Center" />
-															<ComboBox AutomationProperties.Name="{DynamicResource L.Type}"
-																	  ItemsSource="{Binding $parent[views:SettingView].DataContext.AvailableDataTypes}"
-																	  SelectedItem="{Binding DataType, Mode=TwoWay}">
-																<ComboBox.IsEnabled>
-																	<MultiBinding Converter="{x:Static BoolConverters.And}">
-																		<Binding Path="CanEditType" />
-																		<Binding Path="$parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
-																	</MultiBinding>
-																</ComboBox.IsEnabled>
-															</ComboBox>
-														<ContentControl Content="{Binding}" ContentTemplate="{StaticResource BitAliasControls}" />
-														</StackPanel>
-														<views:SymbolInputCell Symbol="{Binding}"
-																				  IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
-													</StackPanel>
-												</Border>
-											</DataTemplate>
-										</ContentControl.ContentTemplate>
-									</ContentControl>
-								</StackPanel>
+													</Border>
+												</DataTemplate>
+											</ContentControl.ContentTemplate>
+										</ContentControl>
+									</ScrollViewer>
+								</Grid>
 							</TabItem>
 						</TabControl>
-					</StackPanel>
+					</Grid>
 
 				</ScrollViewer>
 			</TabItem>
 			<!--  标定设置  -->
 			<TabItem Header="{DynamicResource L.Calibration}">
 				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-					<StackPanel Grid.IsSharedSizeScope="True">
+					<Grid RowDefinitions="Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="680" Grid.IsSharedSizeScope="True">
 						<Grid>
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto" SharedSizeGroup="CalibrateLabelGroup" />
@@ -912,11 +913,11 @@
 									ToolTip.ShowOnDisabled="True"/>
 							</StackPanel>
 						</Grid>
-						<TabControl
+						<TabControl Grid.Row="1"
 									Padding="0,12,12,12"
 									Margin="0,0,4,0" >
 							<TabItem Header="{DynamicResource L.Symbols}" FontSize="15" Margin="-4,-4,0,-4">
-								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
+								<Grid RowDefinitions="Auto,*" Margin="0,1,0,0">
 									<TextBox
 										PlaceholderText="{DynamicResource L.SearchBySymbolAddressOrFile}"
 										MaxWidth="650"
@@ -932,7 +933,7 @@
 										CanUserResizeColumns="True"
 										GridLinesVisibility="All"
 										VerticalScrollBarVisibility="Auto"
-										Height="500"
+										Grid.Row="1" MinHeight="240"
 										Margin="0,5,0,0"
 										x:CompileBindings="True">
 										<DataGrid.Columns>
@@ -957,10 +958,10 @@
 											<DataGridTextColumn Header="{DynamicResource L.SourceFile}" Binding="{Binding SourceFileName}" Width="Auto"/>
 										</DataGrid.Columns>
 									</DataGrid>
-								</StackPanel>
+								</Grid>
 							</TabItem>
 							<TabItem Header="{DynamicResource L.CalibrationVariables}" FontSize="15" Margin="-4">
-								<StackPanel Orientation="Vertical" Margin="0,1,0,0">
+								<Grid RowDefinitions="Auto,*,Auto" Margin="0,1,0,0">
 									<StackPanel Orientation="Horizontal" Spacing="8">
 										<TextBox PlaceholderText="{DynamicResource L.SearchBySymbolAddressFileAlias}"
 												 MaxWidth="650"
@@ -968,14 +969,12 @@
 										<ToggleButton Content="{DynamicResource L.Properties}"
 													  IsChecked="{Binding IsCalibrateSymbolPropertiesOpen, Mode=TwoWay}" />
 									</StackPanel>
-									<DataGrid
+									<DataGrid Grid.Row="1" MinHeight="240"
 										IsEnabled="{Binding !ImportCoordinator.IsBusy}"
 										ItemsSource="{Binding FilteredCalibrateSymbols}"
 										ContextRequested="ShowSymbolCopyMenu"
-										Classes="symbol-settings"
 										x:Name="CalibrateVariablesGrid"
 										SelectionMode="Extended"
-										Classes.symbol-properties-open="{Binding #CalibrateVariableProperties.IsVisible}"
 										AutoGenerateColumns="False"
 										CanUserSortColumns="True"
 										CanUserResizeColumns="True"
@@ -1022,62 +1021,64 @@
 											<DataGridTextColumn Header="{DynamicResource L.Description}" Binding="{Binding Description, Mode=TwoWay}" IsReadOnly="False" Width="Auto" MinWidth="80" MaxWidth="500"/>
 										</DataGrid.Columns>
 									</DataGrid>
-									<ContentControl x:Name="CalibrateVariableProperties" Content="{Binding #CalibrateVariablesGrid.SelectedItem}"
-													IsEnabled="{Binding !ImportCoordinator.IsBusy}">
-										<ContentControl.IsVisible>
-											<MultiBinding Converter="{x:Static BoolConverters.And}">
-												<Binding Path="IsCalibrateSymbolPropertiesOpen" />
-												<Binding Path="#CalibrateVariablesGrid.SelectedItem" Converter="{x:Static ObjectConverters.IsNotNull}" />
-											</MultiBinding>
-										</ContentControl.IsVisible>
-										<ContentControl.ContentTemplate>
-											<DataTemplate x:DataType="models:UserSymbolInfo">
-												<Border Padding="12" Margin="0,8,0,0" HorizontalAlignment="Left" CornerRadius="4"
-														Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
-													<StackPanel Spacing="8">
-														<StackPanel Orientation="Horizontal" Spacing="16">
-															<TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
-															<StackPanel Orientation="Horizontal" Spacing="8">
-																<TextBlock Text="{DynamicResource L.EffectiveAddress}" VerticalAlignment="Center" />
-																<SelectableTextBlock Text="{Binding ActualAddressHex}" VerticalAlignment="Center" />
+									<ScrollViewer Classes="variable-properties" HorizontalScrollBarVisibility="Auto" IsVisible="{Binding #CalibrateVariableProperties.IsVisible}">
+										<ContentControl x:Name="CalibrateVariableProperties" Content="{Binding #CalibrateVariablesGrid.SelectedItem}"
+														IsEnabled="{Binding !ImportCoordinator.IsBusy}">
+											<ContentControl.IsVisible>
+												<MultiBinding Converter="{x:Static BoolConverters.And}">
+													<Binding Path="IsCalibrateSymbolPropertiesOpen" />
+													<Binding Path="#CalibrateVariablesGrid.SelectedItem" Converter="{x:Static ObjectConverters.IsNotNull}" />
+												</MultiBinding>
+											</ContentControl.IsVisible>
+											<ContentControl.ContentTemplate>
+												<DataTemplate x:DataType="models:UserSymbolInfo">
+													<Border Padding="12" Margin="0,8,0,0" HorizontalAlignment="Left" CornerRadius="4"
+															Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
+														<StackPanel Spacing="8">
+															<StackPanel Orientation="Horizontal" Spacing="16">
+																<TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+																<StackPanel Orientation="Horizontal" Spacing="8">
+																	<TextBlock Text="{DynamicResource L.EffectiveAddress}" VerticalAlignment="Center" />
+																	<SelectableTextBlock Text="{Binding ActualAddressHex}" VerticalAlignment="Center" />
+																</StackPanel>
 															</StackPanel>
+															<StackPanel Orientation="Horizontal" Spacing="8">
+																<TextBlock Text="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" />
+																<CheckBox AutomationProperties.Name="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
+																	IsChecked="{Binding IsDisplayingHex, Mode=TwoWay}" IsEnabled="{Binding CanDisplayHex}" />
+																<TextBlock Text="{DynamicResource L.Type}" VerticalAlignment="Center" />
+																<ComboBox AutomationProperties.Name="{DynamicResource L.Type}"
+																		  ItemsSource="{Binding $parent[views:SettingView].DataContext.AvailableDataTypes}"
+																		  SelectedItem="{Binding DataType, Mode=TwoWay}">
+																	<ComboBox.IsEnabled>
+																		<MultiBinding Converter="{x:Static BoolConverters.And}">
+																			<Binding Path="CanEditType" />
+																			<Binding Path="$parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
+																		</MultiBinding>
+																	</ComboBox.IsEnabled>
+																</ComboBox>
+															<ContentControl Content="{Binding}" ContentTemplate="{StaticResource BitAliasControls}" />
+															</StackPanel>
+															<StackPanel Orientation="Horizontal" Spacing="8">
+																<TextBlock Text="{DynamicResource L.Min}" VerticalAlignment="Center" />
+																<NumericUpDown Width="120" PlaceholderText="-inf" ParsingNumberStyle="Number"
+																			   ShowButtonSpinner="False" Value="{Binding MinValue, Mode=TwoWay}" />
+																<TextBlock Text="{DynamicResource L.Max}" VerticalAlignment="Center" />
+																<NumericUpDown Width="120" PlaceholderText="inf" ParsingNumberStyle="Number"
+																			   ShowButtonSpinner="False" Value="{Binding MaxValue, Mode=TwoWay}" />
+															</StackPanel>
+															<views:SymbolInputCell Symbol="{Binding}"
+																					  IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
 														</StackPanel>
-														<StackPanel Orientation="Horizontal" Spacing="8">
-															<TextBlock Text="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" />
-															<CheckBox AutomationProperties.Name="{DynamicResource L.Hexadecimal}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
-																IsChecked="{Binding IsDisplayingHex, Mode=TwoWay}" IsEnabled="{Binding CanDisplayHex}" />
-															<TextBlock Text="{DynamicResource L.Type}" VerticalAlignment="Center" />
-															<ComboBox AutomationProperties.Name="{DynamicResource L.Type}"
-																	  ItemsSource="{Binding $parent[views:SettingView].DataContext.AvailableDataTypes}"
-																	  SelectedItem="{Binding DataType, Mode=TwoWay}">
-																<ComboBox.IsEnabled>
-																	<MultiBinding Converter="{x:Static BoolConverters.And}">
-																		<Binding Path="CanEditType" />
-																		<Binding Path="$parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol" />
-																	</MultiBinding>
-																</ComboBox.IsEnabled>
-															</ComboBox>
-														<ContentControl Content="{Binding}" ContentTemplate="{StaticResource BitAliasControls}" />
-														</StackPanel>
-														<StackPanel Orientation="Horizontal" Spacing="8">
-															<TextBlock Text="{DynamicResource L.Min}" VerticalAlignment="Center" />
-															<NumericUpDown Width="120" PlaceholderText="-inf" ParsingNumberStyle="Number"
-																		   ShowButtonSpinner="False" Value="{Binding MinValue, Mode=TwoWay}" />
-															<TextBlock Text="{DynamicResource L.Max}" VerticalAlignment="Center" />
-															<NumericUpDown Width="120" PlaceholderText="inf" ParsingNumberStyle="Number"
-																		   ShowButtonSpinner="False" Value="{Binding MaxValue, Mode=TwoWay}" />
-														</StackPanel>
-														<views:SymbolInputCell Symbol="{Binding}"
-																				  IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}" />
-													</StackPanel>
-												</Border>
-											</DataTemplate>
-										</ContentControl.ContentTemplate>
-									</ContentControl>
-								</StackPanel>
+													</Border>
+												</DataTemplate>
+											</ContentControl.ContentTemplate>
+										</ContentControl>
+									</ScrollViewer>
+								</Grid>
 							</TabItem>
 						</TabControl>
-					</StackPanel>
+					</Grid>
 				</ScrollViewer>
 			</TabItem>
 
