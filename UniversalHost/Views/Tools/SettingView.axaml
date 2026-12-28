@@ -32,21 +32,6 @@
 	</UserControl.Resources>
 
 	<UserControl.Styles>
-		<!-- 分隔线与数据单元格一样使用 Auto 列，避免分数缩放下两者取整不同。 -->
-		<Style Selector="DataGridColumnHeader[Content=RemoveAllVariables]">
-			<Setter Property="Template">
-				<ControlTemplate>
-					<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-							BorderThickness="{TemplateBinding BorderThickness}">
-						<Grid ColumnDefinitions="*,Auto">
-							<ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-											  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
-							<Rectangle Grid.Column="1" Width="1" Fill="{TemplateBinding SeparatorBrush}" />
-						</Grid>
-					</Border>
-				</ControlTemplate>
-			</Setter>
-		</Style>
 		<Style Selector="Button.variable-action">
 			<Setter Property="Background" Value="Transparent" />
 			<Setter Property="Padding" Value="0" />
@@ -82,8 +67,8 @@
 				<ScrollViewer
 					HorizontalScrollBarVisibility="Auto"
 					VerticalScrollBarVisibility="Auto">
-					<StackPanel Grid.IsSharedSizeScope="True" Margin="0,5">
-						<Grid>
+					<Grid RowDefinitions="Auto,Auto,Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="480" Grid.IsSharedSizeScope="True">
+						<Grid Margin="0,5,0,0">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto" SharedSizeGroup="DeviceLabelGroup" />
 								<ColumnDefinition Width="*" />
@@ -98,7 +83,7 @@
 								IsEnabled="{Binding GlobalStatusInstance.CanEditCommunicationSettings}"
 								SelectedItem="{Binding ProjectSaveServiceInstance.Settings.DeviceConfig.Mode}" />
 						</Grid>
-						<Grid>
+						<Grid Grid.Row="1">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto" SharedSizeGroup="DeviceLabelGroup" />
 								<ColumnDefinition Width="*" />
@@ -119,7 +104,7 @@
 								IsEnabled="{Binding GlobalStatusInstance.CanEditCommunicationSettings}"
 								Value="{Binding DeviceIDTemp}" />
 						</Grid>
-						<Grid>
+						<Grid Grid.Row="2">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto" SharedSizeGroup="DeviceLabelGroup" />
 								<ColumnDefinition Width="*" />
@@ -151,12 +136,14 @@
 									Command="{Binding ClearSymbolsCommand}"/>
 							</StackPanel>
 						</Grid>
-						<TabControl
+						<TabControl Grid.Row="3" Margin="0,0,0,5"
+									Width="{Binding $parent[ScrollViewer].Viewport.Width}"
 									Padding="0,12,12,12">
 							<TabItem Header="{DynamicResource L.FirmwareSymbolFiles}" FontSize="15" Margin="-4">
 								<ListBox
 									ItemsSource="{Binding SymbolFilePaths}"
-									MaxHeight="200"
+									ScrollViewer.HorizontalScrollBarVisibility="Auto"
+									MinHeight="240"
 									Margin="0,1,0,0">
 									<ListBox.Styles>
 										<Style Selector="ListBoxItem">
@@ -189,7 +176,7 @@
 
 							</TabItem>
 							<TabItem Header="{DynamicResource L.Symbols}" FontSize="15" Margin="-4">
-								<StackPanel Margin="0,1,4,0">
+								<Grid RowDefinitions="Auto,*" Margin="0,1,4,0">
 									<TextBox PlaceholderText="{DynamicResource L.SearchBySymbolAddressOrFile}"
 											 MaxWidth="650"
 											 HorizontalAlignment="Left"
@@ -204,7 +191,7 @@
 										GridLinesVisibility="All"
 										Margin="0,5,0,0"
 										VerticalScrollBarVisibility="Auto"
-										Height="500"
+										Grid.Row="1" MinHeight="240"
 										x:CompileBindings="True">
 										<DataGrid.Columns>
 											<DataGridTextColumn Header="{DynamicResource L.Symbol}" Binding="{Binding Name}" Width="Auto"/>
@@ -214,11 +201,11 @@
 											<DataGridTextColumn Header="{DynamicResource L.SourceFile}" Binding="{Binding SourceFileName}" Width="Auto"/>
 										</DataGrid.Columns>
 									</DataGrid>
-								</StackPanel>
+								</Grid>
 							</TabItem>
 
 						</TabControl>
-					</StackPanel>
+					</Grid>
 				</ScrollViewer>
 			</TabItem>
 
@@ -615,7 +602,7 @@
 			<!--  监控设置  -->
 			<TabItem Header="{DynamicResource L.Monitoring}">
 				<ScrollViewer IsEnabled="{Binding !ImportCoordinator.IsBusy}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-					<Grid RowDefinitions="Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="680" Grid.IsSharedSizeScope="True">
+					<Grid RowDefinitions="Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="480" Grid.IsSharedSizeScope="True">
 						<Grid>
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto" SharedSizeGroup="MonitorLabelGroup" />
@@ -792,17 +779,7 @@
 										Margin="0,5,0,0"
 										x:CompileBindings="True">
 										<DataGrid.Columns>
-											<DataGridTemplateColumn Width="28" Header="RemoveAllVariables">
-												<DataGridTemplateColumn.HeaderTemplate>
-													<DataTemplate>
-														<Button Classes="variable-action"
-															Content="Remove" ContentTemplate="{StaticResource Toolbar.Remove}"
-															ToolTip.Tip="{DynamicResource L.RemoveAllMonitoredVariables}"
-															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
-															Command="{Binding $parent[views:SettingView].DataContext.ClearMonitorSymbolsCommand}">
-														</Button>
-													</DataTemplate>
-												</DataGridTemplateColumn.HeaderTemplate>
+											<DataGridTemplateColumn Width="28">
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate>
 														<Button Classes="variable-action"
@@ -918,7 +895,7 @@
 			<!--  标定设置  -->
 			<TabItem Header="{DynamicResource L.Calibration}">
 				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-					<Grid RowDefinitions="Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="680" Grid.IsSharedSizeScope="True">
+					<Grid RowDefinitions="Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="480" Grid.IsSharedSizeScope="True">
 						<Grid>
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto" SharedSizeGroup="CalibrateLabelGroup" />
@@ -1016,16 +993,7 @@
 										Margin="0,5,0,0"
 										x:CompileBindings="True">
 										<DataGrid.Columns>
-											<DataGridTemplateColumn Width="28" Header="RemoveAllVariables">
-												<DataGridTemplateColumn.HeaderTemplate>
-													<DataTemplate>
-														<Button Classes="variable-action"
-															Content="Remove" ContentTemplate="{StaticResource Toolbar.Remove}"
-															ToolTip.Tip="{DynamicResource L.RemoveAllCalibrationVariables}"
-															Command="{Binding $parent[views:SettingView].DataContext.ClearCalibrateSymbolsCommand}">
-														</Button>
-													</DataTemplate>
-												</DataGridTemplateColumn.HeaderTemplate>
+											<DataGridTemplateColumn Width="28">
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate>
 														<Button Classes="variable-action"
@@ -1111,7 +1079,7 @@
 
 			<TabItem Header="{DynamicResource L.Commands}">
 				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-					<StackPanel Orientation="Vertical">
+					<Grid RowDefinitions="Auto,Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="340">
 						<controls:ConfirmButton
 							Classes="confirm-action"
 							ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
@@ -1120,19 +1088,20 @@
 							Command="{Binding $parent[views:SettingView].DataContext.ClearUserCommandsCommand}"/>
 
 						<TextBox
+							Grid.Row="1"
 							PlaceholderText="{DynamicResource L.SearchByCodeNameOrDescription}"
 							MaxWidth="650"
 							HorizontalAlignment="Left"
 							Text="{Binding UserCommandSearchText, UpdateSourceTrigger=PropertyChanged}"/>
 
 						<DataGrid
+							Grid.Row="2" MinHeight="240"
 							ItemsSource="{Binding FilteredUserCommands}"
 							AutoGenerateColumns="False"
 							CanUserSortColumns="True"
 							GridLinesVisibility="All"
 							CanUserResizeColumns="True"
 							VerticalScrollBarVisibility="Auto"
-							Height="500"
 							Margin="0,5,0,0"
 							x:CompileBindings="True">
 							<DataGrid.Columns>
@@ -1141,7 +1110,7 @@
 								<DataGridTextColumn Header="{DynamicResource L.Description}" Binding="{Binding Description}" IsReadOnly="False" Width="Auto" MaxWidth="400"/>
 							</DataGrid.Columns>
 						</DataGrid>
-					</StackPanel>
+					</Grid>
 				</ScrollViewer>
 			</TabItem>
 

@@ -510,10 +510,10 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         AddPanelToTab(panel, position);
     }
     [ReactiveCommand]
-    private void AddCommandPanel()
+    private void AddCommandPanel(Point? position)
     {
         var panel = Factory.GetOrCreateUserCommandDocument(Guid.NewGuid().ToString());
-        AddPanelToTab(panel);
+        AddPanelToTab(panel, position);
     }
 
     [ReactiveCommand]

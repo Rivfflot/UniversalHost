@@ -140,6 +140,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                 }
                 if (viewModel.CurvesLayout.IsYAxisAutoScaleEnabled)
                 {
+                    SetXAxisLimits(null, null);
                     if (viewModel.CurvesLayout.IsSharedYAxisEnabled)
                     {
                         if (resetAutoScale || _sharedYAxisDirty || _curves.Values.Any(state =>
@@ -261,11 +262,8 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             viewModel.CurvesLayout.WhenAnyValue(x => x.IsYAxisAutoScaleEnabled)
                 .Skip(1)
                 .WitnessOn(RxSchedulers.MainThreadScheduler)
-                .Subscribe(enabled =>
-                {
-                    if (enabled) SetXAxisLimits(null, null);
-                    RefreshPlot(resetAutoScale: true);
-                }).DisposeWith(subscriptions);
+                .Subscribe(_ => RefreshPlot(resetAutoScale: true))
+                .DisposeWith(subscriptions);
             viewModel.WhenAnyValue(x => x.MeasurementMode)
                 .WitnessOn(RxSchedulers.MainThreadScheduler)
                 .Subscribe(mode =>

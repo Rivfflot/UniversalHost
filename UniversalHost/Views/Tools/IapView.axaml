@@ -11,12 +11,13 @@
 			 x:Class="UniversalHost.Views.Tools.IapView">
 
 	<StackPanel
+		x:Name="IapContent"
 		Margin="5,0,0,0"
 		VerticalAlignment="Center"
 		Orientation="Vertical">
 
 		<!--  文件路径  -->
-		<Grid ColumnDefinitions="Auto,*">
+		<Grid ColumnDefinitions="Auto,*" MaxWidth="{Binding #IapContent.Bounds.Width}">
 			<Button
 				Margin="0"
 				Command="{Binding SelectIapFileCommand}"

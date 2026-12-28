@@ -228,12 +228,11 @@
     </DataTemplate>
 
     <DataTemplate x:Key="Toolbar.Run">
-        <Viewbox Width="14" Height="14">
+        <Viewbox Width="24" Height="24">
             <Canvas Width="24" Height="24">
-                <Path Fill="{StaticResource Toolbar.Green}"
+                <Path Fill="{StaticResource Toolbar.Blue}"
                       Data="{StaticResource Toolbar.Tile}"/>
-                <Path Stroke="White" StrokeThickness="3" StrokeLineCap="Round" StrokeJoin="Round"
-                      Data="M6,12 L10,16 18,8"/>
+                <Path Fill="White" Data="M5,5.5 L20,12 5,18.5 6.5,13 15,12 6.5,11 Z"/>
             </Canvas>
         </Viewbox>
     </DataTemplate>

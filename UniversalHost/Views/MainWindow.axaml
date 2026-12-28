@@ -73,15 +73,17 @@
 			<ContextMenu x:Key="MdiWorkspaceContextMenu" x:DataType="vm:MainWindowViewModel"
 						 DataContext="{Binding $parent[Window].DataContext}" Placement="Pointer"
 						 IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}">
-				<MenuItem Header="{DynamicResource L.AddMonitor}">
-					<MenuItem Header="{DynamicResource L.AddTableMonitor}" Command="{Binding AddGridMonitorPanelCommand}"
+				<MenuItem Header="{DynamicResource L.NewMonitor}">
+					<MenuItem Header="{DynamicResource L.NewTableMonitor}" Command="{Binding AddGridMonitorPanelCommand}"
 							  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
-					<MenuItem Header="{DynamicResource L.AddCurveMonitor}" Command="{Binding AddCurveMonitorPanelCommand}"
+					<MenuItem Header="{DynamicResource L.NewCurveMonitor}" Command="{Binding AddCurveMonitorPanelCommand}"
 							  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
-					<MenuItem Header="{DynamicResource L.AddBitMonitor}" Command="{Binding AddBitsMonitorPanelCommand}"
+					<MenuItem Header="{DynamicResource L.NewBitMonitor}" Command="{Binding AddBitsMonitorPanelCommand}"
 							  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
 				</MenuItem>
-				<MenuItem Header="{DynamicResource L.AddCalibrationWindow}" Command="{Binding AddGridCalibratePanelCommand}"
+				<MenuItem Header="{DynamicResource L.NewCalibrationWindow}" Command="{Binding AddGridCalibratePanelCommand}"
+						  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
+				<MenuItem Header="{DynamicResource L.NewCommandWindow}" Command="{Binding AddCommandPanelCommand}"
 						  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
 				<MenuItem Header="{DynamicResource L.OpenFirmwareUpdate}" Command="{Binding OpenIapWindowCommand}"
 						  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
