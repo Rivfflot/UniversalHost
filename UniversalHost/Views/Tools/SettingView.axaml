@@ -7,6 +7,7 @@
 	xmlns:mcp="using:UniversalHost.Services.Mcp"
 	xmlns:config="using:UniversalHost.Models.ProjectConfiguration"
 	xmlns:views="using:UniversalHost.Views.Tools"
+	xmlns:controls="using:UniversalHost.Views.Controls"
 	x:DataType="vm:SettingViewModel">
 
 
@@ -31,6 +32,13 @@
 	</UserControl.Resources>
 
 	<UserControl.Styles>
+		<Style Selector="Button.confirm-action" x:DataType="controls:ConfirmButton">
+			<Setter Property="Content" Value="{Binding $self.(controls:ConfirmButton.Label)}" />
+		</Style>
+		<Style Selector="Button.confirm-action:confirming">
+			<Setter Property="Content" Value="{DynamicResource L.Confirm}" />
+			<Setter Property="HorizontalContentAlignment" Value="Center" />
+		</Style>
 		<Style Selector="DataGrid">
 			<Setter Property="BorderThickness" Value="0,1" />
 			<Setter Property="BorderBrush" Value="{Binding HorizontalGridLinesBrush, RelativeSource={RelativeSource Self}}" />
@@ -105,11 +113,15 @@
 									ToolTip.Tip="{DynamicResource L.PathsAreRelativeToTheUhprj}"
 									Command="{Binding SelectSymbolFileCommand}"
 									CommandParameter="{Binding $parent[Window]}"/>
-								<Button
-									Content="{DynamicResource L.ClearFirmware}"
+								<controls:ConfirmButton
+									Classes="confirm-action"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									Label="{DynamicResource L.ClearFirmware}"
 									Command="{Binding ClearSymbolFilePathsCommand}"/>
-								<Button
-									Content="{DynamicResource L.ClearSymbols}"
+								<controls:ConfirmButton
+									Classes="confirm-action"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									Label="{DynamicResource L.ClearSymbols}"
 									Command="{Binding ClearSymbolsCommand}"/>
 							</StackPanel>
 						</Grid>
@@ -596,16 +608,20 @@
 									Command="{Binding ReloadSymbolFileCommand}"
 									ToolTip.ShowOnDisabled="True"
 									ToolTip.Tip="{DynamicResource L.SymbolUpdateHint}"/>
-								<Button
-									Content="{DynamicResource L.ClearMonitoredVariables}"
+								<controls:ConfirmButton
+								Classes="confirm-action"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									Label="{DynamicResource L.ClearMonitoredVariables}"
 									Command="{Binding ClearMonitorSymbolsCommand}"/>
 								<Button
 									Content="{DynamicResource L.RemoveDuplicates}"
 									ToolTip.Tip="{DynamicResource L.KeepOneEntryPerMonitoredVariable}"
 									Command="{Binding RemoveDuplicateMonitorSymbolsCommand}"
 									ToolTip.ShowOnDisabled="True"/>
-								<Button
-									Content="{DynamicResource L.ClearAllBitAliases}"
+								<controls:ConfirmButton
+								Classes="confirm-action"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									Label="{DynamicResource L.ClearAllBitAliases}"
 									ToolTip.Tip="{DynamicResource L.ClearBitAliasesForAllMonitoring}"
 									Command="{Binding ClearAllBitAliasesCommand}"
 									ToolTip.ShowOnDisabled="True"/>
@@ -707,10 +723,9 @@
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate x:DataType="vm:MonitorChannelRow">
 														<Panel IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}">
-															<Button Content="{DynamicResource L.Delete}" IsVisible="{Binding !ConfirmDelete}" IsEnabled="{Binding CanDelete}"
-																	Command="{Binding $parent[views:SettingView].DataContext.DeleteMonitorChannelCommand}"
-																	CommandParameter="{Binding}"/>
-															<Button Content="{DynamicResource L.Confirm}" Classes="accent" IsVisible="{Binding ConfirmDelete}"
+														<controls:ConfirmButton Classes="confirm-action" Label="{DynamicResource L.Delete}"
+															IsEnabled="{Binding CanDelete}"
+															ConfirmationContext="{Binding $parent[views:SettingView].DataContext.ProjectSaveServiceInstance.Settings}"
 																	Command="{Binding $parent[views:SettingView].DataContext.DeleteMonitorChannelCommand}"
 																	CommandParameter="{Binding}"/>
 														</Panel>
@@ -903,8 +918,10 @@
 									Command="{Binding ReloadSymbolFileCommand}"
 									ToolTip.ShowOnDisabled="True"
 									ToolTip.Tip="{DynamicResource L.SymbolUpdateHint}"/>
-								<Button
-									Content="{DynamicResource L.ClearCalibrationVariables}"
+								<controls:ConfirmButton
+								Classes="confirm-action"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									Label="{DynamicResource L.ClearCalibrationVariables}"
 									Command="{Binding ClearCalibrateSymbolsCommand}"/>
 								<Button
 									Content="{DynamicResource L.RemoveDuplicateCalibrationVariables}"
@@ -1085,8 +1102,10 @@
 			<TabItem Header="{DynamicResource L.Commands}">
 				<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
 					<StackPanel Orientation="Vertical">
-						<Button
-							Content="{DynamicResource L.ClearCommands}"
+						<controls:ConfirmButton
+							Classes="confirm-action"
+							ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+							Label="{DynamicResource L.ClearCommands}"
 							ToolTip.Tip="{DynamicResource L.ClearCommandNamesAndDescriptions}"
 							Command="{Binding $parent[views:SettingView].DataContext.ClearUserCommandsCommand}"/>
 

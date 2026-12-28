@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 using DynamicData;
 using DynamicData.Binding;
 using ReactiveUI;
@@ -122,7 +121,6 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
 
     // 监控
     private readonly MonitorChannelRow _allMonitorChannels = new(null);
-    private readonly DispatcherTimer _confirmChannelDeleteTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly ObservableCollection<MonitorChannelRow> _monitorChannels = [];
     public ReadOnlyObservableCollection<MonitorChannelRow> MonitorChannels { get; }
     [Reactive] private MonitorChannelRow[] _monitorChannelFilters = [];
@@ -211,7 +209,6 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                     .Bind(out _filteredSymbols)
                     .Subscribe().DisposeWith(_disposables);
         MonitorChannels = new(_monitorChannels);
-        _confirmChannelDeleteTimer.Tick += (_, _) => ResetChannelDeleteConfirmation();
         SelectedMonitorChannel = _allMonitorChannels;
         MonitorChannelFilters = [_allMonitorChannels];
 
@@ -238,10 +235,6 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
             .Subscribe(state => SelectAllMonitorSymbolsBox = state)
             .DisposeWith(_disposables);
 
-        GlobalStatusInstance.WhenAnyValue(x => x.CanEditMonitorSymbol)
-            .Where(canEdit => !canEdit)
-            .WitnessOn(RxSchedulers.MainThreadScheduler)
-            .Subscribe(_ => ResetChannelDeleteConfirmation()).DisposeWith(_disposables);
         //CAL
         var calibrateSymbolFilter = this.WhenValueChanged(x => x.CalibrateSymbolSearchText)
                                      .Throttle(TimeSpan.FromMilliseconds(100))
@@ -364,7 +357,6 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         this.WhenAnyValue(x => x.UdpRetryTimesTemp)
             .BindWithDefault(v => UdpRetryTimesTemp = v, v => settings.UdpConfig.RetryTimes = v, (UInt16)10).DisposeWith(_projectSubscriptions);
         // 监控
-        ResetChannelDeleteConfirmation();
         _monitorChannels.Clear();
         SelectedMonitorChannel = _allMonitorChannels;
         settings.MonitorConfig.Channels.Connect()
@@ -439,7 +431,6 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
-        _confirmChannelDeleteTimer.Stop();
         Loc.Changed -= RefreshLanguage;
         _disposables.Dispose();
         _projectSubscriptions.Dispose();
@@ -494,24 +485,9 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void DeleteMonitorChannel(MonitorChannelRow row) => EditMonitor(() =>
     {
-        if (!row.ConfirmDelete)
-        {
-            ResetChannelDeleteConfirmation();
-            row.ConfirmDelete = true;
-            _confirmChannelDeleteTimer.Start();
-            return;
-        }
-        ResetChannelDeleteConfirmation();
         var moved = MonitoringConfiguration.Delete(row.ChannelId);
         NotificationService.Show(Strings.ChannelRemoved, Strings.ChannelRemovedSummary(row.ChannelId, moved.Length), NotificationType.Success);
     });
-
-    private void ResetChannelDeleteConfirmation()
-    {
-        _confirmChannelDeleteTimer.Stop();
-        foreach (var row in _monitorChannels)
-            row.ConfirmDelete = false;
-    }
 
     [ReactiveCommand]
     private void HeaderOfIsMonitoredChanged() => EditMonitor(() =>

@@ -27,7 +27,6 @@ public partial class MonitorChannelRow : ReactiveObject
     [Reactive] private int _variableCount;
     [Reactive] private int _variableBytes;
     [Reactive] private string _frameBytes = "0";
-    [Reactive] private bool _confirmDelete;
 
     internal void Refresh((int Count, int VariableBytes, int FrameBytes) statistics, bool serial)
     {
