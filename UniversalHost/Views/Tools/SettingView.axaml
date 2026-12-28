@@ -32,6 +32,32 @@
 	</UserControl.Resources>
 
 	<UserControl.Styles>
+		<!-- 分隔线与数据单元格一样使用 Auto 列，避免分数缩放下两者取整不同。 -->
+		<Style Selector="DataGridColumnHeader[Content=RemoveAllVariables]">
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+							BorderThickness="{TemplateBinding BorderThickness}">
+						<Grid ColumnDefinitions="*,Auto">
+							<ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+											  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
+							<Rectangle Grid.Column="1" Width="1" Fill="{TemplateBinding SeparatorBrush}" />
+						</Grid>
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+		<Style Selector="Button.variable-action">
+			<Setter Property="Background" Value="Transparent" />
+			<Setter Property="Padding" Value="0" />
+			<Setter Property="HorizontalAlignment" Value="Stretch" />
+			<Setter Property="VerticalAlignment" Value="Stretch" />
+			<Setter Property="HorizontalContentAlignment" Value="Center" />
+			<Setter Property="VerticalContentAlignment" Value="Center" />
+		</Style>
+		<Style Selector="Button.variable-action Viewbox">
+			<Setter Property="RenderTransform" Value="scale(1.25)" />
+		</Style>
 		<Style Selector="Button.confirm-action" x:DataType="controls:ConfirmButton">
 			<Setter Property="Content" Value="{Binding $self.(controls:ConfirmButton.Label)}" />
 		</Style>
@@ -653,10 +679,8 @@
 											<DataGridTemplateColumn Width="28">
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate>
-														<Button
-															Background="Transparent"
-															Padding="1"
-															Content="➕"
+														<Button Classes="variable-action"
+															Content="Add" ContentTemplate="{StaticResource Toolbar.Add}"
 															ToolTip.Tip="{DynamicResource L.AddToMonitoring}"
 															Command="{Binding $parent[views:SettingView].DataContext.AddMonitorSymbolCommand}"
 															CommandParameter="{Binding}">
@@ -768,15 +792,11 @@
 										Margin="0,5,0,0"
 										x:CompileBindings="True">
 										<DataGrid.Columns>
-											<DataGridTemplateColumn Width="28">
+											<DataGridTemplateColumn Width="28" Header="RemoveAllVariables">
 												<DataGridTemplateColumn.HeaderTemplate>
 													<DataTemplate>
-														<Button
-															Background="Transparent"
-															Padding="0"
-															Margin="-10.5,0,-14,0"
-															FontSize="15"
-															Content="❌"
+														<Button Classes="variable-action"
+															Content="Remove" ContentTemplate="{StaticResource Toolbar.Remove}"
 															ToolTip.Tip="{DynamicResource L.RemoveAllMonitoredVariables}"
 															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
 															Command="{Binding $parent[views:SettingView].DataContext.ClearMonitorSymbolsCommand}">
@@ -785,10 +805,8 @@
 												</DataGridTemplateColumn.HeaderTemplate>
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate>
-														<Button
-															Background="Transparent"
-															Padding="1"
-															Content="❌"
+														<Button Classes="variable-action"
+															Content="Remove" ContentTemplate="{StaticResource Toolbar.Remove}"
 															ToolTip.Tip="{DynamicResource L.RemoveFromMonitoring}"
 															IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}"
 															Command="{Binding $parent[views:SettingView].DataContext.RemoveMonitorSymbolCommand}"
@@ -957,10 +975,8 @@
 											<DataGridTemplateColumn Width="28">
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate>
-														<Button
-															Background="Transparent"
-															Padding="1"
-															Content="➕"
+														<Button Classes="variable-action"
+															Content="Add" ContentTemplate="{StaticResource Toolbar.Add}"
 															Command="{Binding $parent[views:SettingView].DataContext.AddCalibrateSymbolCommand}"
 															IsEnabled="{Binding CanAdd}"
 															CommandParameter="{Binding}">
@@ -1000,15 +1016,11 @@
 										Margin="0,5,0,0"
 										x:CompileBindings="True">
 										<DataGrid.Columns>
-											<DataGridTemplateColumn Width="28">
+											<DataGridTemplateColumn Width="28" Header="RemoveAllVariables">
 												<DataGridTemplateColumn.HeaderTemplate>
 													<DataTemplate>
-														<Button
-															Background="Transparent"
-															Padding="0"
-															Margin="-10.5,0,-14,0"
-															FontSize="15"
-															Content="❌"
+														<Button Classes="variable-action"
+															Content="Remove" ContentTemplate="{StaticResource Toolbar.Remove}"
 															ToolTip.Tip="{DynamicResource L.RemoveAllCalibrationVariables}"
 															Command="{Binding $parent[views:SettingView].DataContext.ClearCalibrateSymbolsCommand}">
 														</Button>
@@ -1016,10 +1028,8 @@
 												</DataGridTemplateColumn.HeaderTemplate>
 												<DataGridTemplateColumn.CellTemplate>
 													<DataTemplate>
-														<Button
-															Background="Transparent"
-															Padding="1"
-															Content="❌"
+														<Button Classes="variable-action"
+															Content="Remove" ContentTemplate="{StaticResource Toolbar.Remove}"
 															Command="{Binding $parent[views:SettingView].DataContext.RemoveCalibrateSymbolCommand}"
 															CommandParameter="{Binding}">
 														</Button>

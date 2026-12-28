@@ -68,6 +68,10 @@
         <Style Selector="MenuItem.measurement-mode:checked /template/ ContentPresenter#PART_HeaderPresenter">
             <Setter Property="Foreground" Value="{DynamicResource MenuFlyoutItemForegroundPressed}"/>
         </Style>
+        <Style Selector="MenuItem.fit-y-axis Viewbox">
+            <Setter Property="Width" Value="18"/>
+            <Setter Property="Height" Value="18"/>
+        </Style>
         <Style Selector="MenuItem.toolbar-icon-button">
             <Setter Property="Width" Value="20"/>
             <Setter Property="Height" Value="25"/>
@@ -92,22 +96,22 @@
                 Grid.Row="0"
                 Padding="0"
                 Height="25">
-                <MenuItem Header="🔽" Classes="toolbar-icon-button" ToolTip.Tip="{DynamicResource L.DisplayOptions}">
+                <MenuItem Header="Options" HeaderTemplate="{StaticResource Toolbar.Options}" Classes="toolbar-icon-button" ToolTip.Tip="{DynamicResource L.DisplayOptions}">
                     <CheckBox Content="{DynamicResource L.Variable}" IsChecked="{Binding CurvesLayout.IsNameVisible}"/>
                     <CheckBox Content="{DynamicResource L.Alias}" IsChecked="{Binding CurvesLayout.IsAliasVisible}"/>
                     <CheckBox Content="{DynamicResource L.Value}" IsChecked="{Binding CurvesLayout.IsValueVisible}"/>
                     <CheckBox Content="{DynamicResource L.Unit}" IsChecked="{Binding CurvesLayout.IsUnitVisible}"/>
                 </MenuItem>
                 <MenuItem
-                    Header="➕"
+                    Header="Add" HeaderTemplate="{StaticResource Toolbar.Add}"
                     Classes="toolbar-icon-button"
                     ToolTip.Tip="{DynamicResource L.AddMonitoredVariable}"
                     Command="{Binding OpenAddDisplaySymbolWindowCommand}"
                     Cursor="Hand"/>
                 <MenuItem
-                    Header="🔍"
+                    Header="FitYAxis" HeaderTemplate="{StaticResource Toolbar.FitYAxis}"
                     ToolTip.Tip="{DynamicResource L.FitTheYAxisToData}"
-                    Classes="toolbar-icon-button axis-auto-scale"
+                    Classes="toolbar-icon-button axis-auto-scale fit-y-axis"
                     ToggleType="CheckBox"
                     IsChecked="{Binding CurvesLayout.IsYAxisAutoScaleEnabled, Mode=TwoWay}"
                     Cursor="Hand"/>
@@ -131,7 +135,7 @@
                     </MenuItem.Header>
                 </MenuItem>
                 <MenuItem
-                    Header="⚙️"
+                    Header="Settings" HeaderTemplate="{StaticResource Toolbar.Settings}"
                     Classes="toolbar-icon-button"
                     ToolTip.Tip="{DynamicResource L.Settings}"
                     Cursor="Hand">
@@ -350,12 +354,12 @@
                                     CornerRadius="1.5"
                                     IsChecked="{Binding IsVisible}">
                                     <ToggleButton.Content>
-                                        <TextBlock
+                                        <Path
                                             VerticalAlignment="Center"
                                             HorizontalAlignment="Center"
                                             IsVisible="{Binding !$parent[ToggleButton].IsChecked}"
-                                            Text="✖️"
-                                            FontSize="10"/>
+                                            Data="M1,1 L9,9 M9,1 L1,9" Width="10" Height="10"
+                                            Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="2"/>
                                     </ToggleButton.Content>
                                     <ToggleButton.Styles>
                                         <Style Selector="ToggleButton:checked /template/ ContentPresenter">

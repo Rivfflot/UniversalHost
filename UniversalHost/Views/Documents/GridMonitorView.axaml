@@ -39,14 +39,14 @@
 	<DockPanel>
 		<!--  顶部菜单栏  -->
 		<Menu DockPanel.Dock="Top" Padding="0" Height="25" HorizontalAlignment="Left">
-			<MenuItem Header="🔽" Padding="1" ToolTip.Tip="{DynamicResource L.ChooseColumns}">
+			<MenuItem Header="Options" HeaderTemplate="{StaticResource Toolbar.Options}" Padding="1" ToolTip.Tip="{DynamicResource L.ChooseColumns}">
 				<CheckBox Content="{DynamicResource L.Variable}" IsChecked="{Binding IsNameColumnVisible}"/>
 				<CheckBox Content="{DynamicResource L.Alias}" IsChecked="{Binding IsAliasColumnVisible}"/>
 				<CheckBox Content="{DynamicResource L.Value}" IsChecked="{Binding IsValueColumnVisible}"/>
 				<CheckBox Content="{DynamicResource L.Unit}" IsChecked="{Binding IsUnitColumnVisible}"/>
 			</MenuItem>
 			<MenuItem
-			Header="➕"
+			Header="Add" HeaderTemplate="{StaticResource Toolbar.Add}"
 			Padding="1"
 			ToolTip.Tip="{DynamicResource L.AddMonitoredVariable}"
 			Command="{Binding OpenAddDisplaySymbolWindowCommand}"

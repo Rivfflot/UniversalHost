@@ -346,22 +346,18 @@
 
 			<MenuItem
 				Command="{Binding ConnectDeviceCommand}"
-				Header="🟩"
+				Header="Connect" HeaderTemplate="{StaticResource Toolbar.Connect}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				Padding="0"
-				FontSize="18"
 				ToolTip.Tip="{DynamicResource L.Connect}"
 				ToolTip.ShowOnDisabled="True"
 				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanConnectDevice}" />
 
 			<MenuItem
 				Command="{Binding DisconnectDeviceCommand}"
-				Header="🟥"
+				Header="Disconnect" HeaderTemplate="{StaticResource Toolbar.Disconnect}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				Padding="0"
-				FontSize="18"
 				ToolTip.Tip="{DynamicResource L.Disconnect}"
 				ToolTip.ShowOnDisabled="True"
 				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}" />
@@ -373,10 +369,8 @@
 
 			<MenuItem
 				Command="{Binding ReloadSymbolsCommand}"
-				Header="🔄"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
+				Header="Refresh" HeaderTemplate="{StaticResource Toolbar.Refresh}" Classes="path-icon"
 				Padding="0"
-				FontSize="18"
 				Cursor="Hand"
 				ToolTip.Tip="{DynamicResource L.ReloadSymbolTable}"
 				ToolTip.ShowOnDisabled="True" />
@@ -388,32 +382,26 @@
 
 			<MenuItem
 				Command="{Binding StartMonitorCommand}"
-				Header="▶️"
+				Header="Play" HeaderTemplate="{StaticResource Toolbar.Play}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				Padding="0"
-				FontSize="18"
 				ToolTip.Tip="{DynamicResource L.StartMonitoring}"
 				ToolTip.ShowOnDisabled="True"
 				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanStartMonitor}" />
 
 			<MenuItem
 				Command="{Binding StopMonitorCommand}"
-				Header="⏸️"
+				Header="Pause" HeaderTemplate="{StaticResource Toolbar.Pause}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
 				Padding="0"
-				FontSize="18"
 				ToolTip.Tip="{DynamicResource L.StopMonitoring}"
 				ToolTip.ShowOnDisabled="True"
 				IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=CanStopMonitor}" />
 
 			<MenuItem
 				Command="{Binding ToggleAllCurveYAxisAutoScaleCommand}"
-				Header="🔍"
+				Header="FitYAxis" HeaderTemplate="{StaticResource Toolbar.FitYAxis}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.ToggleAutoFitForAllPlots}"
 				ToolTip.ShowOnDisabled="True" />
@@ -444,10 +432,8 @@
 
 			<MenuItem
 				Command="{Binding AddCurveMonitorPanelCommand}"
-				Header="📈"
+				Header="Chart" HeaderTemplate="{StaticResource Toolbar.Chart}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.NewCurveMonitor}"
 				ToolTip.ShowOnDisabled="True"
@@ -455,10 +441,8 @@
 
 			<MenuItem
 				Command="{Binding AddBitsMonitorPanelCommand}"
-				Header="🔢"
+				Header="Bits" HeaderTemplate="{StaticResource Toolbar.Bits}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.NewBitMonitor}"
 				ToolTip.ShowOnDisabled="True"
@@ -466,10 +450,8 @@
 
 			<MenuItem
 				Command="{Binding SaveMonitorDataCommand}"
-				Header="💾"
+				Header="Save" HeaderTemplate="{StaticResource Toolbar.Save}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.SaveRecordedDataAfterStoppingMonitoring}"
 				ToolTip.ShowOnDisabled="True"
@@ -508,30 +490,24 @@
 
 			<MenuItem
 				Command="{Binding DownloadValuesCommand}"
-				Header="⏬"
+				Header="Download" HeaderTemplate="{StaticResource Toolbar.Download}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.DownloadCalibrationValuesToTheDevice}"
 				ToolTip.ShowOnDisabled="True" />
 
 			<MenuItem
 				Command="{Binding UploadValuesCommand}"
-				Header="⏫"
+				Header="Upload" HeaderTemplate="{StaticResource Toolbar.Upload}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.UploadCalibrationValuesFromTheDevice}"
 				ToolTip.ShowOnDisabled="True" />
 
 			<MenuItem
 				Command="{Binding SaveCalibrateParametersCommand}"
-				Header="📝"
+				Header="Write" HeaderTemplate="{StaticResource Toolbar.Write}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.SaveCalibrationValuesToAFile}"
 				ToolTip.ShowOnDisabled="True"
@@ -540,10 +516,8 @@
 			<MenuItem
 				Command="{Binding LoadCalibrateParametersCommand}"
 				CommandParameter="{Binding $parent[Window]}"
-				Header="📄"
+				Header="Read" HeaderTemplate="{StaticResource Toolbar.Read}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.LoadCalibrationValuesFromAFile}"
 				ToolTip.ShowOnDisabled="True"
@@ -586,10 +560,8 @@
 
 			<MenuItem
 				Command="{Binding OpenFaultRecordToolCommand}"
-				Header="💿"
+				Header="Disc" HeaderTemplate="{StaticResource Toolbar.Disc}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.OpenFaultRecorder}"
 				ToolTip.ShowOnDisabled="True"
@@ -598,10 +570,8 @@
 
 			<MenuItem
 				Command="{Binding OpenIapWindowCommand}"
-				Header="⬇️"
+				Header="Install" HeaderTemplate="{StaticResource Toolbar.Install}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.OpenFirmwareUpdate}"
 				ToolTip.ShowOnDisabled="True"
@@ -615,10 +585,8 @@
 
 			<MenuItem
 				Command="{Binding OpenLogViewerCommand}"
-				Header="📋"
+				Header="Clipboard" HeaderTemplate="{StaticResource Toolbar.Clipboard}" Classes="path-icon"
 				Cursor="Hand"
-				FontFamily="Apple Color Emoji, Noto Color Emoji"
-				FontSize="18"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.OpenLogViewer}">
 			</MenuItem>
@@ -677,23 +645,16 @@
 			<!-- 语言图标位于主题图标左侧。 -->
 			<MenuItem
 				DockPanel.Dock="Right"
-				Command="{Binding ToggleThemeCommand}"
+				Classes="path-icon" Command="{Binding ToggleThemeCommand}"
 				Cursor="Hand"
 				Padding="0"
 				ToolTip.Tip="{DynamicResource L.SwitchTheme}">
 				<MenuItem.Header>
-					<TransitioningContentControl Content="{Binding CurrentThemeIcon}">
+					<TransitioningContentControl Content="{Binding IsDarkTheme}" ContentTemplate="{StaticResource Toolbar.Theme}">
 						<!-- 定义过渡效果， 0.3 秒的淡入淡出 -->
 						<TransitioningContentControl.PageTransition>
 							<CrossFade Duration="0:0:0.3"/>
 						</TransitioningContentControl.PageTransition>
-						<TransitioningContentControl.ContentTemplate>
-							<DataTemplate>
-								<TextBlock Text="{Binding}"
-										   FontSize="18"
-										   FontFamily="Apple Color Emoji, Noto Color Emoji"/>
-							</DataTemplate>
-						</TransitioningContentControl.ContentTemplate>
 					</TransitioningContentControl>
 				</MenuItem.Header>
 			</MenuItem>

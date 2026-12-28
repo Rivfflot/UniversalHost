@@ -26,12 +26,12 @@
 	<StackPanel Orientation="Vertical">
 		<!--  顶部菜单栏  -->
 		<Menu Padding="0" Height="25" HorizontalAlignment="Left">
-			<MenuItem Header="🔽" Padding="1" ToolTip.Tip="{DynamicResource L.ChooseColumns}">
+			<MenuItem Header="Options" HeaderTemplate="{StaticResource Toolbar.Options}" Padding="1" ToolTip.Tip="{DynamicResource L.ChooseColumns}">
 				<CheckBox Content="{DynamicResource L.Code}" IsChecked="{Binding IsIdVisible}"/>
 				<CheckBox Content="{DynamicResource L.Name}" IsChecked="{Binding IsNameVisible}"/>
 			</MenuItem>
 			<MenuItem
-			Header="➕"
+			Header="Add" HeaderTemplate="{StaticResource Toolbar.Add}"
 			Padding="1"
 			ToolTip.Tip="{DynamicResource L.AddCommand}"
 			Command="{Binding OpenAddDisplaySymbolWindowCommand}"
@@ -88,8 +88,7 @@
 							Padding="0"
 							MinHeight="0"
 							MinWidth="0"
-							Content="✅"
-							FontFamily="Apple Color Emoji, Noto Color Emoji"
+							Content="Run" ContentTemplate="{StaticResource Toolbar.Run}"
 							HorizontalContentAlignment="Center"
 							ToolTip.Tip="{DynamicResource L.Run}"
 							Command="{Binding  $parent[UserControl].DataContext.ExecuteUserCommandCommand}"

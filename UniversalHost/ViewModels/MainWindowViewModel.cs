@@ -64,12 +64,12 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     [Reactive] private IRootDock _layout;
     [Reactive] private UniversalHost.DockFactory _factory;
     //主题图标
-    [Reactive] private string _currentThemeIcon = "";
+    [Reactive] private bool _isDarkTheme;
     public MainWindowViewModel()
     {
         if (Application.Current is { } app)
         {
-            CurrentThemeIcon = app.ActualThemeVariant == ThemeVariant.Dark ? "🌙" : "🔆";
+            IsDarkTheme = app.ActualThemeVariant == ThemeVariant.Dark;
 
         }
         _factory = new DockFactory();
@@ -684,12 +684,12 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         {
             if (app.ActualThemeVariant == ThemeVariant.Dark)
             {
-                CurrentThemeIcon = "🔆";//🔆🌙
+                IsDarkTheme = false;
                 app.RequestedThemeVariant = ThemeVariant.Light;
             }
             else
             {
-                CurrentThemeIcon = "🌙";
+                IsDarkTheme = true;
                 app.RequestedThemeVariant = ThemeVariant.Dark;
             }
         }

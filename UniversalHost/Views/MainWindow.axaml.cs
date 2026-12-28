@@ -50,10 +50,10 @@ namespace UniversalHost.Views
             // 调试菜单在代码中创建，避免 Release XAML 引用已被条件编译移除的命令。
             var randomDataMenuItem = new MenuItem
             {
-                Header = "🔢",
+                Header = "Bits",
+                HeaderTemplate = (Avalonia.Controls.Templates.IDataTemplate)Application.Current!.FindResource("Toolbar.Bits")!,
+                Classes = { "path-icon" },
                 Cursor = new Cursor(StandardCursorType.Hand),
-                FontFamily = new FontFamily("Apple Color Emoji, Noto Color Emoji"),
-                FontSize = 18,
                 Padding = new Thickness(0)
             };
             DockPanel.SetDock(randomDataMenuItem, Avalonia.Controls.Dock.Right);
