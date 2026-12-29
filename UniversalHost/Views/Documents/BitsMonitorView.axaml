@@ -3,7 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:UniversalHost.ViewModels.Documents"
-             xmlns:models="using:UniversalHost.Models"
+             xmlns:models="using:UniversalHost.Models.Symbols"
              xmlns:controls="using:UniversalHost.Views.Controls"
              x:Class="UniversalHost.Views.Documents.BitsMonitorView"
              x:DataType="vm:BitsMonitorViewModel"

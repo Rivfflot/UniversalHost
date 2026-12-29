@@ -2,11 +2,11 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.Symbols;
 
-public abstract class MonitorSymbolRuntime(UserSymbolInfo symbol) : SymbolRuntime(symbol)
+public abstract class MonitorSymbolRuntime(MonitorSymbolInfo symbol) : SymbolRuntime<MonitorSymbolInfo>(symbol)
 {
     /// <summary>供采样历史查询、CSV 导出和绘图共用。</summary>
     public abstract SampleHistoryBuffer SampleHistory { get; }
@@ -23,7 +23,7 @@ public abstract class MonitorSymbolRuntime(UserSymbolInfo symbol) : SymbolRuntim
     public abstract void AddRandomData();
 
     // ================= 工厂方法：动态创建强类型实例 =================
-    public static MonitorSymbolRuntime CreateSymbolRuntime(UserSymbolInfo symbol, int maxSaveLen)
+    public static MonitorSymbolRuntime CreateSymbolRuntime(MonitorSymbolInfo symbol, int maxSaveLen)
     {
         return symbol.DataType switch
         {
@@ -50,7 +50,7 @@ public sealed class MonitorSymbolRuntime<T> : MonitorSymbolRuntime where T : str
     private readonly SampleHistoryBuffer<T> _sampleHistory;
     public override SampleHistoryBuffer SampleHistory => _sampleHistory;
 
-    public MonitorSymbolRuntime(UserSymbolInfo symbol, int maxSaveLen)
+    public MonitorSymbolRuntime(MonitorSymbolInfo symbol, int maxSaveLen)
                                      : base(symbol)
     {
         _sampleHistory = new SampleHistoryBuffer<T>(maxSaveLen);
@@ -59,25 +59,6 @@ public sealed class MonitorSymbolRuntime<T> : MonitorSymbolRuntime where T : str
     public override string? FormatHistoryValue(int index) =>
         (uint)index < (uint)_sampleHistory.Count ? _sampleHistory.GetChronologicalValue(index).ToString() : null;
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static double ConvertToDouble(T value)
-    {
-        return value switch
-        {
-            bool bl => bl ? 1.0 : 0.0,
-            byte b => b,
-            sbyte sb => sb,
-            short s => s,
-            ushort us => us,
-            int i => i,
-            uint ui => ui,
-            float f => f,
-            long lo => lo,
-            ulong ulo => ulo,
-            double d => d,
-            _ => Convert.ToDouble(value)
-        };
-    }
     /// <summary>
     /// 支持端序转换的数据解析
     /// </summary>

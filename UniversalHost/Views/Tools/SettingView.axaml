@@ -2,7 +2,7 @@
 	x:Class="UniversalHost.Views.Tools.SettingView"
 	xmlns="https://github.com/avaloniaui"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-	xmlns:models="using:UniversalHost.Models"
+	xmlns:models="using:UniversalHost.Models.Symbols"
 	xmlns:vm="using:UniversalHost.ViewModels.Tools"
 	xmlns:mcp="using:UniversalHost.Services.Mcp"
 	xmlns:config="using:UniversalHost.Models.ProjectConfiguration"
@@ -822,7 +822,7 @@
 											</DataGridTemplateColumn>
 											<DataGridTemplateColumn Header="{DynamicResource L.Channel}" Width="84">
 												<DataGridTemplateColumn.CellTemplate>
-													<DataTemplate x:DataType="models:UserSymbolInfo">
+													<DataTemplate x:DataType="models:MonitorSymbolInfo">
 														<views:MonitorChannelNumber HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource L.Channel}"
 																Minimum="0" Maximum="65535" ParsingNumberStyle="Integer"
 																AllowSpin="False" ShowButtonSpinner="False"
@@ -849,7 +849,7 @@
 												</MultiBinding>
 											</ContentControl.IsVisible>
 											<ContentControl.ContentTemplate>
-												<DataTemplate x:DataType="models:UserSymbolInfo">
+												<DataTemplate x:DataType="models:MonitorSymbolInfo">
 													<Border Padding="12" Margin="0,8,0,0" HorizontalAlignment="Left" CornerRadius="4"
 															Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
 														<StackPanel Spacing="8">
@@ -1026,7 +1026,7 @@
 												</MultiBinding>
 											</ContentControl.IsVisible>
 											<ContentControl.ContentTemplate>
-												<DataTemplate x:DataType="models:UserSymbolInfo">
+												<DataTemplate x:DataType="models:CalibrateSymbolInfo">
 													<Border Padding="12" Margin="0,8,0,0" HorizontalAlignment="Left" CornerRadius="4"
 															Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
 														<StackPanel Spacing="8">

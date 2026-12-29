@@ -63,9 +63,9 @@ public static class AppSettingsReactiveObjectExtensions
             yield break;
         }
 
-        if (obj is ISourceCache<UserSymbolInfo, Guid> symbols)
+        if (obj is CalibrateConfig calibration)
         {
-            yield return ObserveCache(symbols);
+            yield return ObserveCache(calibration.CalibratedSymbols);
             yield break;
         }
 
@@ -81,7 +81,6 @@ public static class AppSettingsReactiveObjectExtensions
             var type = prop.PropertyType;
             if (!typeof(ReactiveObject).IsAssignableFrom(type) &&
                 !typeof(ISourceList<string>).IsAssignableFrom(type) &&
-                !typeof(ISourceCache<UserSymbolInfo, Guid>).IsAssignableFrom(type) &&
                 !typeof(ISourceCache<UserCommand, byte>).IsAssignableFrom(type))
                 continue;
             if (!prop.CanRead || prop.GetIndexParameters().Length != 0)

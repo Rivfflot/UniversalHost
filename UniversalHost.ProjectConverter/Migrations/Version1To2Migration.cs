@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using UniversalHost.Models;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
 namespace UniversalHost.ProjectConverter.Migrations;
 

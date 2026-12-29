@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Services.Communication;
 using UniversalHost.Services.Logging;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
 namespace UniversalHost.Services;
 

@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace UniversalHost.Symbols;
+namespace UniversalHost.FirmwareSymbols;
 
 internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = default)
 {

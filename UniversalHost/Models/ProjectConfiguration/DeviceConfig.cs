@@ -5,7 +5,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
 using UniversalHost.Services;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
+using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Models.ProjectConfiguration;
 

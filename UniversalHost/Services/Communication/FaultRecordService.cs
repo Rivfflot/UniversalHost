@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Services.ProjectFiles;
+using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Services.Communication;
 

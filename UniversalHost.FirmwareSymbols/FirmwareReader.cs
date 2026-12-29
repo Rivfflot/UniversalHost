@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 
-namespace UniversalHost.Symbols;
+namespace UniversalHost.FirmwareSymbols;
 
 internal sealed class FirmwareReader(byte[] data, CancellationToken token)
 {

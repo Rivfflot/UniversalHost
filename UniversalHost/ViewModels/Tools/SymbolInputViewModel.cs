@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
 using UniversalHost.Services.Localization;

@@ -256,7 +256,8 @@ public static class Strings
     public static string MissingTypeSnapshotUpdateFirmwareSymbols => Get(nameof(MissingTypeSnapshotUpdateFirmwareSymbols));
     public static string MissingValidLimits(object? arg0) => string.Format(Get(nameof(MissingValidLimits)), arg0);
     public static string MonitoredVariableNotFound(object? arg0) => string.Format(Get(nameof(MonitoredVariableNotFound)), arg0);
-    public static string MonitoredVariableReferencesMissingChannel(object? arg0, object? arg1, object? arg2) => string.Format(Get(nameof(MonitoredVariableReferencesMissingChannel)), arg0, arg1, arg2);
+    public static string ChannelAssignmentsReset => Get(nameof(ChannelAssignmentsReset));
+    public static string MissingChannelFallback(int count) => string.Format(Get(nameof(MissingChannelFallback)), count);
     public static string MonitoredVariablesCleared => Get(nameof(MonitoredVariablesCleared));
     public static string Monitoring => Get(nameof(Monitoring));
     public static string MonitoringSettings => Get(nameof(MonitoringSettings));

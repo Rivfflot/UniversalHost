@@ -4,10 +4,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
 namespace UniversalHost.Services;
 
@@ -113,8 +113,10 @@ public static partial class SymbolSelectionService
         if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException(Strings.WaitForFirmware);
         var settings = ProjectSaveService.Instance.Settings;
         if (!settings.DeviceConfig.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException(Strings.SymbolSnapshotChangedSelectTheVariable);
-        var access = CreateAccess(settings.DeviceConfig, row);
-        var otherSymbols = calibrate
+        UserSymbolInfo access = calibrate
+            ? CreateAccess<CalibrateSymbolInfo>(settings.DeviceConfig, row)
+            : CreateAccess<MonitorSymbolInfo>(settings.DeviceConfig, row);
+        IEnumerable<UserSymbolInfo> otherSymbols = calibrate
             ? settings.MonitorConfig.MonitoredSymbols.Items
             : settings.CalibrateConfig.CalibratedSymbols.Items;
         // 按来源、根符号和访问位置判断同一变量，不受别名、数据类型或监控勾选状态影响。
@@ -129,12 +131,13 @@ public static partial class SymbolSelectionService
             string targetList = calibrate ? Strings.Calibration : Strings.Monitoring;
             throw new InvalidOperationException(Strings.VariableListConflict(access.SourceFileName, access.Name, existingList, targetList, existingList));
         }
-        if (calibrate) settings.CalibrateConfig.CalibratedSymbols.AddOrUpdate(access);
-        else MonitoringConfiguration.AddVariable(access);
+        if (access is MonitorSymbolInfo monitor) MonitoringConfiguration.AddVariable(monitor);
+        else settings.CalibrateConfig.CalibratedSymbols.AddOrUpdate((CalibrateSymbolInfo)access);
         return access;
     }
 
-    public static UserSymbolInfo CreateAccess(DeviceConfig device, SymbolTableEntry row)
+    private static TSymbol CreateAccess<TSymbol>(DeviceConfig device, SymbolTableEntry row)
+        where TSymbol : UserSymbolInfo, new()
     {
         // 只创建独立访问项，不修改已有变量或设备采集布局；调用方负责列表修改限制。
         if (!row.CanAdd) throw new InvalidOperationException(Strings.UnsupportedMember);
@@ -148,12 +151,12 @@ public static partial class SymbolSelectionService
             var scalar = AccessPathResolver.Resolve(image, definition, path);
             if (scalar.Status == AccessStatus.Verified)
             {
-                var automatic = FirmwareSymbolService.CreateAccess(device, row.Root, path, false);
+                var automatic = FirmwareSymbolService.CreateAccess<TSymbol>(device, row.Root, path, false);
                 automatic.InputKind = Indices().IsMatch(path) ? SymbolInputKind.ArrayIndex : SymbolInputKind.Offset;
                 return automatic;
             }
         }
-        var manual = FirmwareSymbolService.CreateAccess(device, row.Root, "", true);
+        var manual = FirmwareSymbolService.CreateAccess<TSymbol>(device, row.Root, "", true);
         manual.MemberPath = path;
         manual.Name = row.Root.Name + path;
         manual.Offset = checked((uint)((row.Address ?? row.Root.Address) - row.Root.Address));

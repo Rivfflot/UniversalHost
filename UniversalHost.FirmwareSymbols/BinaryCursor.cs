@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace UniversalHost.Symbols;
+namespace UniversalHost.FirmwareSymbols;
 
 internal ref struct BinaryCursor(ReadOnlySpan<byte> source, bool little)
 {

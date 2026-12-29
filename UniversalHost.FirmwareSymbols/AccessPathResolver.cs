@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace UniversalHost.Symbols;
+namespace UniversalHost.FirmwareSymbols;
 
 public static partial class AccessPathResolver
 {

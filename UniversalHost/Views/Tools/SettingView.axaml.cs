@@ -9,7 +9,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Services;
 using UniversalHost.Services.Mcp;
 using UniversalHost.ViewModels.Tools;
@@ -21,7 +21,7 @@ public partial class SettingView : UserControl
 {
     private void MonitorChannelNumberCommitted(object? sender, EventArgs e)
     {
-        if (sender is not MonitorChannelNumber { DataContext: UserSymbolInfo symbol } editor)
+        if (sender is not MonitorChannelNumber { DataContext: MonitorSymbolInfo symbol } editor)
             return;
 
         if (editor.IsEffectivelyEnabled)
@@ -85,10 +85,13 @@ public partial class SettingView : UserControl
                 return;
             }
 
-            var symbols = grid.SelectedItems.Cast<UserSymbolInfo>().ToArray();
-            if (e.Key == Key.Space) vm.ToggleMonitorSymbols(symbols);
-            else if (monitor) vm.RemoveMonitorSymbols(symbols);
-            else vm.RemoveCalibrateSymbols(symbols);
+            if (monitor)
+            {
+                var symbols = grid.SelectedItems.Cast<MonitorSymbolInfo>().ToArray();
+                if (e.Key == Key.Space) vm.ToggleMonitorSymbols(symbols);
+                else vm.RemoveMonitorSymbols(symbols);
+            }
+            else vm.RemoveCalibrateSymbols(grid.SelectedItems.Cast<CalibrateSymbolInfo>().ToArray());
         }, RoutingStrategies.Tunnel);
     }
 

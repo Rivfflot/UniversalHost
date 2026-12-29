@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.ProjectFiles;
 

@@ -1,4 +1,4 @@
-namespace UniversalHost.Symbols;
+namespace UniversalHost.FirmwareSymbols;
 
 // Numeric values are persisted in project files; keep their existing meanings.
 public enum ScalarType

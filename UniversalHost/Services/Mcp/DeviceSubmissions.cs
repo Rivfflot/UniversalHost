@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication;
 using UniversalHost.Services.Logging;

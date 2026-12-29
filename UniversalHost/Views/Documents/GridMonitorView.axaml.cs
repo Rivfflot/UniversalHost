@@ -4,7 +4,7 @@ using Avalonia.VisualTree;
 using DynamicData;
 using System.Linq;
 using System.Reactive.Linq;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.ViewModels.Documents;
 
 namespace UniversalHost.Views.Documents;

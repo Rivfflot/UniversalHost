@@ -4,15 +4,15 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.Symbols;
 
 public enum CalibrationStep { Subtract, Add, Divide, Multiply }
 
-public abstract class CalibrateSymbolRuntime : SymbolRuntime
+public abstract class CalibrateSymbolRuntime : SymbolRuntime<CalibrateSymbolInfo>
 {
-    protected CalibrateSymbolRuntime(UserSymbolInfo symbol) : base(symbol) { }
+    protected CalibrateSymbolRuntime(CalibrateSymbolInfo symbol) : base(symbol) { }
 
     private bool _isBusy;
     public bool IsBusy
@@ -70,7 +70,7 @@ public abstract class CalibrateSymbolRuntime : SymbolRuntime
     public abstract string ValueToStringWithoutUpdate();
     public abstract bool TryCalculateStep(CalibrationStep operation, out string candidate, [NotNullWhen(false)] out string? error);
 
-    public static CalibrateSymbolRuntime CreateSymbolRuntime(UserSymbolInfo symbol)
+    public static CalibrateSymbolRuntime CreateSymbolRuntime(CalibrateSymbolInfo symbol)
     {
         return symbol.DataType switch
         {
@@ -90,7 +90,7 @@ public abstract class CalibrateSymbolRuntime : SymbolRuntime
     }
 }
 
-public sealed class CalibrateSymbolRuntime<T>(UserSymbolInfo symbol) : CalibrateSymbolRuntime(symbol) where T : struct, IParsable<T>
+public sealed class CalibrateSymbolRuntime<T>(CalibrateSymbolInfo symbol) : CalibrateSymbolRuntime(symbol) where T : struct, IParsable<T>
 {
     public T Value { get; private set; }
 

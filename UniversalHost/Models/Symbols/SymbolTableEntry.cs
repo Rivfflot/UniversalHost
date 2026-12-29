@@ -1,4 +1,4 @@
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.Symbols;
 
 /// <summary>Symbol-table presentation only; saved identities always refer to Root.</summary>
 public sealed record SymbolTableEntry(SymbolInfo Root, string Path, string Name, string TypeName,

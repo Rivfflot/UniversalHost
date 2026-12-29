@@ -1,4 +1,4 @@
-﻿using Avalonia.Data.Converters;
+using Avalonia.Data.Converters;
 using DynamicData;
 using DynamicData.Binding;
 using ReactiveUI;
@@ -14,7 +14,7 @@ using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
 using UniversalHost.Services.ProjectFiles;
@@ -65,12 +65,12 @@ public partial class SelectWindowViewModel : ReactiveObject, IDisposable
     [Reactive] private MonitorChannelRow[] _monitorChannelFilters = [];
     [Reactive] private MonitorChannelRow? _selectedMonitorChannel;
     [Reactive] private string _monitorSymbolSearchText = string.Empty;
-    private readonly ReadOnlyObservableCollection<UserSymbolInfo> _filteredMonitorSymbols;
-    public ReadOnlyObservableCollection<UserSymbolInfo> FilteredMonitorSymbols => _filteredMonitorSymbols;
+    private readonly ReadOnlyObservableCollection<MonitorSymbolInfo> _filteredMonitorSymbols;
+    public ReadOnlyObservableCollection<MonitorSymbolInfo> FilteredMonitorSymbols => _filteredMonitorSymbols;
     // 标定变量表
     [Reactive] private string _calibrateSymbolSearchText = string.Empty;
-    private readonly ReadOnlyObservableCollection<UserSymbolInfo> _filteredCalibrateSymbols;
-    public ReadOnlyObservableCollection<UserSymbolInfo> FilteredCalibrateSymbols => _filteredCalibrateSymbols;
+    private readonly ReadOnlyObservableCollection<CalibrateSymbolInfo> _filteredCalibrateSymbols;
+    public ReadOnlyObservableCollection<CalibrateSymbolInfo> FilteredCalibrateSymbols => _filteredCalibrateSymbols;
     //用户指令列表
     [Reactive] private string _userCommandSearchText = string.Empty;
     private readonly ReadOnlyObservableCollection<UserCommand> _filteredUserCommands;

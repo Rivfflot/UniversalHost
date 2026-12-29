@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.ViewModels.Tools;
 
 namespace UniversalHost.Views.Tools;

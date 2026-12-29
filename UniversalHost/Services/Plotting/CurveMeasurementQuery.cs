@@ -1,5 +1,5 @@
 using System;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Services.Plotting;
 

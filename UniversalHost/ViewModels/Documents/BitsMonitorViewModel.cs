@@ -1,4 +1,4 @@
-﻿using Avalonia.Media;
+using Avalonia.Media;
 using DynamicData;
 using DynamicData.Kernel;
 using ReactiveUI;
@@ -13,7 +13,7 @@ using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Services;
 using UniversalHost.ViewModels.Windows;
 
@@ -49,7 +49,7 @@ public partial class BitsMonitorLayout : ReactiveObject
     public partial class BitsMonitorSymbol : ReactiveObject
     {
         public Guid Id { get; init; } = Guid.NewGuid();
-        [JsonIgnore] public MonitorSymbolRuntime Runtime { get; } = new MonitorSymbolRuntime<byte>(new UserSymbolInfo(), 1);
+        [JsonIgnore] public MonitorSymbolRuntime Runtime { get; } = new MonitorSymbolRuntime<byte>(new MonitorSymbolInfo(), 1);
 
         [JsonIgnore] public ObservableCollection<BitStyle> Bits { get; } = [];
         [Reactive] private bool _isExpanded = true;

@@ -9,7 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.Communication;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication.Serial;
@@ -441,7 +441,7 @@ public class XcpClient : IAsyncDisposable
     /// <returns></returns>
     public async Task UploadSymbol(CalibrateSymbolRuntime symbolRuntime)
     {
-        CalibrationPreflight.ValidateAccess(ProjectSaveService.Instance.Settings.DeviceConfig, symbolRuntime,
+        SymbolAccessValidator.ValidateAccess(ProjectSaveService.Instance.Settings.DeviceConfig, symbolRuntime,
             CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian);
         Span<byte> buffer = stackalloc byte[8];
 
@@ -557,7 +557,7 @@ public class XcpClient : IAsyncDisposable
             var layouts = await Task.Run(() =>
             {
                 var result = XcpDaqLayout.Create(runtimes, connection, runtime =>
-                    CalibrationPreflight.ValidateAccess(_deviceConfig, runtime, (int)connection.Granularity, connection.IsLittleEndian));
+                    SymbolAccessValidator.ValidateAccess(_deviceConfig, runtime, (int)connection.Granularity, connection.IsLittleEndian));
                 foreach (var runtime in runtimes)
                 {
                     _cts.Token.ThrowIfCancellationRequested();

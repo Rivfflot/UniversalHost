@@ -5,9 +5,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
 using System.Threading;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.Symbols;
 
 public enum SymbolInputKind { Offset, ArrayIndex }
 
@@ -59,7 +59,7 @@ public partial class SymbolInfo : ReactiveObject
 /// <summary>
 /// 在SymbolInfo的基础上增加了用户可自定义的信息
 /// </summary>
-public partial class UserSymbolInfo : SymbolInfo
+public abstract partial class UserSymbolInfo : SymbolInfo
 {
     internal static bool AffectsLayout(string? propertyName) => propertyName is
         nameof(DataType) or nameof(Address) or nameof(Offset) or nameof(Mode) or nameof(Access) or
@@ -82,10 +82,32 @@ public partial class UserSymbolInfo : SymbolInfo
         : checked(Address + Offset);
     [Reactive] private AccessMode _mode = AccessMode.Manual;
     [Reactive] private string _memberPath = string.Empty;
-    [Reactive] private TargetInfo _target = new();
+    private TargetInfo _target = new();
+    public TargetInfo Target
+    {
+        get => _target;
+        set
+        {
+            if (_target == value) return;
+            this.RaiseAndSetIfChanged(ref _target, value);
+            NotifyWidthChanged();
+        }
+    }
+
     [Reactive] private SymbolInputKind _inputKind;
     // One snapshot holds resolved address, bounds, scalar type and storage width.
-    [Reactive] private AccessResolution? _access;
+    private AccessResolution? _access;
+    public AccessResolution? Access
+    {
+        get => _access;
+        set
+        {
+            if (_access == value) return;
+            this.RaiseAndSetIfChanged(ref _access, value);
+            NotifyWidthChanged();
+        }
+    }
+
     [JsonIgnore]
     public int StorageBits => Access is { StorageBits: 8 or 16 or 32 or 64 } access && access.Scalar == DataType
         ? access.StorageBits : DataType switch
@@ -113,17 +135,23 @@ public partial class UserSymbolInfo : SymbolInfo
     {
         this.RaisePropertyChanged(nameof(CanEditType));
         this.RaisePropertyChanged(nameof(ActualAddressHex));
-        this.RaisePropertyChanged(nameof(StorageBits));
     }
-    //用于标定变量限制的最大值/最小值。监控变量不需要。
-    [Reactive] private double? _maxValue;
-    [Reactive] private double? _minValue;
 
-    [Reactive] private string _additiveStep = "1";
-    [Reactive] private string _multiplicativeStep = "2";
+    private void NotifyWidthChanged()
+    {
+        this.RaisePropertyChanged(nameof(StorageBits));
+        this.RaisePropertyChanged(nameof(ValueWidth));
+    }
+    [JsonIgnore]
+    public byte ValueWidth => DataType switch
+    {
+        ScalarType.Boolean => (byte)(StorageBits / 8),
+        ScalarType.Int16 or ScalarType.Uint16 => 2,
+        ScalarType.Int32 or ScalarType.Uint32 or ScalarType.Float32 => 4,
+        ScalarType.Int64 or ScalarType.Uint64 or ScalarType.Float64 => 8,
+        _ => 1
+    };
 
-    [Reactive] private bool _isMonitored = false;
-    [Reactive] private ushort _channelId;
     [Reactive] private string _alias = string.Empty;
     [Reactive] private string _unit = string.Empty;
     [Reactive] private string _description = string.Empty;
@@ -133,7 +161,9 @@ public partial class UserSymbolInfo : SymbolInfo
         get => _dataType;
         set
         {
+            if (_dataType == value) return;
             this.RaiseAndSetIfChanged(ref _dataType, value);
+            NotifyWidthChanged();
             this.RaisePropertyChanged(nameof(CanDisplayHex));
             this.RaisePropertyChanged(nameof(IsDisplayingHex));
         }

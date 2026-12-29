@@ -2,7 +2,8 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Text;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
+using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Models;
 
@@ -57,7 +58,7 @@ internal class FaultRecord
             _ => throw new ArgumentOutOfRangeException(nameof(dataType)),
         };
 
-        UserSymbolInfo userSymbolInfo = new()
+        MonitorSymbolInfo userSymbolInfo = new()
         {
             Name = Encoding.ASCII.GetString(name),
             DataType = symbolDataType

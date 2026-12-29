@@ -6,12 +6,12 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using UniversalHost.Local;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication;
 using UniversalHost.Services.Logging;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 using UniversalHost.ViewModels;
 using UniversalHost.ViewModels.Tools;
 
@@ -71,11 +71,15 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                     if (calibration) throw new ArgumentException("Channel filtering is available only for monitoring variables.");
                     MonitoringConfiguration.GetChannel(channelId.Value);
                 }
-                var variables = calibration ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
-                return variables.Items.Where(MonitoringConfiguration.VariableFilter(channelId, args.Optional("query")))
-                    .Select(s => new { s.Id, s.Name, s.SourceKey, s.RootName, s.MemberPath,
-                        s.ActualAddressHex, s.Alias, s.Offset, s.MinValue, s.MaxValue, s.BitAliasesStorage,
-                        type = s.DataType.ToString(), s.IsMonitored, channelId = calibration ? (ushort?)null : s.ChannelId }).ToArray();
+                var query = args.Optional("query");
+                IEnumerable<UserSymbolInfo> variables = calibration
+                    ? Settings.CalibrateConfig.CalibratedSymbols.Items.Where(UserSymbolInfo.CreateUserSymbolInfoSearchFilter(query))
+                    : Settings.MonitorConfig.MonitoredSymbols.Items.Where(MonitoringConfiguration.VariableFilter(channelId, query));
+                return variables.Select(s => new { s.Id, s.Name, s.SourceKey, s.RootName, s.MemberPath,
+                    s.ActualAddressHex, s.Alias, s.Offset, MinValue = (s as CalibrateSymbolInfo)?.MinValue,
+                    MaxValue = (s as CalibrateSymbolInfo)?.MaxValue, s.BitAliasesStorage,
+                    type = s.DataType.ToString(), IsMonitored = s is MonitorSymbolInfo { IsMonitored: true },
+                    channelId = (s as MonitorSymbolInfo)?.ChannelId }).ToArray();
             case "monitor_collect":
                 MonitoringConfiguration.SetEnabled([MonitoringConfiguration.GetVariable(args.Id())], args.Flag("enabled"));
                 break;

@@ -11,11 +11,11 @@ using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Services;
 using UniversalHost.Services.Communication;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 using UniversalHost.ViewModels.Windows;
 
 namespace UniversalHost.ViewModels.Documents;

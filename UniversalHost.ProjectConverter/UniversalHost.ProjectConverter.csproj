@@ -7,6 +7,6 @@
   <Import Project="../build/Versions.props" />
   <ItemGroup>
     <ProjectReference Include="../UniversalHost.Localization/UniversalHost.Localization.csproj" />
-    <ProjectReference Include="../UniversalHost.Symbols/UniversalHost.Symbols.csproj" />
+    <ProjectReference Include="../UniversalHost.FirmwareSymbols/UniversalHost.FirmwareSymbols.csproj" />
   </ItemGroup>
 </Project>

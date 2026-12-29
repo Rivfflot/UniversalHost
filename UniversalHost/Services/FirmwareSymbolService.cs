@@ -5,10 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
 namespace UniversalHost.Services;
 
@@ -43,10 +43,11 @@ public static class FirmwareSymbolService
         }
     }
 
-    public static UserSymbolInfo CreateAccess(DeviceConfig device, SymbolInfo root, string path, bool manual)
+    public static TSymbol CreateAccess<TSymbol>(DeviceConfig device, SymbolInfo root, string path, bool manual)
+        where TSymbol : UserSymbolInfo, new()
     {
         // 新建访问项不影响已有变量，允许在监控期间创建标定变量。
-        var user = new UserSymbolInfo
+        var user = new TSymbol
         {
             Name = root.Name,
             SourceFileName = root.SourceFileName,

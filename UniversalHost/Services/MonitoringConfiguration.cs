@@ -6,6 +6,7 @@ using UniversalHost.Models;
 using UniversalHost.Models.Communication;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.ProjectFiles;
+using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Services;
 
@@ -97,7 +98,7 @@ internal static class MonitoringConfiguration
         return moved.ToArray();
     }
 
-    internal static UserSymbolInfo GetVariable(Guid id)
+    internal static MonitorSymbolInfo GetVariable(Guid id)
     {
         var symbol = Current.MonitoredSymbols.Lookup(id);
         return symbol.HasValue ? symbol.Value : throw new ArgumentException(Strings.MonitoredVariableNotFound(id));
@@ -106,21 +107,21 @@ internal static class MonitoringConfiguration
     internal static void Assign(Guid id, int channelId) =>
         Edit(() => GetVariable(id).ChannelId = GetChannel(channelId).ChannelId);
 
-    internal static void SetEnabled(IEnumerable<UserSymbolInfo> symbols, bool enabled) =>
+    internal static void SetEnabled(IEnumerable<MonitorSymbolInfo> symbols, bool enabled) =>
         Edit(() =>
         {
             foreach (var symbol in symbols)
                 symbol.IsMonitored = enabled;
         });
 
-    internal static void AddVariable(UserSymbolInfo symbol) => Edit(() =>
+    internal static void AddVariable(MonitorSymbolInfo symbol) => Edit(() =>
     {
         symbol.ChannelId = 0;
         symbol.IsMonitored = true;
         Current.MonitoredSymbols.AddOrUpdate(symbol);
     });
 
-    internal static Func<UserSymbolInfo, bool> VariableFilter(int? channelId, string? query)
+    internal static Func<MonitorSymbolInfo, bool> VariableFilter(int? channelId, string? query)
     {
         var search = UserSymbolInfo.CreateUserSymbolInfoSearchFilter(query);
         return symbol => (channelId == null || symbol.ChannelId == channelId) && search(symbol);
@@ -132,6 +133,6 @@ internal static class MonitoringConfiguration
         bool serial = settings.DeviceConfig.Mode == CommunicationMode.Serial;
         return settings.MonitorConfig.MonitoredSymbols.Items.Where(symbol => symbol.IsMonitored)
             .GroupBy(symbol => symbol.ChannelId).ToDictionary(group => group.Key,
-                group => XcpDaqLayout.Measure(group.Select(SymbolRuntime.GetValueWidth), serial));
+                group => XcpDaqLayout.Measure(group.Select(symbol => symbol.ValueWidth), serial));
     }
 }

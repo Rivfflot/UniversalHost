@@ -1,7 +1,8 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.Symbols;
 
 /// <summary>
 /// 采样历史环形缓冲区。曲线索引从最新到最旧排列，范围查询使用物理索引，
@@ -217,7 +218,7 @@ public abstract class SampleHistoryBuffer
 internal sealed class SampleHistoryBuffer<T>(int capacity) : SampleHistoryBuffer(capacity) where T : struct
 {
     private T[] _samples = [];
-    protected override double ReadPhysical(int index) => MonitorSymbolRuntime<T>.ConvertToDouble(_samples[index]);
+    protected override double ReadPhysical(int index) => SampleValue<T>.ConvertToDouble(_samples[index]);
 
     internal override void PrepareStorage()
     {
@@ -232,7 +233,7 @@ internal sealed class SampleHistoryBuffer<T>(int capacity) : SampleHistoryBuffer
         int index = WriteIndex;
         double previous = ReadPhysical(index);
         _samples[index] = sample;
-        CompleteWrite(index, previous, MonitorSymbolRuntime<T>.ConvertToDouble(sample));
+        CompleteWrite(index, previous, SampleValue<T>.ConvertToDouble(sample));
     }
 
     public T GetChronologicalValue(int index)
@@ -241,6 +242,29 @@ internal sealed class SampleHistoryBuffer<T>(int capacity) : SampleHistoryBuffer
         int first = Count == Capacity ? WriteIndex : 0;
         int untilWrap = Capacity - first;
         return _samples[index < untilWrap ? first + index : index - untilWrap];
+    }
+}
+
+internal static class SampleValue<T> where T : struct
+{
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double ConvertToDouble(T value)
+    {
+        return value switch
+        {
+            bool bl => bl ? 1.0 : 0.0,
+            byte b => b,
+            sbyte sb => sb,
+            short s => s,
+            ushort us => us,
+            int i => i,
+            uint ui => ui,
+            float f => f,
+            long lo => lo,
+            ulong ulo => ulo,
+            double d => d,
+            _ => Convert.ToDouble(value)
+        };
     }
 }
 

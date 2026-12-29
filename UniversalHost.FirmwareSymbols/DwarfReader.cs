@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace UniversalHost.Symbols;
+namespace UniversalHost.FirmwareSymbols;
 
 // Only materialize entries and attributes consumed by DwarfModelBuilder.
 // Offsets stay relative to the original section, including the unit length field.

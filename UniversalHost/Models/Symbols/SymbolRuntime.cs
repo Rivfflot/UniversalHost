@@ -3,13 +3,13 @@ using System;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
-namespace UniversalHost.Models;
+namespace UniversalHost.Models.Symbols;
 
-public abstract class SymbolRuntime : ReactiveObject
+public abstract class SymbolRuntime<TSymbol> : ReactiveObject where TSymbol : UserSymbolInfo
 {
-    public UserSymbolInfo Symbol { get; init; }
+    public TSymbol Symbol { get; }
     private readonly record struct LayoutKey(ScalarType Type, int StorageBits, uint Address, uint Offset,
         AccessMode Mode, AccessResolution? Access, string MemberPath, int AddressUnitBits, string? LinkageName);
     private readonly LayoutKey _layoutKey;
@@ -26,19 +26,11 @@ public abstract class SymbolRuntime : ReactiveObject
     }
 
     public byte ValueSizeInBytes { get; }
-    internal static byte GetValueWidth(UserSymbolInfo symbol) => symbol.DataType switch
-    {
-        ScalarType.Boolean => (byte)(symbol.StorageBits / 8),
-        ScalarType.Int16 or ScalarType.Uint16 => 2,
-        ScalarType.Int32 or ScalarType.Uint32 or ScalarType.Float32 => 4,
-        ScalarType.Int64 or ScalarType.Uint64 or ScalarType.Float64 => 8,
-        _ => 1
-    };
 
-    protected SymbolRuntime(UserSymbolInfo symbol)
+    protected SymbolRuntime(TSymbol symbol)
     {
         Symbol = symbol;
-        ValueSizeInBytes = GetValueWidth(symbol);
+        ValueSizeInBytes = symbol.ValueWidth;
         _layoutKey = GetLayoutKey(symbol);
     }
     public abstract bool UpdateValueFromBytes(ReadOnlySpan<byte> data, bool isLittleEndian);

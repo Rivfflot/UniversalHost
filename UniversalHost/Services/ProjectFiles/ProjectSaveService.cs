@@ -21,6 +21,7 @@ using UniversalHost.Models;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Logging;
 using UniversalHost.Services.Mcp;
+using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Services.ProjectFiles;
 
@@ -264,7 +265,8 @@ public class ProjectSaveService : ReactiveObject
         return snapshot;
     }
 
-    internal sealed record LoadedProject(ProjectSettings Settings, DockableRegistry.ContextSaveClass? Context, IRootDock? Layout);
+    internal sealed record LoadedProject(ProjectSettings Settings, DockableRegistry.ContextSaveClass? Context, IRootDock? Layout,
+        int ResetChannelCount = 0);
 
     internal static Task<(LoadedProject Project, ProjectConversionResult? Conversion)> ReadProjectAsync(string path) =>
         Task.Run<(LoadedProject, ProjectConversionResult?)>(async () =>
@@ -303,7 +305,7 @@ public class ProjectSaveService : ReactiveObject
             ?? throw new InvalidDataException(Strings.CannotReadSettings);
         if (settings.MonitorConfig == null)
             throw new InvalidDataException(Strings.MonitoringSettingsMissing);
-        settings.MonitorConfig.ValidateChannels();
+        var resetChannelCount = settings.MonitorConfig.ResetMissingChannelAssignments();
         var context = ReadJsonEntry<DockableRegistry.ContextSaveClass>(archive.GetEntry(ContextEntryName));
 
         IRootDock? layout = null;
@@ -313,7 +315,7 @@ public class ProjectSaveService : ReactiveObject
             layout = _dockSerializer.Deserialize<IRootDock>(reader.ReadToEnd());
         }
 
-        return new LoadedProject(settings, context, layout);
+        return new LoadedProject(settings, context, layout, resetChannelCount);
     }
 
     private static T? ReadJsonEntry<T>(ZipArchiveEntry? entry) where T : class

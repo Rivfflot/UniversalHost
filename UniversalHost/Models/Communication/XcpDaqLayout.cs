@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using static UniversalHost.Models.Communication.XcpProtocol;
+using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Models.Communication;
 

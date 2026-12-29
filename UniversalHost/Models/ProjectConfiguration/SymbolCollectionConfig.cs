@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Text.Json.Serialization;
+using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Models.ProjectConfiguration;
 
@@ -76,16 +77,21 @@ public class MonitorConfig : ReactiveObject
                 ? MonitorConfigChange.Capacity : MonitorConfigChange.Channels));
         MonitoredSymbols.Connect().Subscribe(_ => Track(MonitorConfigChange.Acquisition));
         MonitoredSymbols.Connect().MergeMany(symbol => symbol.Changed)
-            .Subscribe(change => Track(change.PropertyName is nameof(UserSymbolInfo.IsMonitored) or nameof(UserSymbolInfo.ChannelId)
+            .Subscribe(change => Track(change.PropertyName is nameof(MonitorSymbolInfo.IsMonitored) or nameof(MonitorSymbolInfo.ChannelId)
                 || UserSymbolInfo.AffectsLayout(change.PropertyName)
                 ? MonitorConfigChange.Acquisition : MonitorConfigChange.Settings));
     }
 
-    internal void ValidateChannels()
+    internal int ResetMissingChannelAssignments()
     {
+        int count = 0;
         foreach (var symbol in MonitoredSymbols.Items)
-            if (!Channels.Lookup(symbol.ChannelId).HasValue)
-                throw new InvalidDataException(Strings.MonitoredVariableReferencesMissingChannel(symbol.Name, symbol.Id, symbol.ChannelId));
+        {
+            if (Channels.Lookup(symbol.ChannelId).HasValue) continue;
+            symbol.ChannelId = 0;
+            count++;
+        }
+        return count;
     }
 
     internal void Edit(Action action)
@@ -117,10 +123,10 @@ public class MonitorConfig : ReactiveObject
     }
 
     [JsonIgnore]
-    public SourceCache<UserSymbolInfo, Guid> MonitoredSymbols { get; } =
-                                                 new SourceCache<UserSymbolInfo, Guid>(x => x.Id);
+    public SourceCache<MonitorSymbolInfo, Guid> MonitoredSymbols { get; } =
+                                                 new SourceCache<MonitorSymbolInfo, Guid>(x => x.Id);
     [JsonPropertyName("MonitoredSymbols")] // 确保 JSON 中的名称保持不变
-    public List<UserSymbolInfo> MonitoredSymbolsStorage
+    public List<MonitorSymbolInfo> MonitoredSymbolsStorage
     {
         get => MonitoredSymbols.Items.ToList(); // 保存时
         set//读取
@@ -142,10 +148,10 @@ public class MonitorConfig : ReactiveObject
 public partial class CalibrateConfig : ReactiveObject
 {
     [JsonIgnore]
-    public SourceCache<UserSymbolInfo, Guid> CalibratedSymbols { get; } =
-                                                 new SourceCache<UserSymbolInfo, Guid>(x => x.Id);
+    public SourceCache<CalibrateSymbolInfo, Guid> CalibratedSymbols { get; } =
+                                                 new SourceCache<CalibrateSymbolInfo, Guid>(x => x.Id);
     [JsonPropertyName("CalibratedSymbols")] // 确保 JSON 中的名称保持不变
-    public List<UserSymbolInfo> CalibratedSymbolsStorage
+    public List<CalibrateSymbolInfo> CalibratedSymbolsStorage
     {
         get => CalibratedSymbols.Items.ToList(); // 保存时
         set//读取
@@ -166,7 +172,8 @@ public partial class CalibrateConfig : ReactiveObject
 
 internal static class SymbolCollectionExtensions
 {
-    internal static int RemoveDuplicatesByAccess(this SourceCache<UserSymbolInfo, Guid> symbols)
+    internal static int RemoveDuplicatesByAccess<TSymbol>(this SourceCache<TSymbol, Guid> symbols)
+        where TSymbol : UserSymbolInfo
     {
         var duplicates = symbols.Items
             .GroupBy(x => (x.SourceKey,

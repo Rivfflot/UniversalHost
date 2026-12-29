@@ -1,7 +1,7 @@
 using ScottPlot;
 using System;
 using System.Globalization;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.Plotting;
 
 namespace UniversalHost.Services.Plotting;

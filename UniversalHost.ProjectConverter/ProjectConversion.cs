@@ -13,7 +13,7 @@ public static class ProjectConversion
     private static string AppVersion { get; } = typeof(ProjectConversion).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "未知";
 
-    private static readonly IProjectMigration[] Migrations = [new Version1To2Migration(), new Version2To3Migration()];
+    private static readonly IProjectMigration[] Migrations = [new Version1To2Migration(), new Version2To3Migration(), new Version3To4Migration()];
 
     public static async Task<ProjectConversionResult> ConvertAsync(string path, CancellationToken token = default)
     {

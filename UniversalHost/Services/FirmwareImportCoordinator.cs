@@ -6,7 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
 namespace UniversalHost.Services;
 

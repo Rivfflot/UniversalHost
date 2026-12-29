@@ -17,7 +17,7 @@ using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.Plotting;
 using UniversalHost.Services;
 using UniversalHost.ViewModels.Windows;

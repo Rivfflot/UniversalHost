@@ -9,12 +9,12 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Communication.Serial;
 using UniversalHost.Services.Logging;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
 namespace UniversalHost.Services.Mcp;
 
@@ -88,7 +88,7 @@ internal sealed partial class DesktopOperations
                 if (!device.SymbolFilePaths.Items.Contains(source)) throw new ArgumentException("Firmware source not found. Check symbol_files.");
                 device.SymbolFilePaths.Remove(source);
                 FirmwareSymbolService.RemoveSnapshot(Settings, source);
-                return new { invalid = Settings.MonitorConfig.MonitoredSymbols.Items.Concat(Settings.CalibrateConfig.CalibratedSymbols.Items)
+                return new { invalid = Settings.MonitorConfig.MonitoredSymbols.Items.Concat<UserSymbolInfo>(Settings.CalibrateConfig.CalibratedSymbols.Items)
                     .Where(s => s.SourceKey == source).Select(s => new { s.Id, s.Name }).ToArray() };
             case "monitor_capacity":
                 return ChannelResult(MonitoringConfiguration.Update(args.OptionalNumber("channelId") ?? 0,
@@ -98,7 +98,8 @@ internal sealed partial class DesktopOperations
                 if (action != "bit_aliases") FirmwareSymbolService.EnsureSymbolEditable();
                 if (fw.IsBusy) throw new InvalidOperationException("Firmware parsing is in progress.");
                 bool cal = args.Flag("calibration");
-                var list = cal ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
+                IEnumerable<UserSymbolInfo> variables = cal ? Settings.CalibrateConfig.CalibratedSymbols.Items
+                    : Settings.MonitorConfig.MonitoredSymbols.Items;
                 switch (action)
                 {
                     case "duplicates":
@@ -107,10 +108,10 @@ internal sealed partial class DesktopOperations
                         MonitoringConfiguration.Edit(() => removed = MonitoringConfiguration.Current.RemoveDuplicateSymbols());
                         return new { removed };
                     case "all":
-                        if (cal) list.Clear();
-                        else MonitoringConfiguration.Edit(list.Clear);
+                        if (cal) Settings.CalibrateConfig.CalibratedSymbols.Clear();
+                        else MonitoringConfiguration.Edit(Settings.MonitorConfig.MonitoredSymbols.Clear);
                         break;
-                    case "bit_aliases": foreach (var item in list.Items) item.BitAliasesStorage = null; break;
+                    case "bit_aliases": foreach (var item in variables) item.BitAliasesStorage = null; break;
                     default: throw new ArgumentException("Expected duplicates, all or bit_aliases.");
                 }
                 break;
@@ -167,12 +168,13 @@ internal sealed partial class DesktopOperations
     {
         if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException("Firmware parsing is in progress.");
         bool cal = args.Flag("calibration");
-        var list = cal ? Settings.CalibrateConfig.CalibratedSymbols : Settings.MonitorConfig.MonitoredSymbols;
-        var s = list.KeyValues[args.Id()];
+        var id = args.Id();
+        UserSymbolInfo s = cal ? Settings.CalibrateConfig.CalibratedSymbols.KeyValues[id]
+            : Settings.MonitorConfig.MonitoredSymbols.KeyValues[id];
         if (op == "variable_remove")
         {
-            if (cal) list.Remove(s);
-            else MonitoringConfiguration.Edit(() => list.Remove(s));
+            if (cal) Settings.CalibrateConfig.CalibratedSymbols.RemoveKey(id);
+            else MonitoringConfiguration.Edit(() => Settings.MonitorConfig.MonitoredSymbols.RemoveKey(id));
             return;
         }
         if (op == "variable_bit_alias") { s.GetBitAlias(args.Number("bit")).Alias = args.Text("alias"); return; }
@@ -187,7 +189,7 @@ internal sealed partial class DesktopOperations
             if (member != null || type != null || offset != null)
             {
                 if (cal) FirmwareSymbolService.EnsureLayoutEditable();
-                if (cal && (s.MinValue != null || s.MaxValue != null) && !Settings.McpPermissions.EditLimits)
+                if (s is CalibrateSymbolInfo limits && (limits.MinValue != null || limits.MaxValue != null) && !Settings.McpPermissions.EditLimits)
                     throw new InvalidOperationException("Changing access for a calibration variable with limits requires permission to edit limits.");
                 if (member != null && (type != null || offset != null)) throw new ArgumentException("Specify either memberPath or manual settings, not both.");
                 if (member != null) FirmwareSymbolService.ChangePath(Settings.DeviceConfig, s, member);

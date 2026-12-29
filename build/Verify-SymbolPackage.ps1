@@ -44,7 +44,7 @@ foreach ($app in 'UniversalHost', 'UniversalHost.Agent') {
         if ((Test-Path -LiteralPath (Join-Path $root "$app$suffix")) -ne $multi) { throw "Inconsistent publish mode: $app$suffix" }
     }
 }
-if ((Test-Path -LiteralPath (Join-Path $root 'UniversalHost.Symbols.dll')) -ne $multi) { throw 'Invalid shared symbols assembly layout' }
+if ((Test-Path -LiteralPath (Join-Path $root 'UniversalHost.FirmwareSymbols.dll')) -ne $multi) { throw 'Invalid shared symbols assembly layout' }
 if ((Test-Path -LiteralPath (Join-Path $root 'UniversalHost.Localization.dll')) -ne $multi) { throw 'Invalid localization assembly layout' }
 if ((Test-Path -LiteralPath (Join-Path $root 'UniversalHost.ProjectConverter.dll')) -ne $multi) { throw 'Invalid converter assembly layout' }
 foreach ($suffix in '', '.exe', '.deps.json', '.runtimeconfig.json') {

@@ -1,4 +1,4 @@
-﻿using Avalonia.Input.Platform;
+using Avalonia.Input.Platform;
 using DynamicData;
 using ReactiveUI;
 using ReactiveUI.Primitives.Signals;
@@ -10,7 +10,7 @@ using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Services;
 using UniversalHost.ViewModels.Windows;
 

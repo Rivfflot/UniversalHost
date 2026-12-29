@@ -20,13 +20,13 @@ using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using UniversalHost.Models;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services;
 using UniversalHost.Services.Communication.Serial;
 using UniversalHost.Services.Localization;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 
 
 namespace UniversalHost.ViewModels.Tools;
@@ -132,14 +132,14 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     // 监控符号表
     [Reactive] private string _monitorSymbolSearchText = string.Empty;
 
-    private readonly ReadOnlyObservableCollection<UserSymbolInfo> _filteredMonitorSymbols;
-    public ReadOnlyObservableCollection<UserSymbolInfo> FilteredMonitorSymbols => _filteredMonitorSymbols;
+    private readonly ReadOnlyObservableCollection<MonitorSymbolInfo> _filteredMonitorSymbols;
+    public ReadOnlyObservableCollection<MonitorSymbolInfo> FilteredMonitorSymbols => _filteredMonitorSymbols;
     [Reactive] private bool? _selectAllMonitorSymbolsBox;
     [Reactive] private bool _isMonitorSymbolPropertiesOpen = true;
     //标定
     [Reactive] private string _calibrateSymbolSearchText = string.Empty;
-    private readonly ReadOnlyObservableCollection<UserSymbolInfo> _filteredCalibrateSymbols;
-    public ReadOnlyObservableCollection<UserSymbolInfo> FilteredCalibrateSymbols => _filteredCalibrateSymbols;
+    private readonly ReadOnlyObservableCollection<CalibrateSymbolInfo> _filteredCalibrateSymbols;
+    public ReadOnlyObservableCollection<CalibrateSymbolInfo> FilteredCalibrateSymbols => _filteredCalibrateSymbols;
     [Reactive] private bool _isCalibrateSymbolPropertiesOpen = true;
 
     //指令
@@ -499,7 +499,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         SelectAllMonitorSymbolsBox = symbols.Length > 0 && selectAll;
     });
 
-    internal void ToggleMonitorSymbols(UserSymbolInfo[] symbols) => EditMonitor(() =>
+    internal void ToggleMonitorSymbols(MonitorSymbolInfo[] symbols) => EditMonitor(() =>
         MonitoringConfiguration.SetEnabled(symbols, symbols.Any(symbol => !symbol.IsMonitored)));
 
     [ReactiveCommand]
@@ -520,9 +520,9 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         NotificationService.Show(Strings.Removed, Strings.RemovedDuplicateVariables(cnt), NotificationType.Success);
     });
     [ReactiveCommand]
-    private void RemoveMonitorSymbol(UserSymbolInfo symbol) => RemoveMonitorSymbols([symbol]);
+    private void RemoveMonitorSymbol(MonitorSymbolInfo symbol) => RemoveMonitorSymbols([symbol]);
 
-    internal void RemoveMonitorSymbols(UserSymbolInfo[] symbols) => EditMonitor(() =>
+    internal void RemoveMonitorSymbols(MonitorSymbolInfo[] symbols) => EditMonitor(() =>
     {
         MonitoringConfiguration.Edit(() => MonitoringConfiguration.Current.MonitoredSymbols.Remove(symbols));
         NotifySymbolsRemoved(symbols, Strings.Monitoring);
@@ -547,9 +547,9 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void AddCalibrateSymbol(SymbolTableEntry symbol) => AddSymbol(symbol, true);
     [ReactiveCommand]
-    private void RemoveCalibrateSymbol(UserSymbolInfo symbol) => RemoveCalibrateSymbols([symbol]);
+    private void RemoveCalibrateSymbol(CalibrateSymbolInfo symbol) => RemoveCalibrateSymbols([symbol]);
 
-    internal void RemoveCalibrateSymbols(UserSymbolInfo[] symbols)
+    internal void RemoveCalibrateSymbols(CalibrateSymbolInfo[] symbols)
     {
         if (!CanChangeCalibrateSymbols()) return;
         ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Remove(symbols);
@@ -574,7 +574,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         var settings = ProjectSaveService.Instance.Settings;
         var count = 0;
         foreach (var symbol in settings.MonitorConfig.MonitoredSymbols.Items
-            .Concat(settings.CalibrateConfig.CalibratedSymbols.Items))
+            .Concat<UserSymbolInfo>(settings.CalibrateConfig.CalibratedSymbols.Items))
         {
             if (symbol.BitAliasesStorage != null)
                 count++;

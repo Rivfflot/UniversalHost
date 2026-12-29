@@ -63,7 +63,7 @@
 	<ItemGroup>
 		<Using Include="UniversalHost.Localization" />
 		<ProjectReference Include="../UniversalHost.Localization/UniversalHost.Localization.csproj" />
-		<ProjectReference Include="../UniversalHost.Symbols/UniversalHost.Symbols.csproj" />
+		<ProjectReference Include="../UniversalHost.FirmwareSymbols/UniversalHost.FirmwareSymbols.csproj" />
 		<ProjectReference Include="../UniversalHost.ProjectConverter/UniversalHost.ProjectConverter.csproj" />
 		<ProjectReference Include="../UniversalHost.Agent/UniversalHost.Agent.csproj" ReferenceOutputAssembly="false" Private="false">
 			<AdditionalProperties Condition="'$(RuntimeIdentifier)' != '' Or '$(PublishSingleFile)' == 'true'">SelfContained=$(SelfContained);PublishSelfContained=$(SelfContained);PublishSingleFile=false</AdditionalProperties>

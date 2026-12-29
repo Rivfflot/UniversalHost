@@ -27,7 +27,7 @@ using UniversalHost.Services.Localization;
 using UniversalHost.Services.Logging;
 using UniversalHost.Services.Mcp;
 using UniversalHost.Services.ProjectFiles;
-using UniversalHost.Symbols;
+using UniversalHost.FirmwareSymbols;
 using UniversalHost.ViewModels.Documents;
 using UniversalHost.ViewModels.Tools;
 using UniversalHost.ViewModels.Windows;
@@ -248,6 +248,9 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                     item => $"{item.Group}: {item.Name} ({item.Source})，{item.Reason}")), NotificationType.Warning);
         if (!GlobalStatus.Instance.CanEditCommunicationSettings) throw new InvalidOperationException(Strings.DisconnectOrFinishUpdatingFirst);
         ProjectSaveService.ApplyProject(path, project);
+        if (project.ResetChannelCount > 0)
+            NotificationService.Show(Strings.ChannelAssignmentsReset, Strings.MissingChannelFallback(project.ResetChannelCount),
+                NotificationType.Warning);
         var layout = project.Layout;
         if (layout?.HiddenDockables is { } hiddenDockables)
         {

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace UniversalHost.Symbols;
+namespace UniversalHost.FirmwareSymbols;
 
 public sealed class FirmwareParser(ParseOptions? options = null)
 {
