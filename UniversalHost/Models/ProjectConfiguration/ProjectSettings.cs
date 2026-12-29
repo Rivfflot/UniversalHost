@@ -26,3 +26,11 @@ public partial class LogConfig : ReactiveObject
     [Reactive] private bool _logWriteToFileEnabled = true;
     [Reactive] private Serilog.Events.LogEventLevel _logEventLevelSetting = Serilog.Events.LogEventLevel.Information;
 }
+
+public partial class McpPermissions : ReactiveObject
+{
+    [Reactive] private bool _startIap;
+    [Reactive] private bool _writeCalibration;
+    [Reactive] private bool _editLimits;
+    [Reactive] private bool _runUserCommand;
+}
