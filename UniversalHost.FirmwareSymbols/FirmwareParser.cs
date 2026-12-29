@@ -44,7 +44,6 @@ public sealed class FirmwareParser(ParseOptions? options = null)
 
 internal sealed class RawImage
 {
-    public string Backend { get; set; } = "";
     public string Format { get; set; } = "";
     public string Platform { get; set; } = "";
     public string ABI { get; set; } = "";

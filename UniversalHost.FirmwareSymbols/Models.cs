@@ -66,7 +66,6 @@ public sealed record FirmwareImage
 {
     public string SourcePath { get; init; } = "";
     public string Sha256 { get; init; } = "";
-    public string Backend { get; init; } = "";
     public TargetInfo Target { get; init; } = new();
     public List<FirmwareSymbol> Symbols { get; init; } = [];
     // Transient parser diagnostics, never selectable or stored in project files.

@@ -21,7 +21,6 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
         return new FirmwareImage
         {
             SourcePath = path,
-            Backend = _raw.Backend,
             Sha256 = _raw.Sha256,
             Target = new TargetInfo
             {

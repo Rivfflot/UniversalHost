@@ -158,7 +158,7 @@ public static class Strings
     public static string FileDeletedOrMovedCurrentEntries => Get(nameof(FileDeletedOrMovedCurrentEntries));
     public static string FileRemoved => Get(nameof(FileRemoved));
     public static string FirmwareAddressUnitOrByteOrder(object? arg0) => string.Format(Get(nameof(FirmwareAddressUnitOrByteOrder)), arg0);
-    public static string FirmwareDetailsFormat(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6) => string.Format(Get(nameof(FirmwareDetailsFormat)), arg0, arg1, arg2, arg3, arg4, arg5, arg6);
+    public static string FirmwareDetailsFormat(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5) => string.Format(Get(nameof(FirmwareDetailsFormat)), arg0, arg1, arg2, arg3, arg4, arg5);
     public static string FirmwareDiagnostics => Get(nameof(FirmwareDiagnostics));
     public static string FirmwareEditRequiresDisconnect => Get(nameof(FirmwareEditRequiresDisconnect));
     public static string FirmwareImportFailed => Get(nameof(FirmwareImportFailed));

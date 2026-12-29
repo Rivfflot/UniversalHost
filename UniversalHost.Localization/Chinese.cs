@@ -631,7 +631,7 @@ public static partial class LanguageCatalog
         { "RemovedFile", "移除文件: {0}" },
         { "SavedFirmwareDetails", "保存的固件信息" },
         { "NoSnapshotUpdateFirmwareSymbols", "尚无解析快照，请主动更新固件" },
-        { "FirmwareDetailsFormat", "{0} / {1} / {2}\n地址单位 {3} bit；{4}\n{5}\nSHA256: {6}" },
+        { "FirmwareDetailsFormat", "{0} / {1} / {2}\n地址单位 {3} bit；{4}\nSHA256: {5}" },
         { "PathCopiedToClipboard", "文件路径已复制至剪贴板" },
         { "OpenError", "打开错误" },
         { "SerialPortsRefreshed", "串口刷新成功" },

@@ -664,7 +664,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     {
         var image = ProjectSaveService.Instance.Settings.DeviceConfig.FirmwareSnapshots.FirstOrDefault(f => f.SourcePath == path);
         NotificationService.Show(Strings.SavedFirmwareDetails, image == null ? Strings.NoSnapshotUpdateFirmwareSymbols :
-            Strings.FirmwareDetailsFormat(image.Target.Format, image.Target.Platform, image.Target.Abi, image.Target.AddressUnitBits, image.Target.LittleEndian ? Strings.LittleEndian : Strings.BigEndian, image.Backend, image.Sha256), NotificationType.Info);
+            Strings.FirmwareDetailsFormat(image.Target.Format, image.Target.Platform, image.Target.Abi, image.Target.AddressUnitBits, image.Target.LittleEndian ? Strings.LittleEndian : Strings.BigEndian, image.Sha256), NotificationType.Info);
     }
 
     [ReactiveCommand]

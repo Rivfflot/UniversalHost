@@ -6,7 +6,7 @@ namespace UniversalHost.FirmwareSymbols;
 internal sealed class FirmwareReader(byte[] data, CancellationToken token)
 {
     internal const int MaxBytes = 256 << 20;
-    private readonly RawImage _image = new() { Backend = "UniversalHost C#", Platform = "Unknown", ABI = "Unknown" };
+    private readonly RawImage _image = new() { Platform = "Unknown", ABI = "Unknown" };
     private readonly Dictionary<string, ReadOnlyMemory<byte>> _sections = [];
     private readonly List<ReadOnlyMemory<byte>> _types = [];
     private readonly long _start = GC.GetAllocatedBytesForCurrentThread();

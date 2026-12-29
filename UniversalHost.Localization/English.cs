@@ -631,7 +631,7 @@ public static partial class LanguageCatalog
         { "RemovedFile", "Removed file: {0}" },
         { "SavedFirmwareDetails", "Saved firmware details" },
         { "NoSnapshotUpdateFirmwareSymbols", "No snapshot. Update firmware symbols." },
-        { "FirmwareDetailsFormat", "{0} / {1} / {2}\nAddress unit {3} bits, {4}\n{5}\nSHA256: {6}" },
+        { "FirmwareDetailsFormat", "{0} / {1} / {2}\nAddress unit {3} bits, {4}\nSHA256: {5}" },
         { "PathCopiedToClipboard", "Path copied to clipboard" },
         { "OpenError", "Open error" },
         { "SerialPortsRefreshed", "Serial ports refreshed" },
