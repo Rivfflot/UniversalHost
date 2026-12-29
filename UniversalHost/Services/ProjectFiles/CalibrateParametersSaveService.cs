@@ -47,7 +47,7 @@ public static class CalibrateParametersSaveService
 
     private static string FileName(string path) => Path.GetFileName(path.Replace('\\', '/'));
 
-    private static CalibrateParameter CreateParameter(SymbolRuntime runtime)
+    private static CalibrateParameter CreateParameter(CalibrateSymbolRuntime runtime)
     {
         var symbol = runtime.Symbol;
         return new()
@@ -86,7 +86,7 @@ public static class CalibrateParametersSaveService
         return Task.Run(() => SaveCoreAsync(projectPath, runtimes));
     }
 
-    private static async Task<string> SaveCoreAsync(string projectPath, SymbolRuntime[] runtimes)
+    private static async Task<string> SaveCoreAsync(string projectPath, CalibrateSymbolRuntime[] runtimes)
     {
         var parameters = new List<CalibrateParameter>();
         var encodedValues = new Dictionary<ParameterKey, byte[]>();
@@ -94,7 +94,8 @@ public static class CalibrateParametersSaveService
         {
             var parameter = CreateParameter(runtime);
             Validate(parameter);
-            var encoded = runtime.EncodeValue(parameter.ValueString);
+            if (!runtime.TryEncodeValue(parameter.ValueString, out var encoded, out var error))
+                throw new InvalidDataException($"{runtime.Symbol.Name}: {error}");
             if (encodedValues.TryGetValue(parameter.Key, out var previous) && !previous.AsSpan().SequenceEqual(encoded))
                 throw new InvalidOperationException(Strings.ConflictingValuesForTheSameVariable);
             encodedValues[parameter.Key] = encoded;
@@ -129,6 +130,22 @@ public static class CalibrateParametersSaveService
         return parameters;
     }
 
+    // 同一参数的文件记录必须等值，且所有匹配变量均通过校验后才能填值。
+    private static string? ValidateGroup(IGrouping<ParameterKey, CalibrateParameter> group, CalibrateSymbolRuntime[] matches)
+    {
+        if (matches.Length == 0) return Strings.NoCalibrationVariableMatchesTheSource;
+        var text = group.First().ValueString;
+        if (!matches[0].TryEncodeValue(text, out var expected, out var error)) return error;
+        foreach (var item in group.Skip(1))
+        {
+            if (!matches[0].TryEncodeValue(item.ValueString, out var encoded, out error)) return error;
+            if (!expected.AsSpan().SequenceEqual(encoded)) return Strings.ParameterFileConflict;
+        }
+        foreach (var runtime in matches.Skip(1))
+            if (!runtime.TryEncodeValue(text, out _, out error)) return error;
+        return null;
+    }
+
     private static CalibrateParametersLoadResult ApplyParameters(CalibrateParameter[] parameters, ProjectSettings project)
     {
         if (project != ProjectSaveService.Instance.Settings) throw new OperationCanceledException(Strings.ProjectChangedWhileReadingParameters);
@@ -140,24 +157,8 @@ public static class CalibrateParametersSaveService
         {
             var parameter = group.First();
             string label = $"{parameter.FirmwareName} : {parameter.RootSymbol}{parameter.MemberPath}";
-            string? reason = null;
             var matches = lookup[group.Key].ToArray();
-            if (matches.Length == 0) reason = Strings.NoCalibrationVariableMatchesTheSource;
-            else
-            {
-                try
-                {
-                    var encoded = matches[0].EncodeValue(parameter.ValueString);
-                    if (group.Any(item => !encoded.AsSpan().SequenceEqual(matches[0].EncodeValue(item.ValueString))))
-                        reason = Strings.ParameterFileConflict;
-                    // 先验证所有重复配置，避免部分填值；仅编码校验，不向设备写入。
-                    foreach (var runtime in matches) runtime.EncodeValue(parameter.ValueString);
-                }
-                catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or InvalidOperationException)
-                {
-                    reason = Strings.InvalidValue(ex.Message);
-                }
-            }
+            var reason = ValidateGroup(group, matches);
             if (reason != null)
             {
                 skipped += group.Count();

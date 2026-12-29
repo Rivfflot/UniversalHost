@@ -217,7 +217,7 @@ public abstract class SampleHistoryBuffer
 internal sealed class SampleHistoryBuffer<T>(int capacity) : SampleHistoryBuffer(capacity) where T : struct
 {
     private T[] _samples = [];
-    protected override double ReadPhysical(int index) => SymbolRuntime<T>.ConvertToDouble(_samples[index]);
+    protected override double ReadPhysical(int index) => MonitorSymbolRuntime<T>.ConvertToDouble(_samples[index]);
 
     internal override void PrepareStorage()
     {
@@ -232,7 +232,7 @@ internal sealed class SampleHistoryBuffer<T>(int capacity) : SampleHistoryBuffer
         int index = WriteIndex;
         double previous = ReadPhysical(index);
         _samples[index] = sample;
-        CompleteWrite(index, previous, SymbolRuntime<T>.ConvertToDouble(sample));
+        CompleteWrite(index, previous, MonitorSymbolRuntime<T>.ConvertToDouble(sample));
     }
 
     public T GetChronologicalValue(int index)

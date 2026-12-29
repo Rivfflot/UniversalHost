@@ -6,7 +6,6 @@ public static class Strings
 {
     public static string Get(string key) => LanguageCatalog.Current.GetValueOrDefault(key, key);
 
-    public static string AboveCalibrationLimit(object? arg0, object? arg1, object? arg2) => string.Format(Get(nameof(AboveCalibrationLimit)), arg0, arg1, arg2);
     public static string AccessDisabledOnDesktop => Get(nameof(AccessDisabledOnDesktop));
     public static string AccessExceedsRootSymbolBounds(object? arg0) => string.Format(Get(nameof(AccessExceedsRootSymbolBounds)), arg0);
     public static string AddVariable => Get(nameof(AddVariable));
@@ -29,7 +28,6 @@ public static class Strings
     public static string BINFiles => Get(nameof(BINFiles));
     public static string BINReceiveOrReadbackCRC32Mismatch => Get(nameof(BINReceiveOrReadbackCRC32Mismatch));
     public static string BaudRateAndReceiveTimeoutMust => Get(nameof(BaudRateAndReceiveTimeoutMust));
-    public static string BelowCalibrationLimit(object? arg0, object? arg1, object? arg2) => string.Format(Get(nameof(BelowCalibrationLimit)), arg0, arg1, arg2);
     public static string BigEndian => Get(nameof(BigEndian));
     public static string BinFileTooLarge => Get(nameof(BinFileTooLarge));
     public static string BitAliasesCleared => Get(nameof(BitAliasesCleared));
@@ -48,7 +46,14 @@ public static class Strings
     public static string CalibrationTable => Get(nameof(CalibrationTable));
     public static string CalibrationUploadComplete => Get(nameof(CalibrationUploadComplete));
     public static string CalibrationUploadFailed => Get(nameof(CalibrationUploadFailed));
-    public static string CalibrationValuesMustBeFinite => Get(nameof(CalibrationValuesMustBeFinite));
+    public static string StepUnavailable => Get(nameof(StepUnavailable));
+    public static string InvalidCalibrationStep => Get(nameof(InvalidCalibrationStep));
+    public static string AdditiveStep => Get(nameof(AdditiveStep));
+    public static string MultiplicativeStep => Get(nameof(MultiplicativeStep));
+    public static string StepAdd => Get(nameof(StepAdd));
+    public static string StepSubtract => Get(nameof(StepSubtract));
+    public static string StepMultiply => Get(nameof(StepMultiply));
+    public static string StepDivide => Get(nameof(StepDivide));
     public static string CalibrationVariablesCleared => Get(nameof(CalibrationVariablesCleared));
     public static string CannotCreateProject => Get(nameof(CannotCreateProject));
     public static string CannotListFolderCheckThePath(object? arg0) => string.Format(Get(nameof(CannotListFolderCheckThePath)), arg0);
@@ -192,10 +197,9 @@ public static class Strings
     public static string IncorrectFrameCountOrReceivedLength => Get(nameof(IncorrectFrameCountOrReceivedLength));
     public static string IndexNumber(object? arg0) => string.Format(Get(nameof(IndexNumber)), arg0);
     public static string InputOffset => Get(nameof(InputOffset));
-    public static string InputOutOfRange(object? arg0, object? arg1) => string.Format(Get(nameof(InputOutOfRange)), arg0, arg1);
+    public static string InputOutOfRange => Get(nameof(InputOutOfRange));
     public static string InsufficientVariableData => Get(nameof(InsufficientVariableData));
     public static string InvalidCRC16InputOrLengthOut => Get(nameof(InvalidCRC16InputOrLengthOut));
-    public static string InvalidCalibrationInput => Get(nameof(InvalidCalibrationInput));
     public static string InvalidChannelList => Get(nameof(InvalidChannelList));
     public static string InvalidChannelNumber => Get(nameof(InvalidChannelNumber));
     public static string InvalidFaultRecordHeaderLength => Get(nameof(InvalidFaultRecordHeaderLength));

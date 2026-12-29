@@ -164,8 +164,8 @@ internal sealed partial class DesktopOperations
             case "window_display":
                 var id = a.Id();
                 bool visible = a.Flag("visible");
-                if (visible && !(w.Context is GridCalibrateViewModel ? SymbolRuntimeService.CalibrateSymbolRuntimesSource :
-                    SymbolRuntimeService.MonitorSymbolRuntimesSource).KeyValues.ContainsKey(id))
+                if (visible && !(w.Context is GridCalibrateViewModel ? SymbolRuntimeService.CalibrateSymbolRuntimesSource.KeyValues.ContainsKey(id) :
+                    SymbolRuntimeService.MonitorSymbolRuntimesSource.KeyValues.ContainsKey(id)))
                     throw new ArgumentException("No matching variable is available for display.");
                 switch (w.Context)
                 {

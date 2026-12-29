@@ -253,8 +253,6 @@ public class ProjectSaveService : ReactiveObject
         // This changes only the serialized copy, never the loaded access layout.
         foreach (var row in snapshot[nameof(ProjectSettings.DeviceConfig)]!["FirmwareSnapshots"]!.AsArray())
             row!["SourcePath"] = ProjectFilePathService.RebasePath(row["SourcePath"]!.GetValue<string>(), sourcePath, targetPath);
-        foreach (var row in snapshot[nameof(ProjectSettings.CalibrateConfig)]!["CalibratedSymbols"]!.AsArray())
-            row!.AsObject().Remove(nameof(UserSymbolInfo.ChannelId));
         foreach (var rows in new[]
         {
             snapshot[nameof(ProjectSettings.MonitorConfig)]!["MonitoredSymbols"]!.AsArray(),
@@ -411,7 +409,7 @@ public static class DataSaveService
         }
         return builder.ToString();
     }
-    public static string SaveToCsv(IReadOnlyList<SymbolRuntime> runtimes, string fileName)
+    public static string SaveToCsv(IReadOnlyList<MonitorSymbolRuntime> runtimes, string fileName)
     {
         string savePath = Path.Combine(Path.GetDirectoryName(ProjectSaveService.Instance.ProjectFilePath)!,
                                                       $"{fileName}_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
@@ -483,7 +481,7 @@ public static class DataSaveService
         return new(files.ToArray(), failures.ToArray());
     }
 
-    private static void WriteCsv(IReadOnlyList<SymbolRuntime> runtimes, string savePath)
+    private static void WriteCsv(IReadOnlyList<MonitorSymbolRuntime> runtimes, string savePath)
     {
         int maxLen = runtimes.Count == 0 ? 0 : runtimes.Max(runtime => runtime.SampleHistory.Count);
         if (maxLen == 0) throw new InvalidOperationException(Strings.NoSamplesAvailable);

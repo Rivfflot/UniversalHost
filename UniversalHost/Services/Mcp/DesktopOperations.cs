@@ -177,7 +177,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
     {
         await XcpService.ConnectAsync();
         foreach (var runtime in SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items)
-            runtime.ClearHistory();
+            runtime.ResetDeviceValue();
     }
 
     internal static async Task SetMonitoringAsync(bool start, OperationSource source)

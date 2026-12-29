@@ -12,8 +12,8 @@ namespace UniversalHost.Views.Documents;
 public partial class GridMonitorView : UserControl
 {
     private DataGridRow? _currentHoveredRow;
-    private static readonly DataFormat<SymbolRuntime> RowFormat =
-    DataFormat<SymbolRuntime>.CreateInProcessFormat<SymbolRuntime>("SymbolRuntimeRow");
+    private static readonly DataFormat<MonitorSymbolRuntime> RowFormat =
+    DataFormat<MonitorSymbolRuntime>.CreateInProcessFormat<MonitorSymbolRuntime>("SymbolRuntimeRow");
     private readonly DataGridColumn _nameColumn, _aliasColumn;
 
     public GridMonitorView()
@@ -103,7 +103,7 @@ public partial class GridMonitorView : UserControl
 
             // 验证通过，寻找当前行的 DataContext
             var row = hit.FindAncestorOfType<DataGridRow>();
-            if (row?.DataContext is not SymbolRuntime item)
+            if (row?.DataContext is not MonitorSymbolRuntime item)
                 return;
 
             var transfer = new DataTransfer();
@@ -128,7 +128,7 @@ public partial class GridMonitorView : UserControl
             _currentHoveredRow = null;
         }
 
-        if (e.DataTransfer.TryGetValue(RowFormat) is not SymbolRuntime dragged) return;
+        if (e.DataTransfer.TryGetValue(RowFormat) is not MonitorSymbolRuntime dragged) return;
 
         if (DataContext is not GridMonitorViewModel vm) return;
 
@@ -155,7 +155,7 @@ public partial class GridMonitorView : UserControl
     }
 
 
-    private SymbolRuntime? GetRowUnderPointer(DragEventArgs e, DataGrid? grid)
+    private MonitorSymbolRuntime? GetRowUnderPointer(DragEventArgs e, DataGrid? grid)
     {
         if (grid == null)
             return null;
@@ -167,6 +167,6 @@ public partial class GridMonitorView : UserControl
             return null;
 
         var row = hit.FindAncestorOfType<DataGridRow>();
-        return row?.DataContext as SymbolRuntime;
+        return row?.DataContext as MonitorSymbolRuntime;
     }
 }

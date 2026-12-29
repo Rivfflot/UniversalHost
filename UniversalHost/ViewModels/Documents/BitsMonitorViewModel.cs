@@ -49,12 +49,12 @@ public partial class BitsMonitorLayout : ReactiveObject
     public partial class BitsMonitorSymbol : ReactiveObject
     {
         public Guid Id { get; init; } = Guid.NewGuid();
-        [JsonIgnore] public SymbolRuntime Runtime { get; } = new SymbolRuntime<byte>(new UserSymbolInfo(), 1);
+        [JsonIgnore] public MonitorSymbolRuntime Runtime { get; } = new MonitorSymbolRuntime<byte>(new UserSymbolInfo(), 1);
 
         [JsonIgnore] public ObservableCollection<BitStyle> Bits { get; } = [];
         [Reactive] private bool _isExpanded = true;
         public BitsMonitorSymbol() { }
-        public BitsMonitorSymbol(SymbolRuntime runtime)
+        public BitsMonitorSymbol(MonitorSymbolRuntime runtime)
         {
             Runtime = runtime;
             Id = runtime.Symbol.Id;
@@ -84,7 +84,7 @@ public partial class BitsMonitorLayout : ReactiveObject
         set => _pendingSymbols = value ?? [];
     }
 
-    internal void RestoreRuntimes(IObservableCache<SymbolRuntime, Guid> runtimes)
+    internal void RestoreRuntimes(IObservableCache<MonitorSymbolRuntime, Guid> runtimes)
     {
         if (_pendingSymbols == null) return;
 

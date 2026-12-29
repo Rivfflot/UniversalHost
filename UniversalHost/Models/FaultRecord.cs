@@ -14,7 +14,7 @@ internal class FaultRecord
     public uint RecordLength { get; private set; } = 0;
     public uint CurrentIndex { get; private set; } = 0;
 
-    public List<SymbolRuntime> RecordSymbolRuntimes = [];
+    public List<MonitorSymbolRuntime> RecordSymbolRuntimes = [];
 
     public void HeaderPacketAnalysis(ReadOnlySpan<byte> packet)
     {
@@ -62,7 +62,7 @@ internal class FaultRecord
             Name = Encoding.ASCII.GetString(name),
             DataType = symbolDataType
         };
-        var runtime = SymbolRuntime.CreateSymbolRuntime(userSymbolInfo, (int)RecordLength);
+        var runtime = MonitorSymbolRuntime.CreateSymbolRuntime(userSymbolInfo, (int)RecordLength);
 
         RecordSymbolRuntimes.Add(runtime);
     }

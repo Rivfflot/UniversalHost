@@ -134,9 +134,9 @@ public class FaultRecordService
     }
 
     /// <summary>
-    /// 从指定 AG 地址读取指定数量的元素，并按时间顺序写入 SymbolRuntime。
+    /// 从指定 AG 地址读取指定数量的元素，并按时间顺序写入 MonitorSymbolRuntime。
     /// </summary>
-    private async Task ReadSegmentAsync(XcpClient client, uint agStart, uint elementCount, byte elementAgSize, SymbolRuntime runtime)
+    private async Task ReadSegmentAsync(XcpClient client, uint agStart, uint elementCount, byte elementAgSize, MonitorSymbolRuntime runtime)
     {
         uint remaining = elementCount;
         uint currentAg = agStart;

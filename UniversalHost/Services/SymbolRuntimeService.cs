@@ -15,13 +15,13 @@ public static class SymbolRuntimeService
 {
     private static readonly CompositeDisposable _disposables = [];
 
-    private static readonly SourceCache<SymbolRuntime, Guid> _monitorSymbolRuntimesSource =
-                                                    new SourceCache<SymbolRuntime, Guid>(x => x.Symbol.Id);
-    public static SourceCache<SymbolRuntime, Guid> MonitorSymbolRuntimesSource => _monitorSymbolRuntimesSource;
+    private static readonly SourceCache<MonitorSymbolRuntime, Guid> _monitorSymbolRuntimesSource =
+                                                    new SourceCache<MonitorSymbolRuntime, Guid>(x => x.Symbol.Id);
+    public static SourceCache<MonitorSymbolRuntime, Guid> MonitorSymbolRuntimesSource => _monitorSymbolRuntimesSource;
 
-    private static readonly SourceCache<SymbolRuntime, Guid> _calibrateSymbolRuntimesSource =
-                                                   new SourceCache<SymbolRuntime, Guid>(x => x.Symbol.Id);
-    public static SourceCache<SymbolRuntime, Guid> CalibrateSymbolRuntimesSource => _calibrateSymbolRuntimesSource;
+    private static readonly SourceCache<CalibrateSymbolRuntime, Guid> _calibrateSymbolRuntimesSource =
+                                                   new SourceCache<CalibrateSymbolRuntime, Guid>(x => x.Symbol.Id);
+    public static SourceCache<CalibrateSymbolRuntime, Guid> CalibrateSymbolRuntimesSource => _calibrateSymbolRuntimesSource;
 
     private static void SynchronizeMonitorRuntimes(MonitorConfig config)
     {
@@ -42,7 +42,7 @@ public static class SymbolRuntimeService
                         continue;
                     replaced.Add(symbol.Id);
                 }
-                cache.AddOrUpdate(SymbolRuntime.CreateSymbolRuntime(symbol, capacity));
+                cache.AddOrUpdate(MonitorSymbolRuntime.CreateSymbolRuntime(symbol, capacity));
             }
         });
         if (replaced.Count == 0) return;
@@ -76,7 +76,7 @@ public static class SymbolRuntimeService
 
         ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Connect()
             .AutoRefreshOnObservable(ObserveLayoutChanges)
-            .Transform(symbol => SymbolRuntime.CreateSymbolRuntime(symbol, 3), transformOnRefresh: true)
+            .Transform(symbol => CalibrateSymbolRuntime.CreateSymbolRuntime(symbol), transformOnRefresh: true)
             .PopulateInto(_calibrateSymbolRuntimesSource)
             .DisposeWith(_disposables);
         _calibrateSymbolRuntimesSource.Connect()

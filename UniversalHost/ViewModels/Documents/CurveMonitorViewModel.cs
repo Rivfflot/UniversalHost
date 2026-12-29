@@ -38,7 +38,7 @@ public partial class CurveMonitorLayout : ReactiveObject
     public partial class CurveItem : ReactiveObject
     {
         public Guid Id => Runtime.Symbol.Id;
-        public SymbolRuntime Runtime { get; }
+        public MonitorSymbolRuntime Runtime { get; }
         public ScottPlot.Plottables.Signal? Signal;
         public ScottPlot.AxisPanels.LeftAxis? YAxis;
         public CurveAxisRange? YAxisRange { get; set; }
@@ -71,7 +71,7 @@ public partial class CurveMonitorLayout : ReactiveObject
         }
         [Reactive] private Avalonia.Media.IBrush _brush = Avalonia.Media.Brushes.Transparent;
         #endregion
-        public CurveItem(SymbolRuntime runtime)
+        public CurveItem(MonitorSymbolRuntime runtime)
         {
             Runtime = runtime;
         }
@@ -102,7 +102,7 @@ public partial class CurveMonitorLayout : ReactiveObject
         set => _pendingCurves = value ?? [];
     }
 
-    internal void RestoreRuntimes(IObservableCache<SymbolRuntime, Guid> runtimes)
+    internal void RestoreRuntimes(IObservableCache<MonitorSymbolRuntime, Guid> runtimes)
     {
         if (_pendingCurves == null) return;
 

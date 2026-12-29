@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using UniversalHost.Models;
 using UniversalHost.Models.ProjectConfiguration;
+using UniversalHost.Services.Logging;
 using UniversalHost.Symbols;
 
 namespace UniversalHost.Services;
 
-public sealed record PreparedCalibration(SymbolRuntime Runtime, uint Address, byte[] Bytes,
+public sealed record PreparedCalibration(CalibrateSymbolRuntime Runtime, uint Address, byte[] Bytes,
     string OldValue, string NewValue, bool HasChanged);
 
 /// <summary>Pure preflight: no transport calls and no changes to pending values.</summary>
@@ -60,24 +61,24 @@ public static class CalibrationPreflight
             throw new InvalidOperationException(Strings.XCPAlignmentPaddingExceedsMemberBounds(s.Name));
     }
 
-    public static IReadOnlyList<PreparedCalibration> Prepare(DeviceConfig device, IEnumerable<SymbolRuntime> runtimes,
-        int granularityBytes, bool littleEndian, IReadOnlyDictionary<Guid, string>? requestedValues = null)
+    internal static string? Prepare(DeviceConfig device, CalibrationDownloadRequest request,
+        int granularityBytes, bool littleEndian, out IReadOnlyList<PreparedCalibration> batch)
     {
+        batch = [];
         List<PreparedCalibration> prepared = [];
         List<(ulong Start, ulong End, string Name)> intervals = [];
-        foreach (var runtime in runtimes)
+        foreach (var runtime in request.Symbols)
         {
+            var symbol = runtime.Symbol;
+            if (request.Source == OperationSource.Mcp && (symbol.MinValue is not double min ||
+                symbol.MaxValue is not double max || !double.IsFinite(min) || !double.IsFinite(max) || min > max))
+                return Strings.MissingValidLimits(symbol.Name);
+
+            string text = request.Values == null ? runtime.ValueString : request.Values[symbol.Id];
+            if (!runtime.TryEncodeValue(text, out var bytes, out var error))
+                return request.Symbols.Count == 1 ? error : $"{symbol.Name}: {error}";
+
             ValidateAccess(device, runtime, granularityBytes, littleEndian);
-            if (requestedValues != null && (runtime.Symbol.MinValue is not double min ||
-                runtime.Symbol.MaxValue is not double max || !double.IsFinite(min) || !double.IsFinite(max) || min > max))
-                throw new InvalidOperationException(Strings.MissingValidLimits(runtime.Symbol.Name));
-            string text = requestedValues == null ? runtime.ValueString : requestedValues[runtime.Symbol.Id];
-            byte[] bytes;
-            try { bytes = runtime.EncodeValue(text); }
-            catch (Exception ex) when (requestedValues != null && ex is ArgumentException or OverflowException or FormatException)
-            {
-                throw new ArgumentException($"{runtime.Symbol.Name}: {ex.Message}", ex);
-            }
             bool hasChanged = !runtime.MatchesDeviceValue(bytes);
             if (bytes.Length < granularityBytes) Array.Resize(ref bytes, granularityBytes);
             ulong start = runtime.Symbol.ActualAddress;
@@ -87,6 +88,7 @@ public static class CalibrationPreflight
             intervals.Add((start, end, runtime.Symbol.Name));
             prepared.Add(new(runtime, (uint)start, bytes, runtime.ValueToStringWithoutUpdate(), text, hasChanged));
         }
-        return prepared;
+        batch = prepared;
+        return null;
     }
 }

@@ -4,9 +4,19 @@ using System.Linq;
 using System.Threading.Tasks;
 using UniversalHost.Models;
 using UniversalHost.Services.Communication;
+using UniversalHost.Services.Logging;
 using UniversalHost.Symbols;
 
 namespace UniversalHost.Services;
+
+internal sealed record CalibrationDownloadRequest(
+    IReadOnlyList<CalibrateSymbolRuntime> Symbols,
+    OperationSource Source,
+    IReadOnlyDictionary<Guid, string>? Values = null,
+    CalibrationDownload? Progress = null,
+    Action<Guid, bool>? TrackWrite = null);
+
+internal readonly record struct CalibrationResult(int Written, string? Error = null);
 
 internal sealed class CalibrationDownload(int total)
 {
@@ -16,9 +26,9 @@ internal sealed class CalibrationDownload(int total)
     private string Summary => Strings.DownloadSummary(Written, Unchanged, Failed,
         total - Written - Unchanged - Failed);
 
-    public static async Task RunAsync(IEnumerable<SymbolRuntime> symbols)
+    public static async Task RunAsync(IEnumerable<CalibrateSymbolRuntime> symbols)
     {
-        var items = symbols.ToArray();
+        var items = symbols.Where(item => !string.IsNullOrWhiteSpace(item.ValueString)).ToArray();
         var progress = new CalibrationDownload(items.Length);
         if (items.Length == 0)
         {
@@ -40,7 +50,12 @@ internal sealed class CalibrationDownload(int total)
         try
         {
             var client = XcpService.Client ?? throw new InvalidOperationException(Strings.DeviceDisconnected);
-            await client.DownloadSymbols(items, progress);
+            var result = await client.DownloadSymbolsAsync(new(items, OperationSource.Ui, Progress: progress));
+            if (result.Error != null)
+            {
+                NotificationService.Show(Strings.CalibrationError, $"{progress.Summary}\n{result.Error}", NotificationType.Warning);
+                return;
+            }
         }
         catch (Exception ex)
         {

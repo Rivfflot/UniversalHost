@@ -439,7 +439,7 @@ public class XcpClient : IAsyncDisposable
     /// </summary>
     /// <param name="symbolRuntime"></param>
     /// <returns></returns>
-    public async Task UploadSymbol(SymbolRuntime symbolRuntime)
+    public async Task UploadSymbol(CalibrateSymbolRuntime symbolRuntime)
     {
         CalibrationPreflight.ValidateAccess(ProjectSaveService.Instance.Settings.DeviceConfig, symbolRuntime,
             CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian);
@@ -448,7 +448,6 @@ public class XcpClient : IAsyncDisposable
         byte agLen = CalculateAgLenOfValue(DeviceStatus.ConnectRes.Granularity, symbolRuntime.ValueSizeInBytes);
         buffer = await Std.ShortUploadAsync(agLen, symbolRuntime.Symbol.ActualAddress);
         symbolRuntime.UpdateValueFromBytes(buffer, DeviceStatus.ConnectRes.IsLittleEndian);
-        symbolRuntime.ValueToString();
     }
     /// <summary>
     /// 使用SHORT_UPLOAD指令将指定的变量值上传至上位机。适用于低频传输。
@@ -465,102 +464,88 @@ public class XcpClient : IAsyncDisposable
     {
         return Std.ShortUploadAsync(agNumber, agAddress);
     }
-    /// <summary>
-    /// 将标定值下载至设备。同时根据UI字符串更新Value值和ValueHistory。
-    /// </summary>
-    /// <param name="symbolRuntime"></param>
-    /// <returns></returns>
-    public async Task<bool> DownloadSymbol(SymbolRuntime symbolRuntime)
-    {
-        return await DownloadSymbols([symbolRuntime]) > 0;
-    }
 
     private readonly SemaphoreSlim _calibrationGate = new(1, 1);
-    public Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols) => DownloadSymbols(symbols, null);
 
-    internal async Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols, CalibrationDownload? progress)
+    internal Task<CalibrationResult> DownloadSymbolAsync(CalibrateSymbolRuntime runtime, string? candidate = null) =>
+        DownloadSymbolsAsync(new([runtime], OperationSource.Ui,
+            candidate == null ? null : new Dictionary<Guid, string> { [runtime.Symbol.Id] = candidate }));
+
+    internal async Task<CalibrationResult> DownloadSymbolsAsync(CalibrationDownloadRequest request)
     {
+        if (!await _calibrationGate.WaitAsync(0)) return new(0, Strings.CalibrationBatchAlreadyRunning);
+        var progress = request.Progress;
         try
         {
-            int written = await DownloadSymbols(symbols, null, null, progress);
-            OperationContext.Ui("calibration_commit", "ok", LogModule.Calibration).Information("标定批次完成 {Written}", written);
-            return written;
-        }
-        catch (Exception ex)
-        {
-            OperationContext.Ui("calibration_commit", "failed", LogModule.Calibration).Warning("标定失败 {Reason}", ex.Message);
-            throw;
-        }
-    }
-
-    internal async Task<int> DownloadSymbols(IEnumerable<SymbolRuntime> symbols, IReadOnlyDictionary<Guid, string>? values,
-        Action<Guid, bool>? trackWrite, CalibrationDownload? progress = null)
-    {
-        if (!await _calibrationGate.WaitAsync(0)) throw new InvalidOperationException(Strings.CalibrationBatchAlreadyRunning);
-        try
-        {
-            // Materialize and validate the WHOLE batch before the first request.
-            var device = ProjectSaveService.Instance.Settings.DeviceConfig;
-            var items = symbols.ToArray();
-            int granularity = CalculateByteLen(1);
-            bool littleEndian = DeviceStatus.ConnectRes.IsLittleEndian;
-            // Preflight stops at the first invalid variable. No writes have started yet.
-            IReadOnlyList<PreparedCalibration> batch;
-            try
-            {
-                batch = CalibrationPreflight.Prepare(device, items, granularity, littleEndian, values);
-                byte[] frame = new byte[16];
-                foreach (var item in batch)
-                {
-                    int length = XcpProtocol.Cal.ShortDownloadCommand.Encode(frame, new XcpProtocol.Cal.ShortDownloadParams
-                    {
-                        Address = item.Address,
-                        Ag = DeviceStatus.ConnectRes.Granularity,
-                        IsLittleEndian = DeviceStatus.ConnectRes.IsLittleEndian,
-                        Data = item.Bytes
-                    });
-                    if (length > DeviceStatus.ConnectRes.MaxCtoLen)
-                        throw new InvalidOperationException(Strings.CalibrationFrameExceedsMAXCTO(item.Runtime.Symbol.Name));
-                }
-            }
-            catch
+            // 全部变量及帧长度通过预检后才允许写入设备。
+            var error = CalibrationPreflight.Prepare(ProjectSaveService.Instance.Settings.DeviceConfig, request,
+                CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian, out var batch);
+            if (error != null)
             {
                 if (progress != null) progress.Failed = 1;
-                throw;
+                return new(0, error);
+            }
+            byte[] frame = new byte[16];
+            foreach (var item in batch)
+            {
+                int length = XcpProtocol.Cal.ShortDownloadCommand.Encode(frame, new XcpProtocol.Cal.ShortDownloadParams
+                {
+                    Address = item.Address,
+                    Ag = DeviceStatus.ConnectRes.Granularity,
+                    IsLittleEndian = DeviceStatus.ConnectRes.IsLittleEndian,
+                    Data = item.Bytes
+                });
+                if (length > DeviceStatus.ConnectRes.MaxCtoLen)
+                    throw new InvalidOperationException(Strings.CalibrationFrameExceedsMAXCTO(item.Runtime.Symbol.Name));
             }
             if (progress != null) progress.Unchanged = batch.Count(item => !item.HasChanged);
             int written = 0;
             foreach (var item in batch)
             {
-                if (!item.HasChanged) continue;
-                trackWrite?.Invoke(item.Runtime.Symbol.Id, false);
+                if (!item.HasChanged)
+                {
+                    // 步进目标可能恰好回到设备已确认的值，仍需撤销待下发的显示值。
+                    if (request.Source == OperationSource.Ui && request.Values != null) item.Runtime.UpdateValueFromBytes(item.Bytes, true);
+                    continue;
+                }
+                request.TrackWrite?.Invoke(item.Runtime.Symbol.Id, false);
                 try
                 {
                     await Cal.ShortDownloadAsync(item.Address, item.Bytes);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    if (progress != null) progress.Failed = 1;
+                    item.Runtime.MarkWriteUncertain();
+                    if (request.Source == OperationSource.Ui)
+                        throw new InvalidOperationException($"{item.Runtime.Symbol.Name}: {ex.Message}\n{Strings.StepUnavailable}", ex);
                     throw;
                 }
                 if (progress != null) progress.Written++;
-                trackWrite?.Invoke(item.Runtime.Symbol.Id, true);
+                request.TrackWrite?.Invoke(item.Runtime.Symbol.Id, true);
                 item.Runtime.UpdateValueFromBytes(item.Bytes, true);
-                item.Runtime.ValueToString();
                 written++;
-                new OperationContext(values == null ? OperationSource.Ui : OperationSource.Mcp, "calibration_write")
+                new OperationContext(request.Source, "calibration_write")
                     .Result("confirmed", LogModule.Calibration).ForContext("EventType", "CalibrationChanged")
                     .ForContext("SymbolId", item.Runtime.Symbol.Id)
                     .ForContext("SymbolAddress", item.Address)
                     .ForContext("SymbolSourceFile", item.Runtime.Symbol.SourceFileName)
                     .Information("CAL {SymbolName:l}: {OldValue:l} -> {NewValue:l}", item.Runtime.Symbol.Name, item.OldValue, item.NewValue);
             }
-            return written;
+            if (request.Source == OperationSource.Ui)
+                OperationContext.Ui("calibration_commit", "ok", LogModule.Calibration).Information("标定批次完成 {Written}", written);
+            return new(written);
+        }
+        catch (Exception ex)
+        {
+            if (progress != null) progress.Failed = 1;
+            if (request.Source == OperationSource.Ui)
+                OperationContext.Ui("calibration_commit", "failed", LogModule.Calibration).Warning("标定失败 {Reason}", ex.Message);
+            throw;
         }
         finally { _calibrationGate.Release(); }
     }
 
-    public async Task StartDaq(IReadOnlyList<SymbolRuntime> runtimes)
+    public async Task StartDaq(IReadOnlyList<MonitorSymbolRuntime> runtimes)
     {
         await _daqOperation.WaitAsync(_cts.Token);
         try

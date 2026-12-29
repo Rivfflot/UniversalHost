@@ -78,13 +78,20 @@ Skip this section if you only use channel 0. Otherwise, confirm available channe
 2. Select the variable. Under Properties, check type, effective address and Offset / index. Set Min and Max according to the device requirements.
 3. Select Calibrate > New calibration window. Click + in the window and choose the variables to work with.
 4. After each connection, select Calibrate > Upload parameters first to read the current values.
-5. Enter the target in the Value column. Check the variable, unit and value. **Enter writes immediately.** Press Esc to cancel the edit.
+5. Enter the target in the Value column. For hexadecimal integers, use the `0x` prefix, for example `0xFF`. Check the variable, unit and value. **Enter ends editing and writes valid values immediately.** An out-of-range value stays on screen without changing the device. Press Esc to cancel the edit.
 6. Wait for the notification, select the variable and press U to read it back and verify the actual value.
+
+### Step a calibration value
+
+1. Select a variable. Below its description, enter a positive step on the left (default 1) and a factor greater than 1 on the right (default 2). Use whole steps for integers. The project saves these settings automatically for each variable. Parameter backups omit them.
+2. Step buttons are disabled while editing Value. Finish editing and check the displayed value. **Clicking −, +, ÷ or × applies the operation to that value and immediately writes the selected variable.** Wait for the result before clicking again. Integer results round to the nearest integer, with ties away from zero. Out-of-range values are rejected. For Boolean values, + sets True and − sets False.
+3. A yellow background marks an unconfirmed value. If a write fails, press U to read back the device value before continuing.
 
 ### Back up, restore and write in bulk
 
 - **Back up** — Select Calibrate > Upload parameters, then Calibrate > Save parameters. The application saves a .json file in the project folder.
 - **Load a backup** — Select Calibrate > Load parameters and open the file. This fills in values on screen without changing the device.
+- **Write from one window** — Click the download button at the top of the calibration window to write only variables with nonempty values in that window.
 - **Write in bulk** — Calibrate > Download parameters writes **every calibration variable with a nonempty value in the project, including variables outside the current window**. Finish editing and check all values before downloading.
 
 If a download stops partway through, values already written remain on the device. Upload again to check what changed before deciding whether to retry.

@@ -10,7 +10,7 @@ namespace UniversalHost.Services;
 
 internal static class CalibrationUpload
 {
-    public static async Task RunAsync(IEnumerable<SymbolRuntime> symbols)
+    public static async Task RunAsync(IEnumerable<CalibrateSymbolRuntime> symbols)
     {
         // 等待设备响应期间，界面仍可增删变量。
         var items = symbols.ToArray();

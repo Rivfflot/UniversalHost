@@ -1,6 +1,7 @@
 using Avalonia.Input.Platform;
 using DynamicData;
 using ReactiveUI;
+using ReactiveUI.Binding;
 using ReactiveUI.Primitives.Signals;
 using ReactiveUI.SourceGenerators;
 using System;
@@ -34,11 +35,13 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
     public GridCalibrateLayoutSave Save => new(_keysSourceList.Items.ToArray(),
                      IsNameColumnVisible, IsAliasColumnVisible, IsValueColumnVisible, IsUnitColumnVisible);
 
-    private readonly ReadOnlyObservableCollection<SymbolRuntime> _displaySymbolRuntimes;
+    private readonly ReadOnlyObservableCollection<CalibrateSymbolRuntime> _displaySymbolRuntimes;
     // 绑定到 DataGrid 的数据源
-    public ReadOnlyObservableCollection<SymbolRuntime> DisplaySymbolRuntimes => _displaySymbolRuntimes;
+    public ReadOnlyObservableCollection<CalibrateSymbolRuntime> DisplaySymbolRuntimes => _displaySymbolRuntimes;
 
-    [Reactive] private SymbolRuntime? _selectedSymbolRuntime; // DataGrid 选中的行
+    [Reactive] private CalibrateSymbolRuntime? _selectedSymbolRuntime; // DataGrid 选中的行
+    [Reactive] private bool _isEditingValue;
+    private readonly IObservable<bool> _canStep;
     [Reactive] private bool _isNameColumnVisible;
     [Reactive] private bool _isAliasColumnVisible;
     [Reactive] private bool _isValueColumnVisible;
@@ -52,6 +55,7 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
     public GridCalibrateViewModel(string id, GridCalibrateLayoutSave save)
     {
         Id = id;
+        _canStep = this.WhenAnyValue(x => x.IsEditingValue, editing => !editing);
 
         _isNameColumnVisible = save.IsNameVisible;
         _isAliasColumnVisible = save.IsAliasVisible;
@@ -160,49 +164,71 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private Task UploadValues() => CalibrationUpload.RunAsync(DisplaySymbolRuntimes);
     [ReactiveCommand]
-    public async Task DownloadSelectedSymbolValue()
+    public Task DownloadSelectedSymbolValue() => DownloadSelectedAsync(null);
+
+    [ReactiveCommand(CanExecute = nameof(_canStep))]
+    private Task Step(CalibrationStep operation) =>
+        IsEditingValue ? Task.CompletedTask : DownloadSelectedAsync(operation);
+
+    private async Task DownloadSelectedAsync(CalibrationStep? step)
     {
-        if (SelectedSymbolRuntime == null || GlobalStatus.Instance.IsConnected == false)
+        var runtime = SelectedSymbolRuntime;
+        var client = XcpService.Client;
+        if (runtime == null || runtime.IsBusy || client == null || !GlobalStatus.Instance.IsConnected) return;
+        var symbol = runtime.Symbol;
+        if (symbol.DataType == ScalarType.Unknown)
         {
-            return;
-        }
-        if (SelectedSymbolRuntime.Symbol.DataType == ScalarType.Unknown)
-        {
-            NotificationService.Show(Strings.CalibrationError, Strings.UnknownVariableWithAlias(SelectedSymbolRuntime.Symbol.Name, SelectedSymbolRuntime.Symbol.Alias), NotificationType.Warning);
+            NotificationService.Show(Strings.CalibrationError, Strings.UnknownVariableWithAlias(symbol.Name, symbol.Alias), NotificationType.Warning);
             return;
         }
         try
         {
-            if (await XcpService.Client!.DownloadSymbol(SelectedSymbolRuntime))
+            string? candidate = null;
+            if (step.HasValue && !runtime.TryCalculateStep(step.Value, out candidate, out var error))
             {
-                NotificationService.Show(Strings.CalibrationComplete, Strings.VariableDownloaded(SelectedSymbolRuntime.Symbol.Name, SelectedSymbolRuntime.Symbol.Alias, SelectedSymbolRuntime.ValueString), NotificationType.Success);
+                NotificationService.Show(Strings.CalibrationError, error, NotificationType.Warning);
+                return;
+            }
+            var download = client.DownloadSymbolAsync(runtime, candidate);
+            // 预检失败或值未变化时同步返回，不触发按钮状态切换。
+            if (!download.IsCompleted) runtime.IsBusy = true;
+            var result = await download;
+            if (result.Error != null)
+            {
+                NotificationService.Show(Strings.CalibrationError, result.Error, NotificationType.Warning);
+            }
+            else if (result.Written > 0)
+            {
+                NotificationService.Show(Strings.CalibrationComplete, Strings.VariableDownloaded(symbol.Name, symbol.Alias, runtime.ValueString), NotificationType.Success);
             }
             else
             {
-                NotificationService.Show(Strings.CalibrationSkipped, Strings.VariableUnchanged(SelectedSymbolRuntime.Symbol.Name, SelectedSymbolRuntime.Symbol.Alias), NotificationType.Success);
+                NotificationService.Show(Strings.CalibrationSkipped, Strings.VariableUnchanged(symbol.Name, symbol.Alias), NotificationType.Success);
             }
         }
         catch (Exception ex)
         {
             NotificationService.Show(Strings.CalibrationError, ex.Message, NotificationType.Error);
         }
+        finally { if (runtime.IsBusy) runtime.IsBusy = false; }
     }
     [ReactiveCommand]
     private async Task UploadSelectedSymbolValue()
     {
-        if (SelectedSymbolRuntime == null || GlobalStatus.Instance.IsConnected == false)
+        var runtime = SelectedSymbolRuntime;
+        if (runtime == null || runtime.IsBusy || GlobalStatus.Instance.IsConnected == false)
         {
             return;
         }
-        if (SelectedSymbolRuntime.Symbol.DataType == ScalarType.Unknown)
+        if (runtime.Symbol.DataType == ScalarType.Unknown)
         {
-            NotificationService.Show(Strings.CalibrationUploadFailed, Strings.UnknownVariableWithAlias(SelectedSymbolRuntime.Symbol.Name, SelectedSymbolRuntime.Symbol.Alias), NotificationType.Warning);
+            NotificationService.Show(Strings.CalibrationUploadFailed, Strings.UnknownVariableWithAlias(runtime.Symbol.Name, runtime.Symbol.Alias), NotificationType.Warning);
             return;
         }
         try
         {
-            await XcpService.Client!.UploadSymbol(SelectedSymbolRuntime);
-            NotificationService.Show(Strings.VariableUploaded, $"{SelectedSymbolRuntime.Symbol.Name}({SelectedSymbolRuntime.Symbol.Alias})", NotificationType.Success);
+            await XcpService.Client!.UploadSymbol(runtime);
+            NotificationService.Show(Strings.VariableUploaded, $"{runtime.Symbol.Name}({runtime.Symbol.Alias})", NotificationType.Success);
         }
         catch (Exception ex)
         {

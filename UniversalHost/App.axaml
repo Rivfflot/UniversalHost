@@ -24,6 +24,9 @@ RequestedThemeVariant="Default">
         <FluentTheme />
         <DockFluentTheme />
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+        <Style Selector="Button:disabled Viewbox, MenuItem:disabled Viewbox">
+            <Setter Property="Opacity" Value="0.35"/>
+        </Style>
         <Style Selector="ToolTip">
             <Setter Property="ContentTemplate">
                 <DataTemplate DataType="x:String">

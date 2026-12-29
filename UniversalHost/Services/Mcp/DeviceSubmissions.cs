@@ -29,7 +29,7 @@ internal sealed partial class DesktopOperations
         }
     }
 
-    private sealed record PreviewValue(SymbolRuntime Runtime, double? Min, double? Max, string OldValue);
+    private sealed record PreviewValue(CalibrateSymbolRuntime Runtime, double? Min, double? Max, string OldValue);
     private sealed record CalibrationPreview(Target Target, Dictionary<Guid, string> Values, Dictionary<Guid, PreviewValue> Items);
     private readonly Dictionary<Guid, CalibrationPreview> _calibration = [];
 
@@ -49,8 +49,9 @@ internal sealed partial class DesktopOperations
         if (values.Count == 0) throw new ArgumentException("Provide at least one calibration variable.");
         var client = RequireConnection();
         var runtimes = values.Keys.Select(id => SymbolRuntimeService.CalibrateSymbolRuntimesSource.KeyValues[id]).ToArray();
-        var batch = CalibrationPreflight.Prepare(Settings.DeviceConfig, runtimes, client.CalculateByteLen(1),
-            client.DeviceStatus.ConnectRes.IsLittleEndian, values);
+        var error = CalibrationPreflight.Prepare(Settings.DeviceConfig, new(runtimes, OperationSource.Mcp, values),
+            client.CalculateByteLen(1), client.DeviceStatus.ConnectRes.IsLittleEndian, out var batch);
+        if (error != null) throw new ArgumentException(error);
         var preview = Remember(_calibration, new CalibrationPreview(Target.Capture(), values,
             batch.ToDictionary(x => x.Runtime.Symbol.Id, x => new PreviewValue(x.Runtime, x.Runtime.Symbol.MinValue, x.Runtime.Symbol.MaxValue, x.OldValue))));
         return new { preview, variables = batch.Select(x => new { x.Runtime.Symbol.Id, x.Runtime.Symbol.Name,
@@ -77,12 +78,14 @@ internal sealed partial class DesktopOperations
         Guid? uncertain = null;
         try
         {
-            int written = await client.DownloadSymbols(request.Items.Values.Select(i => i.Runtime), request.Values, (id, acknowledged) =>
-            {
-                uncertain = acknowledged ? null : id;
-                if (acknowledged) confirmed.Add(id);
-            });
-            return new { status = "ok", written, confirmed, unchanged = request.Values.Keys.Except(confirmed).ToArray() };
+            var result = await client.DownloadSymbolsAsync(new(request.Items.Values.Select(i => i.Runtime).ToArray(),
+                OperationSource.Mcp, request.Values, TrackWrite: (id, acknowledged) =>
+                {
+                    uncertain = acknowledged ? null : id;
+                    if (acknowledged) confirmed.Add(id);
+                }));
+            if (result.Error != null) throw new ArgumentException(result.Error);
+            return new { status = "ok", written = result.Written, confirmed, unchanged = request.Values.Keys.Except(confirmed).ToArray() };
         }
         catch (Exception ex) when (confirmed.Count != 0 || uncertain.HasValue)
         {

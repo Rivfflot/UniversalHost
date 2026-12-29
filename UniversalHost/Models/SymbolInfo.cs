@@ -119,6 +119,9 @@ public partial class UserSymbolInfo : SymbolInfo
     [Reactive] private double? _maxValue;
     [Reactive] private double? _minValue;
 
+    [Reactive] private string _additiveStep = "1";
+    [Reactive] private string _multiplicativeStep = "2";
+
     [Reactive] private bool _isMonitored = false;
     [Reactive] private ushort _channelId;
     [Reactive] private string _alias = string.Empty;

@@ -31,7 +31,7 @@ internal sealed record XcpDaqLayout(ushort ChannelId, ushort List, int DtoLength
         length == DtoLength + TransportHeaderLength ||
         !serial && length == AlignUdpDto(DtoLength) + TransportHeaderLength;
 
-    internal readonly record struct Entry(SymbolRuntime Runtime, uint Address, byte SizeInAg, int Offset, byte Width);
+    internal readonly record struct Entry(MonitorSymbolRuntime Runtime, uint Address, byte SizeInAg, int Offset, byte Width);
 
     internal static (int Count, int VariableBytes, int FrameBytes) Measure(
         IEnumerable<byte> widths, bool serial)
@@ -45,8 +45,8 @@ internal sealed record XcpDaqLayout(ushort ChannelId, ushort List, int DtoLength
         return (count, variables, count == 0 ? 0 : GetFrameLength(DtoHeaderLength + variables, serial));
     }
 
-    internal static XcpDaqLayout[] Create(IEnumerable<SymbolRuntime> runtimes,
-        Std.ConnectResponse connection, Action<SymbolRuntime> validate)
+    internal static XcpDaqLayout[] Create(IEnumerable<MonitorSymbolRuntime> runtimes,
+        Std.ConnectResponse connection, Action<MonitorSymbolRuntime> validate)
     {
         if (!connection.IsLittleEndian)
             throw new InvalidOperationException(Strings.XCPSamplingRequiresALittleEndian);

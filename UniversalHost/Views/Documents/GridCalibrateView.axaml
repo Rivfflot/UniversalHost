@@ -8,16 +8,10 @@
 			 xmlns:project="using:UniversalHost.Services.ProjectFiles"
 			 mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="200"
 			 x:Class="UniversalHost.Views.Documents.GridCalibrateView">
-	<UserControl.Resources>
-		<DataTemplate x:Key="IntegerValueEditor" x:DataType="models:SymbolRuntime">
-			<NumericUpDown AllowSpin="False" ShowButtonSpinner="False"
-				ToolTip.Tip="{DynamicResource L.PrefixHexadecimalIntegersWith0xE}" />
-		</DataTemplate>
-		<DataTemplate x:Key="OtherValueEditor" x:DataType="models:SymbolRuntime">
-			<TextBox Text="{Binding ValueString, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
-		</DataTemplate>
-	</UserControl.Resources>
 	<UserControl.Styles>
+		<Style Selector="TextBox.integerValue">
+			<Setter Property="ToolTip.Tip" Value="{DynamicResource L.PrefixHexadecimalIntegersWith0xE}"/>
+		</Style>
 		<!-- 鼠标悬停时的行是伪类 drag-hover -->
 		<Style Selector="DataGridRow.drag-hover">
 			<Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColorBrush}"/>
@@ -26,6 +20,17 @@
 		</Style>
 		<Style Selector="DataGridCell.draggable-column">
 			<Setter Property="Cursor" Value="Hand"/>
+		</Style>
+		<Style Selector="Button.step">
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="Padding" Value="4"/>
+			<Setter Property="Width" Value="24"/>
+			<Setter Property="Height" Value="24"/>
+			<Setter Property="Cursor" Value="Hand"/>
+		</Style>
+		<Style Selector="Border.pending">
+			<Setter Property="Background" Value="rgba(255,165,0,0.4)"/>
 		</Style>
 	</UserControl.Styles>
 
@@ -111,6 +116,35 @@
 		TextWrapping="Wrap"
 		IsEnabled="{Binding SelectedSymbolRuntime, Converter={x:Static ObjectConverters.IsNotNull}}"/>
 
+		<Grid ColumnDefinitions="*,6,*" Margin="0,1">
+			<Grid ColumnDefinitions="Auto,*,Auto" IsEnabled="{Binding SelectedSymbolRuntime.CanStep, FallbackValue=False}">
+				<Button Grid.Column="0" Classes="step" Content="Subtract" ContentTemplate="{StaticResource Toolbar.Subtract}"
+						Command="{Binding StepCommand}" CommandParameter="{x:Static models:CalibrationStep.Subtract}" ToolTip.Tip="{DynamicResource L.StepSubtract}"
+						IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}"/>
+				<TextBox Grid.Column="1" MinWidth="0" MinHeight="0" Height="22" Padding="3,0"
+						 VerticalContentAlignment="Center" HorizontalContentAlignment="Center" FontSize="12"
+						 ToolTip.Tip="{DynamicResource L.AdditiveStep}" IsEnabled="{Binding SelectedSymbolRuntime.CanScale, FallbackValue=False}"
+						 Text="{Binding SelectedSymbolRuntime.Symbol.AdditiveStep, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+				<Button Grid.Column="2" Classes="step" Content="Add" ContentTemplate="{StaticResource Toolbar.Add}"
+						Command="{Binding StepCommand}" CommandParameter="{x:Static models:CalibrationStep.Add}" ToolTip.Tip="{DynamicResource L.StepAdd}"
+						IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}"/>
+			</Grid>
+			<Border Grid.Column="2" IsEnabled="{Binding SelectedSymbolRuntime.CanScale, FallbackValue=False}">
+				<Grid ColumnDefinitions="Auto,*,Auto" IsEnabled="{Binding SelectedSymbolRuntime.CanStep, FallbackValue=False}">
+					<Button Grid.Column="0" Classes="step" Content="Divide" ContentTemplate="{StaticResource Toolbar.Divide}"
+							Command="{Binding StepCommand}" CommandParameter="{x:Static models:CalibrationStep.Divide}" ToolTip.Tip="{DynamicResource L.StepDivide}"
+							IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}"/>
+					<TextBox Grid.Column="1" MinWidth="0" MinHeight="0" Height="22" Padding="3,0"
+							 VerticalContentAlignment="Center" HorizontalContentAlignment="Center" FontSize="12"
+							 ToolTip.Tip="{DynamicResource L.MultiplicativeStep}" IsEnabled="{Binding SelectedSymbolRuntime.CanScale, FallbackValue=False}"
+							 Text="{Binding SelectedSymbolRuntime.Symbol.MultiplicativeStep, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+					<Button Grid.Column="2" Classes="step" Content="Multiply" ContentTemplate="{StaticResource Toolbar.Multiply}"
+							Command="{Binding StepCommand}" CommandParameter="{x:Static models:CalibrationStep.Multiply}" ToolTip.Tip="{DynamicResource L.StepMultiply}"
+							IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsConnected}"/>
+				</Grid>
+			</Border>
+		</Grid>
+
 		<!--  数据区域  -->
 		<DataGrid
 		x:Name="Grid"
@@ -185,10 +219,18 @@
 				IsReadOnly="False"
 				IsVisible="{Binding IsValueColumnVisible}">
 					<DataGridTemplateColumn.CellTemplate>
-						<DataTemplate x:DataType="models:SymbolRuntime">
-							<TextBlock Margin="12,0" VerticalAlignment="Center" Text="{Binding ValueString}" />
+						<DataTemplate x:DataType="models:CalibrateSymbolRuntime">
+							<Border Classes.pending="{Binding IsPending}" Padding="12,0">
+								<TextBlock VerticalAlignment="Center" Text="{Binding ValueString}" />
+							</Border>
 						</DataTemplate>
 					</DataGridTemplateColumn.CellTemplate>
+					<DataGridTemplateColumn.CellEditingTemplate>
+						<DataTemplate x:DataType="models:CalibrateSymbolRuntime">
+							<TextBox Classes.integerValue="{Binding Symbol.CanDisplayHex}"
+									 Text="{Binding ValueString, Mode=TwoWay, UpdateSourceTrigger=Explicit}"/>
+						</DataTemplate>
+					</DataGridTemplateColumn.CellEditingTemplate>
 				</DataGridTemplateColumn>
 				<DataGridTextColumn
 				IsReadOnly="False"

@@ -1,19 +1,15 @@
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Data;
-using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using DynamicData;
 using System;
-using System.Globalization;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using UniversalHost.Models;
-using UniversalHost.Services;
 using UniversalHost.ViewModels.Documents;
 
 namespace UniversalHost.Views.Documents;
@@ -21,8 +17,8 @@ namespace UniversalHost.Views.Documents;
 public partial class GridCalibrateView : UserControl
 {
     private DataGridRow? _currentHoveredRow;
-    private static readonly DataFormat<SymbolRuntime> RowFormat =
-    DataFormat<SymbolRuntime>.CreateInProcessFormat<SymbolRuntime>("SymbolRuntimeRow");
+    private static readonly DataFormat<CalibrateSymbolRuntime> RowFormat =
+    DataFormat<CalibrateSymbolRuntime>.CreateInProcessFormat<CalibrateSymbolRuntime>("CalibrateSymbolRuntimeRow");
     private readonly DataGridColumn _nameColumn, _aliasColumn;
 
     public GridCalibrateView()
@@ -31,81 +27,25 @@ public partial class GridCalibrateView : UserControl
         _nameColumn = Grid.Columns[0];
         _aliasColumn = Grid.Columns[1];
         var valueColumn = Grid.Columns.OfType<DataGridTemplateColumn>().Single();
-        var integerEditor = (IDataTemplate)Resources["IntegerValueEditor"]!;
-        var otherEditor = (IDataTemplate)Resources["OtherValueEditor"]!;
-        valueColumn.CellEditingTemplate = new FuncDataTemplate<SymbolRuntime>((runtime, _) =>
+        Grid.PreparingCellForEdit += (_, e) =>
         {
-            if (!runtime.Symbol.CanDisplayHex) return otherEditor.Build(runtime);
-            var editor = (NumericUpDown)integerEditor.Build(runtime)!;
-            var converter = new IntegerTextConverter(runtime.ValueString);
-            editor.TextConverter = converter;
-            editor.Bind(NumericUpDown.TextProperty,
-                CompiledBinding.Create((SymbolRuntime item) => item.ValueString, source: runtime,
-                    mode: BindingMode.TwoWay, updateSourceTrigger: UpdateSourceTrigger.Explicit));
-            editor.Initialized += (_, _) =>
-            {
-                // Initialize the numeric value after the control has loaded its bound text.
-                var text = editor.Text;
-                editor.SetCurrentValue(NumericUpDown.TextProperty, null);
-                editor.SetCurrentValue(NumericUpDown.TextProperty, text);
-            };
-            editor.PropertyChanged += (_, e) =>
-            {
-                if (e.Property == NumericUpDown.TextProperty && string.IsNullOrEmpty(editor.Text))
-                    converter.Clear();
-            };
-            return editor;
-        });
+            if (e.Column == valueColumn && DataContext is GridCalibrateViewModel vm)
+                vm.IsEditingValue = true;
+        };
+        Grid.CellEditEnded += (_, e) =>
+        {
+            if (e.Column == valueColumn && DataContext is GridCalibrateViewModel vm)
+                vm.IsEditingValue = false;
+        };
         Grid.CellEditEnding += (_, e) =>
         {
             if (e.Column == valueColumn && e.EditAction == DataGridEditAction.Commit)
-                CommitValueEdit(e);
+                BindingOperations.GetBindingExpressionBase(e.EditingElement, TextBox.TextProperty)?.UpdateSource();
         };
         Grid.AddHandler(PointerPressedEvent, Grid_PointerPressed, handledEventsToo: true);
         Grid.AddHandler(DragDrop.DragOverEvent, DataGrid_DragOver);
         Grid.AddHandler(DragDrop.DragLeaveEvent, DataGrid_DragLeave);
         Grid.AddHandler(InputElement.KeyDownEvent, DataGrid_KeyDown, RoutingStrategies.Tunnel);
-    }
-
-    private sealed class IntegerTextConverter(string? input) : IValueConverter
-    {
-        private string? _input = input;
-        public void Clear() => _input = null;
-
-        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            _input = (string?)value;
-            var text = _input?.Trim();
-            if (string.IsNullOrEmpty(text)) return null;
-            return text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                ? (decimal)ulong.Parse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
-                : decimal.Parse(text, NumberStyles.Integer, culture);
-        }
-
-        // Preserve the entered spelling when NumericUpDown formats on focus loss.
-        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => _input;
-    }
-
-    private static void CommitValueEdit(DataGridCellEditEndingEventArgs e)
-    {
-        if (e.Row.DataContext is not SymbolRuntime runtime) return;
-        var (text, property) = e.EditingElement switch
-        {
-            NumericUpDown number => (number.Text, NumericUpDown.TextProperty),
-            TextBox box => (box.Text, TextBox.TextProperty),
-            _ => (null, null)
-        };
-        if (property == null) return;
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(text)) runtime.EncodeValue(text);
-            BindingOperations.GetBindingExpressionBase(e.EditingElement, property)?.UpdateSource();
-        }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
-        {
-            e.Cancel = true;
-            NotificationService.Show(Strings.InvalidCalibrationInput, $"{runtime.Symbol.Name}：{ex.Message}", NotificationType.Warning);
-        }
     }
 
     private async Task DataGrid_KeyDown(object? sender, KeyEventArgs e)
@@ -206,7 +146,7 @@ public partial class GridCalibrateView : UserControl
 
             // 验证通过，寻找当前行的 DataContext
             var row = hit.FindAncestorOfType<DataGridRow>();
-            if (row?.DataContext is not SymbolRuntime item)
+            if (row?.DataContext is not CalibrateSymbolRuntime item)
                 return;
 
             var transfer = new DataTransfer();
@@ -231,7 +171,7 @@ public partial class GridCalibrateView : UserControl
             _currentHoveredRow = null;
         }
 
-        if (e.DataTransfer.TryGetValue(RowFormat) is not SymbolRuntime dragged) return;
+        if (e.DataTransfer.TryGetValue(RowFormat) is not CalibrateSymbolRuntime dragged) return;
 
         if (DataContext is not GridCalibrateViewModel vm) return;
 
@@ -257,7 +197,7 @@ public partial class GridCalibrateView : UserControl
         vm.SelectedSymbolRuntime = dragged;
     }
 
-    private SymbolRuntime? GetRowUnderPointer(DragEventArgs e, DataGrid? grid)
+    private CalibrateSymbolRuntime? GetRowUnderPointer(DragEventArgs e, DataGrid? grid)
     {
         if (grid == null)
             return null;
@@ -269,6 +209,6 @@ public partial class GridCalibrateView : UserControl
             return null;
 
         var row = hit.FindAncestorOfType<DataGridRow>();
-        return row?.DataContext as SymbolRuntime;
+        return row?.DataContext as CalibrateSymbolRuntime;
     }
 }

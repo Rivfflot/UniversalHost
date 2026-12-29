@@ -561,8 +561,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
     #region CAL command
     [ReactiveCommand(CanExecute = nameof(_canTransferCalibration))]
     private Task DownloadValuesAsync() =>
-        CalibrationDownload.RunAsync(SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items
-            .Where(item => !string.IsNullOrEmpty(item.ValueString)));
+        CalibrationDownload.RunAsync(SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items);
     [ReactiveCommand(CanExecute = nameof(_canTransferCalibration))]
     private Task UploadValuesAsync() => CalibrationUpload.RunAsync(SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items);
 

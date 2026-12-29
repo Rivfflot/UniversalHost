@@ -218,6 +218,33 @@
         </Viewbox>
     </DataTemplate>
 
+    <DataTemplate x:Key="Toolbar.Subtract">
+        <Viewbox Width="16" Height="16">
+            <Canvas Width="24" Height="24">
+                <Path Stroke="{StaticResource Toolbar.Red}" StrokeThickness="3.5" StrokeLineCap="Round" StrokeJoin="Round"
+                      Data="M4,12 H20"/>
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Toolbar.Multiply">
+        <Viewbox Width="16" Height="16">
+            <Canvas Width="24" Height="24">
+                <Path Stroke="{StaticResource Toolbar.Green}" StrokeThickness="3.5" StrokeLineCap="Round" StrokeJoin="Round"
+                      Data="M6,6 L18,18 M18,6 L6,18"/>
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Toolbar.Divide">
+        <Viewbox Width="16" Height="16">
+            <Canvas Width="24" Height="24">
+                <Path Stroke="{StaticResource Toolbar.Red}" StrokeThickness="3.5" StrokeLineCap="Round" StrokeJoin="Round"
+                      Data="M4,12 H20 M12,5 V5.25 M12,18.75 V19"/>
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
     <DataTemplate x:Key="Toolbar.Remove">
         <Viewbox Width="16" Height="16">
             <Canvas Width="24" Height="24">

@@ -32,11 +32,11 @@ public partial class GridMonitorViewModel : ReactiveObject, IDisposable
     //用于布局保存与恢复
     public GridMonitorLayoutSave Save => new(_keysSourceList.Items.ToArray(),
                      IsNameColumnVisible, IsAliasColumnVisible, IsValueColumnVisible, IsUnitColumnVisible);
-    private readonly ReadOnlyObservableCollection<SymbolRuntime> _displaySymbolRuntimes;
+    private readonly ReadOnlyObservableCollection<MonitorSymbolRuntime> _displaySymbolRuntimes;
     // 绑定到 DataGrid 的数据源
-    public ReadOnlyObservableCollection<SymbolRuntime> DisplaySymbolRuntimes => _displaySymbolRuntimes;
+    public ReadOnlyObservableCollection<MonitorSymbolRuntime> DisplaySymbolRuntimes => _displaySymbolRuntimes;
 
-    [Reactive] private SymbolRuntime? _selectedSymbolRuntime; // DataGrid 选中的行
+    [Reactive] private MonitorSymbolRuntime? _selectedSymbolRuntime; // DataGrid 选中的行
     [Reactive] private bool _isNameColumnVisible;
     [Reactive] private bool _isAliasColumnVisible;
     [Reactive] private bool _isValueColumnVisible;
