@@ -21,8 +21,8 @@ public sealed record FirmwareUpdateReport(List<FirmwareFileUpdate> UpdatedFiles,
 /// <summary>Explicit import/update only. Project loading must never call this service.</summary>
 public static class FirmwareSymbolService
 {
-    public static FirmwareImage? FindImage(DeviceConfig device, SymbolInfo symbol) =>
-        device.FirmwareSnapshots.SingleOrDefault(f => f.SourcePath == symbol.SourceKey);
+    public static FirmwareImage? FindImage(FirmwareConfig firmware, SymbolInfo symbol) =>
+        firmware.FirmwareSnapshots.SingleOrDefault(f => f.SourcePath == symbol.SourceKey);
 
     internal static IEnumerable<SymbolInfo> CreateRootSymbols(FirmwareImage image)
     {
@@ -43,7 +43,7 @@ public static class FirmwareSymbolService
         }
     }
 
-    public static TSymbol CreateAccess<TSymbol>(DeviceConfig device, SymbolInfo root, string path, bool manual)
+    public static TSymbol CreateAccess<TSymbol>(FirmwareConfig firmware, SymbolInfo root, string path, bool manual)
         where TSymbol : UserSymbolInfo, new()
     {
         // 新建访问项不影响已有变量，允许在监控期间创建标定变量。
@@ -56,7 +56,7 @@ public static class FirmwareSymbolService
             Size = root.Size,
             Definition = root.Definition
         };
-        var image = FindImage(device, root);
+        var image = FindImage(firmware, root);
         if (image != null) user.Target = image.Target;
         if (!manual && image != null && root.Definition != null)
         {
@@ -69,10 +69,10 @@ public static class FirmwareSymbolService
         return user;
     }
 
-    public static void ChangePath(DeviceConfig device, UserSymbolInfo item, string path)
+    public static void ChangePath(FirmwareConfig firmware, UserSymbolInfo item, string path)
     {
         EnsureSymbolEditable();
-        var image = FindImage(device, item) ?? throw new InvalidOperationException(Strings.MissingTypeSnapshotUpdateFirmwareSymbols);
+        var image = FindImage(firmware, item) ?? throw new InvalidOperationException(Strings.MissingTypeSnapshotUpdateFirmwareSymbols);
         var root = item.Definition ?? throw new InvalidOperationException(Strings.MissingRootSymbolIdentity);
         var access = AccessPathResolver.Resolve(image, root, path);
         if (access.Status != AccessStatus.Verified) throw new InvalidOperationException(access.Reason);
@@ -102,15 +102,15 @@ public static class FirmwareSymbolService
             throw new InvalidOperationException(Strings.FirmwareEditRequiresDisconnect);
     }
 
-    public static void RemoveSnapshot(ProjectSettings settings, string? source = null)
+    public static void RemoveSnapshot(ProjectData project, string? source = null)
     {
         EnsureLayoutEditable();
-        settings.DeviceConfig.FirmwareSnapshots = settings.DeviceConfig.FirmwareSnapshots
+        project.Firmware.FirmwareSnapshots = project.Firmware.FirmwareSnapshots
             .Where(f => source != null && f.SourcePath != source).ToList();
-        settings.DeviceConfig.Symbols.Edit(list => list.RemoveMany(list.Where(s => source == null || s.SourceKey == source).ToArray()));
+        project.Firmware.Symbols.Edit(list => list.RemoveMany(list.Where(s => source == null || s.SourceKey == source).ToArray()));
     }
 
-    public static async Task<FirmwareUpdateReport> UpdateAsync(ProjectSettings settings, string projectPath,
+    public static async Task<FirmwareUpdateReport> UpdateAsync(ProjectData project, string projectPath,
         CancellationToken token = default, FirmwareParser? parser = null, Func<bool>? stillCurrent = null)
     {
         EnsureLayoutEditable();
@@ -119,7 +119,7 @@ public static class FirmwareSymbolService
         List<FirmwareFileFailure> failures = [];
         List<string> missingFiles = [];
         // Stage every file before mutating any saved configuration.
-        foreach (var key in settings.DeviceConfig.SymbolFilePaths.Items.ToArray())
+        foreach (var key in project.General.DeviceConfig.SymbolFilePaths.Items.ToArray())
         {
             token.ThrowIfCancellationRequested();
             var path = key;
@@ -143,7 +143,7 @@ public static class FirmwareSymbolService
         token.ThrowIfCancellationRequested();
         if (stillCurrent != null && !stillCurrent()) throw new OperationCanceledException(Strings.ProjectSwitchedDuringParsing);
         EnsureLayoutEditable();
-        var report = ApplySnapshots(settings, snapshots);
+        var report = ApplySnapshots(project, snapshots);
         report.Diagnostics.AddRange(missingFiles);
         report.Failures.AddRange(failures);
         return report;
@@ -168,43 +168,43 @@ public static class FirmwareSymbolService
         throw new InvalidDataException(reason);
     }
 
-    internal static FirmwareUpdateReport ApplySnapshots(ProjectSettings settings, IReadOnlyList<FirmwareImage> snapshots) =>
-        ApplySnapshots(settings, snapshots, null);
+    internal static FirmwareUpdateReport ApplySnapshots(ProjectData project, IReadOnlyList<FirmwareImage> snapshots) =>
+        ApplySnapshots(project, snapshots, null);
 
-    internal static FirmwareUpdateReport ReplaceSnapshot(ProjectSettings settings, string previousPath, FirmwareImage image)
+    internal static FirmwareUpdateReport ReplaceSnapshot(ProjectData project, string previousPath, FirmwareImage image)
     {
         EnsureLayoutEditable();
-        var paths = settings.DeviceConfig.SymbolFilePaths;
+        var paths = project.General.DeviceConfig.SymbolFilePaths;
         var index = paths.Items.ToList().IndexOf(previousPath);
         if (index < 0)
             throw new InvalidOperationException(Strings.OriginalFirmwarePathRemovedSelectIt);
 
-        var report = ApplySnapshots(settings, [image], previousPath);
+        var report = ApplySnapshots(project, [image], previousPath);
         if (previousPath != image.SourcePath)
             paths.Edit(list => list[index] = image.SourcePath);
         return report;
     }
 
-    private static FirmwareUpdateReport ApplySnapshots(ProjectSettings settings, IReadOnlyList<FirmwareImage> snapshots,
+    private static FirmwareUpdateReport ApplySnapshots(ProjectData project, IReadOnlyList<FirmwareImage> snapshots,
         string? previousPath)
     {
         EnsureLayoutEditable();
         List<FirmwareFileUpdate> updatedFiles = [];
         List<RemovedAccess> removed = [];
         List<string> diagnostics = [];
-        settings.MonitorConfig.Edit(() =>
+        project.Monitoring.Edit(() =>
         {
-            UserSymbolInfo[] all = [.. settings.MonitorConfig.MonitoredSymbols.Items, .. settings.CalibrateConfig.CalibratedSymbols.Items];
+            UserSymbolInfo[] all = [.. project.Monitoring.MonitoredSymbols, .. project.Calibration.CalibratedSymbols.Items];
             foreach (var image in snapshots)
             {
                 var source = previousPath ?? image.SourcePath;
                 var items = all.Where(item => item.SourceKey == source).ToArray();
                 int removedBefore = removed.Count;
                 diagnostics.AddRange(image.Diagnostics.Select(d => $"{image.SourcePath}: {d}"));
-                var oldImages = settings.DeviceConfig.FirmwareSnapshots.Where(f => f.SourcePath != source).ToList();
+                var oldImages = project.Firmware.FirmwareSnapshots.Where(f => f.SourcePath != source).ToList();
                 oldImages.Add(image);
-                settings.DeviceConfig.FirmwareSnapshots = oldImages;
-                settings.DeviceConfig.Symbols.Edit(list =>
+                project.Firmware.FirmwareSnapshots = oldImages;
+                project.Firmware.Symbols.Edit(list =>
                 {
                     list.RemoveMany(list.Where(s => s.SourceKey == source).ToArray());
                     list.AddRange(CreateRootSymbols(image));
@@ -257,11 +257,11 @@ public static class FirmwareSymbolService
             }
             foreach (var item in removed)
             {
-                settings.MonitorConfig.MonitoredSymbols.RemoveKey(item.Id);
-                settings.CalibrateConfig.CalibratedSymbols.RemoveKey(item.Id);
+                project.Monitoring.SymbolCache.RemoveKey(item.Id);
+                project.Calibration.CalibratedSymbols.RemoveKey(item.Id);
             }
         });
-        return new(updatedFiles, removed, diagnostics, [], SymbolSelectionService.BuildRows(settings.DeviceConfig).Count);
+        return new(updatedFiles, removed, diagnostics, [], SymbolSelectionService.BuildRows(project.Firmware).Count);
     }
 
     internal static (FirmwareSymbol? Symbol, bool Ambiguous) MatchRoot(FirmwareImage image, UserSymbolInfo item)

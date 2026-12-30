@@ -12,7 +12,7 @@ namespace UniversalHost.Services;
 
 internal static class MonitoringConfiguration
 {
-    internal static MonitorConfig Current => ProjectSaveService.Instance.Settings.MonitorConfig;
+    internal static MonitoringConfig Current => ProjectSaveService.Instance.Project.Monitoring;
 
     internal static IDisposable BeginOperation()
     {
@@ -44,7 +44,7 @@ internal static class MonitoringConfiguration
 
     internal static MonitorChannel GetChannel(int id)
     {
-        var channel = Current.Channels.Lookup(ValidateId(id));
+        var channel = Current.ChannelCache.Lookup(ValidateId(id));
         return channel.HasValue ? channel.Value : throw new ArgumentException(Strings.ChannelDoesNotExist(id));
     }
 
@@ -59,9 +59,9 @@ internal static class MonitoringConfiguration
         };
         Edit(() =>
         {
-            if (Current.Channels.Lookup(channel.ChannelId).HasValue)
+            if (Current.ChannelCache.Lookup(channel.ChannelId).HasValue)
                 throw new ArgumentException(Strings.ChannelAlreadyExists(id));
-            Current.Channels.AddOrUpdate(channel);
+            Current.ChannelCache.AddOrUpdate(channel);
         });
         return channel;
     }
@@ -86,21 +86,21 @@ internal static class MonitoringConfiguration
         List<Guid> moved = [];
         Edit(() =>
         {
-            foreach (var symbol in Current.MonitoredSymbols.Items)
+            foreach (var symbol in Current.MonitoredSymbols)
             {
                 if (symbol.ChannelId != channel.ChannelId) continue;
                 moved.Add(symbol.Id);
                 symbol.IsMonitored = false;
                 symbol.ChannelId = 0;
             }
-            Current.Channels.RemoveKey(channel.ChannelId);
+            Current.ChannelCache.RemoveKey(channel.ChannelId);
         });
         return moved.ToArray();
     }
 
     internal static MonitorSymbolInfo GetVariable(Guid id)
     {
-        var symbol = Current.MonitoredSymbols.Lookup(id);
+        var symbol = Current.SymbolCache.Lookup(id);
         return symbol.HasValue ? symbol.Value : throw new ArgumentException(Strings.MonitoredVariableNotFound(id));
     }
 
@@ -118,7 +118,7 @@ internal static class MonitoringConfiguration
     {
         symbol.ChannelId = 0;
         symbol.IsMonitored = true;
-        Current.MonitoredSymbols.AddOrUpdate(symbol);
+        Current.SymbolCache.AddOrUpdate(symbol);
     });
 
     internal static Func<MonitorSymbolInfo, bool> VariableFilter(int? channelId, string? query)
@@ -129,9 +129,9 @@ internal static class MonitoringConfiguration
 
     internal static Dictionary<ushort, (int Count, int VariableBytes, int FrameBytes)> StatisticsByChannel()
     {
-        var settings = ProjectSaveService.Instance.Settings;
-        bool serial = settings.DeviceConfig.Mode == CommunicationMode.Serial;
-        return settings.MonitorConfig.MonitoredSymbols.Items.Where(symbol => symbol.IsMonitored)
+        var project = ProjectSaveService.Instance.Project;
+        bool serial = project.General.DeviceConfig.Mode == CommunicationMode.Serial;
+        return project.Monitoring.MonitoredSymbols.Where(symbol => symbol.IsMonitored)
             .GroupBy(symbol => symbol.ChannelId).ToDictionary(group => group.Key,
                 group => XcpDaqLayout.Measure(group.Select(symbol => symbol.ValueWidth), serial));
     }

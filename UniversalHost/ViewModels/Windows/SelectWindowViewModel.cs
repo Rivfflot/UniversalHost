@@ -78,7 +78,7 @@ public partial class SelectWindowViewModel : ReactiveObject, IDisposable
     public SelectWindowViewModel()
     {
         // 工程切换后必须重新选择目标文档，即使两份工程包含相同的文档 Id。
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings)
+        ProjectSaveService.Instance.WhenAnyValue(x => x.General)
             .Subscribe(_ =>
             {
                 _documentId = string.Empty;
@@ -101,8 +101,8 @@ public partial class SelectWindowViewModel : ReactiveObject, IDisposable
             .CombineLatest(this.WhenAnyValue(x => x.SelectedMonitorChannel),
                 (query, channel) => MonitoringConfiguration.VariableFilter(channel?.FilterId, query));
 
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.MonitorConfig.MonitoredSymbols)
-                                .Select(source => source.Connect())
+        ProjectSaveService.Instance.WhenAnyValue(x => x.Project)
+                                .Select(project => project.Monitoring.SymbolCache.Connect())
                                 .Switch()
                                 .AutoRefresh(symbol => symbol.IsMonitored, changeSetBuffer: TimeSpan.FromMilliseconds(100))
                                 .AutoRefresh(symbol => symbol.ChannelId)
@@ -119,8 +119,8 @@ public partial class SelectWindowViewModel : ReactiveObject, IDisposable
                                         .Throttle(TimeSpan.FromMilliseconds(100))
                                         .Select(UserSymbolInfo.CreateUserSymbolInfoSearchFilter);
 
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.CalibrateConfig.CalibratedSymbols)
-                               .Select(source => source.Connect())
+        ProjectSaveService.Instance.WhenAnyValue(x => x.Project)
+                               .Select(project => project.Calibration.CalibratedSymbols.Connect())
                                .Switch()
                                .AutoRefresh(symbol => symbol.Alias, changeSetBuffer: TimeSpan.FromSeconds(1))
                                .AutoRefresh(symbol => symbol.Description, changeSetBuffer: TimeSpan.FromSeconds(1))
@@ -134,7 +134,7 @@ public partial class SelectWindowViewModel : ReactiveObject, IDisposable
                                         .Throttle(TimeSpan.FromMilliseconds(100))
                                         .Select(UserCommand.CreateUserSymbolInfoSearchFilter);
         _filteredUserCommands = new ReadOnlyObservableCollection<UserCommand>([]);
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.UserCommandConfig.UserCommands)
+        ProjectSaveService.Instance.WhenAnyValue(x => x.General.UserCommandConfig.UserCommands)
                            .Select(source => source.Connect())
                            .Switch()
                            .AutoRefresh(c => c.Name, changeSetBuffer: TimeSpan.FromSeconds(1))

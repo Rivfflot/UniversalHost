@@ -23,9 +23,9 @@ public static class SymbolRuntimeService
                                                    new SourceCache<CalibrateSymbolRuntime, Guid>(x => x.Symbol.Id);
     public static SourceCache<CalibrateSymbolRuntime, Guid> CalibrateSymbolRuntimesSource => _calibrateSymbolRuntimesSource;
 
-    private static void SynchronizeMonitorRuntimes(MonitorConfig config)
+    private static void SynchronizeMonitorRuntimes(MonitoringConfig config)
     {
-        var configured = config.MonitoredSymbols.Items.Where(symbol => symbol.IsMonitored).ToDictionary(symbol => symbol.Id);
+        var configured = config.MonitoredSymbols.Where(symbol => symbol.IsMonitored).ToDictionary(symbol => symbol.Id);
         var replaced = new HashSet<Guid>();
         _monitorSymbolRuntimesSource.Edit(cache =>
         {
@@ -33,7 +33,7 @@ public static class SymbolRuntimeService
                 cache.Remove(id);
             foreach (var symbol in configured.Values)
             {
-                int capacity = config.Channels.Lookup(symbol.ChannelId).Value.Samples;
+                int capacity = config.ChannelCache.Lookup(symbol.ChannelId).Value.Samples;
                 var current = cache.Lookup(symbol.Id);
                 if (current.HasValue)
                 {
@@ -61,20 +61,20 @@ public static class SymbolRuntimeService
         _monitorSymbolRuntimesSource.Clear();
         _calibrateSymbolRuntimesSource.Clear();
         //重建SourceCache
-        var monitor = ProjectSaveService.Instance.Settings.MonitorConfig;
+        var monitor = ProjectSaveService.Instance.Project.Monitoring;
         monitor.Committed
-            .Where(changes => (changes & (MonitorConfigChange.Acquisition | MonitorConfigChange.Capacity)) != 0)
-            .StartWith(MonitorConfigChange.Capacity)
+            .Where(changes => (changes & (MonitoringConfigChange.Acquisition | MonitoringConfigChange.Capacity)) != 0)
+            .StartWith(MonitoringConfigChange.Capacity)
             .Subscribe(changes =>
             {
                 SynchronizeMonitorRuntimes(monitor);
-                if (changes.HasFlag(MonitorConfigChange.Acquisition))
+                if (changes.HasFlag(MonitoringConfigChange.Acquisition))
                     foreach (var runtime in _monitorSymbolRuntimesSource.Items)
                         runtime.ClearHistory();
             })
             .DisposeWith(_disposables);
 
-        ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Connect()
+        ProjectSaveService.Instance.Project.Calibration.CalibratedSymbols.Connect()
             .AutoRefreshOnObservable(ObserveLayoutChanges)
             .Transform(symbol => CalibrateSymbolRuntime.CreateSymbolRuntime(symbol), transformOnRefresh: true)
             .PopulateInto(_calibrateSymbolRuntimesSource)

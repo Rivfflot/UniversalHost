@@ -7,8 +7,6 @@ namespace UniversalHost.ProjectConverter;
 
 internal static class ProjectJson
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
-
     public static async Task<JsonObject> ReadAsync(ZipArchive archive, string name, CancellationToken token)
     {
         var entries = archive.Entries.Where(e => e.FullName == name).ToArray();
@@ -18,11 +16,11 @@ internal static class ProjectJson
             ?? throw new InvalidDataException(Strings.InvalidProjectJson(name));
     }
 
-    public static async Task WriteAsync(ZipArchive archive, string name, JsonObject value, CancellationToken token)
+    public static async Task WriteAsync(ZipArchive archive, string name, JsonNode value, CancellationToken token)
     {
         archive.GetEntry(name)?.Delete();
         var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
         await using var stream = entry.Open();
-        await JsonSerializer.SerializeAsync(stream, value, Options, token);
+        await JsonSerializer.SerializeAsync(stream, value, cancellationToken: token);
     }
 }

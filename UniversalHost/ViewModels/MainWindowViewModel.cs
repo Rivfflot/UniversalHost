@@ -282,12 +282,12 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         _changingProject = true;
         try
         {
-            var settings = new ProjectSettings();
+            var project = new ProjectData();
             var layout = Factory.CreateLayout();
-            await ProjectSaveService.WriteNewProjectAsync(path, settings, layout);
+            await ProjectSaveService.WriteNewProjectAsync(path, project, layout);
             if (!GlobalStatus.Instance.CanEditCommunicationSettings) throw new InvalidOperationException(Strings.ProjectCreatedDisconnectBeforeOpeningIt);
             _disposables.Clear();
-            ProjectSaveService.ApplyProject(path, new(settings, null, layout));
+            ProjectSaveService.ApplyProject(path, new(project, null, layout));
             Layout = layout;
             Factory.InitLayout(Layout);
             GlobalStatus.Instance.IsProjectOpened = true;

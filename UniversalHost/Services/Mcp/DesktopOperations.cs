@@ -20,7 +20,8 @@ namespace UniversalHost.Services.Mcp;
 internal sealed partial class DesktopOperations(MainWindowViewModel main)
 {
     private static GlobalStatus State => GlobalStatus.Instance;
-    private static ProjectSettings Settings => ProjectSaveService.Instance.Settings;
+    private static ProjectData CurrentProject => ProjectSaveService.Instance.Project;
+    private static GeneralConfig Settings => CurrentProject.General;
 
     internal async Task<object> InvokeAsync(DesktopOperation operationId, JsonElement args, CancellationToken token)
     {
@@ -73,8 +74,8 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                 }
                 var query = args.Optional("query");
                 IEnumerable<UserSymbolInfo> variables = calibration
-                    ? Settings.CalibrateConfig.CalibratedSymbols.Items.Where(UserSymbolInfo.CreateUserSymbolInfoSearchFilter(query))
-                    : Settings.MonitorConfig.MonitoredSymbols.Items.Where(MonitoringConfiguration.VariableFilter(channelId, query));
+                    ? CurrentProject.Calibration.CalibratedSymbols.Items.Where(UserSymbolInfo.CreateUserSymbolInfoSearchFilter(query))
+                    : CurrentProject.Monitoring.MonitoredSymbols.Where(MonitoringConfiguration.VariableFilter(channelId, query));
                 return variables.Select(s => new { s.Id, s.Name, s.SourceKey, s.RootName, s.MemberPath,
                     s.ActualAddressHex, s.Alias, s.Offset, MinValue = (s as CalibrateSymbolInfo)?.MinValue,
                     MaxValue = (s as CalibrateSymbolInfo)?.MaxValue, s.BitAliasesStorage,
@@ -85,7 +86,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
                 break;
             case "monitor_channel_list":
                 var statistics = MonitoringConfiguration.StatisticsByChannel();
-                return MonitoringConfiguration.Current.Channels.Items.OrderBy(channel => channel.ChannelId)
+                return MonitoringConfiguration.Current.ChannelCache.Items.OrderBy(channel => channel.ChannelId)
                     .Select(channel =>
                     {
                         var (count, bytes, frame) = statistics.GetValueOrDefault(channel.ChannelId, (0, 0, 0));
@@ -150,7 +151,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
 
     private static object SearchSymbols(string query, int offset, int limit)
     {
-        return SymbolSelectionService.BuildRows(Settings.DeviceConfig)
+        return SymbolSelectionService.BuildRows(CurrentProject.Firmware)
             .Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 row.SourceFileName.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200))
@@ -160,14 +161,14 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
 
     private static UserSymbolInfo AddVariable(string source, string root, uint address, string path, bool calibration)
     {
-        var matches = Settings.DeviceConfig.Symbols.Items.Where(r => r.SourceKey == source &&
+        var matches = CurrentProject.Firmware.Symbols.Items.Where(r => r.SourceKey == source &&
             r.Name == root && r.Address == address).Take(2).ToArray();
         if (matches.Length != 1) throw new InvalidOperationException("No unique root symbol match. Run symbol_search again.");
         var symbol = matches[0];
         ulong resolved = address;
         if (path.Length != 0)
         {
-            var image = FirmwareSymbolService.FindImage(Settings.DeviceConfig, symbol);
+            var image = FirmwareSymbolService.FindImage(CurrentProject.Firmware, symbol);
             if (image == null || symbol.Definition == null) throw new InvalidOperationException("Missing type snapshot.");
             var member = AccessPathResolver.ResolveObject(image, symbol.Definition, path);
             if (member.Status != AccessStatus.Verified) throw new ArgumentException(member.Reason);

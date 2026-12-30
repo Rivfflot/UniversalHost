@@ -44,8 +44,8 @@ public static class XcpService
         {
             if (Client != null)
                 throw new InvalidOperationException(Strings.DisconnectTheCurrentDeviceFirst);
-            var settings = ProjectSaveService.Instance.Settings;
-            Client = await Task.Run(() => new XcpClient(settings));
+            var project = ProjectSaveService.Instance.Project;
+            Client = await Task.Run(() => new XcpClient(project));
             try
             {
                 await Client.ConnectAsync();
@@ -244,7 +244,7 @@ public class XcpClient : IAsyncDisposable
                                         });
 
     private readonly ICommService _comm;
-    private readonly DeviceConfig _deviceConfig;
+    private readonly FirmwareConfig _firmware;
     private readonly IDisposable _session;
     private readonly SerialConnectionOptions? _serialOptions;
     private readonly Lock _disposeGate = new();
@@ -280,11 +280,12 @@ public class XcpClient : IAsyncDisposable
     }
     public DeviceResponse DeviceStatus = default;
 
-    public XcpClient() : this(ProjectSaveService.Instance.Settings) { }
+    public XcpClient() : this(ProjectSaveService.Instance.Project) { }
 
-    internal XcpClient(ProjectSettings settings, Func<ICommService>? createCommService = null)
+    internal XcpClient(ProjectData project, Func<ICommService>? createCommService = null)
     {
-        _deviceConfig = settings.DeviceConfig;
+        _firmware = project.Firmware;
+        var settings = project.General;
         var mode = settings.DeviceConfig.Mode;
         _serialOptions = mode == CommunicationMode.Serial ? new SerialConnectionOptions(settings.SerialConfig) : null;
         _timeoutMs = mode == CommunicationMode.Serial
@@ -441,7 +442,7 @@ public class XcpClient : IAsyncDisposable
     /// <returns></returns>
     public async Task UploadSymbol(CalibrateSymbolRuntime symbolRuntime)
     {
-        SymbolAccessValidator.ValidateAccess(ProjectSaveService.Instance.Settings.DeviceConfig, symbolRuntime,
+        SymbolAccessValidator.ValidateAccess(ProjectSaveService.Instance.Project.Firmware, symbolRuntime,
             CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian);
         Span<byte> buffer = stackalloc byte[8];
 
@@ -478,7 +479,7 @@ public class XcpClient : IAsyncDisposable
         try
         {
             // 全部变量及帧长度通过预检后才允许写入设备。
-            var error = CalibrationPreflight.Prepare(ProjectSaveService.Instance.Settings.DeviceConfig, request,
+            var error = CalibrationPreflight.Prepare(ProjectSaveService.Instance.Project.Firmware, request,
                 CalculateByteLen(1), DeviceStatus.ConnectRes.IsLittleEndian, out var batch);
             if (error != null)
             {
@@ -557,7 +558,7 @@ public class XcpClient : IAsyncDisposable
             var layouts = await Task.Run(() =>
             {
                 var result = XcpDaqLayout.Create(runtimes, connection, runtime =>
-                    SymbolAccessValidator.ValidateAccess(_deviceConfig, runtime, (int)connection.Granularity, connection.IsLittleEndian));
+                    SymbolAccessValidator.ValidateAccess(_firmware, runtime, (int)connection.Granularity, connection.IsLittleEndian));
                 foreach (var runtime in runtimes)
                 {
                     _cts.Token.ThrowIfCancellationRequested();

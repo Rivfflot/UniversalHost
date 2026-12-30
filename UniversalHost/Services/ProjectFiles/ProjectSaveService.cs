@@ -1,5 +1,6 @@
 using CsvHelper;
 using Dock.Model.Controls;
+using DynamicData;
 using ReactiveUI;
 using ReactiveUI.Binding;
 using ReactiveUI.SourceGenerators;
@@ -17,7 +18,9 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using UniversalHost.FirmwareSymbols;
 using UniversalHost.Models;
+using UniversalHost.ProjectConverter;
 using UniversalHost.Models.ProjectConfiguration;
 using UniversalHost.Services.Logging;
 using UniversalHost.Services.Mcp;
@@ -122,80 +125,111 @@ public class ProjectSaveService : ReactiveObject
         }
     }
 
-    ProjectSettings _settings = new ProjectSettings();
-
-    public ProjectSettings Settings
+    private ProjectData _project = new();
+    public ProjectData Project
     {
-        get => _settings;
-        set
+        get => _project;
+        private set
         {
-            this.RaiseAndSetIfChanged(ref _settings, value);
+            this.RaiseAndSetIfChanged(ref _project, value);
+            this.RaisePropertyChanged(nameof(General));
         }
     }
+
+    public GeneralConfig General => Project.General;
 
     private readonly CompositeDisposable _disposables = [];
     private static readonly Dock.Serializer.SystemTextJson.DockSerializer _dockSerializer = new();
     private static readonly SemaphoreSlim _saveGate = new(1, 1);
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        WriteIndented = true
-    };
-    private const string SettingsEntryName = "settings.json";//设置项
-    private const string LayoutEntryName = "layout.json";//布局
-    private const string ContextEntryName = "context.json";//窗口上下文
 
-    public static Task SaveSettingsAsync() => SaveSettingsAsync(Instance.ProjectFilePath, Instance.Settings);
-
-    private static async Task SaveSettingsAsync(string path, ProjectSettings settings)
+    private sealed class PendingChanges
     {
-        var settingsSnapshot = CreateSettingsSnapshot(settings, path, path);
-        await SaveArchiveAsync(path, ZipArchiveMode.Update, async archive =>
-        {
-            // 更新前检查格式版本，避免覆盖当前程序无法读取的工程。
-            ProjectMetadataService.Read(archive);
-            archive.GetEntry(SettingsEntryName)?.Delete();
-            await WriteJsonEntryAsync(archive, SettingsEntryName, settingsSnapshot);
-            await ProjectMetadataService.SaveAsync(archive);
-        });
+        private int _parts;
+        public void Mark(ProjectPart parts) => Interlocked.Or(ref _parts, (int)parts);
+        public ProjectPart Take() => (ProjectPart)Interlocked.Exchange(ref _parts, 0);
     }
 
-    public static async Task SaveProjectAsync(string path, IRootDock layout)
+    private PendingChanges _pending = new();
+
+    public static Task SaveSettingsAsync() =>
+        WriteProjectAsync(Instance.ProjectFilePath, Instance.Project, null, Instance._pending);
+
+    public static Task SaveProjectAsync(string path, IRootDock layout)
     {
-        var settingsSnapshot = CreateSettingsSnapshot(Instance.Settings, Instance.ProjectFilePath, path);
-        await WriteProjectAsync(path, settingsSnapshot, layout);
+        var source = Instance.ProjectFilePath;
+        if (!string.IsNullOrEmpty(source) && Path.GetFullPath(source) == Path.GetFullPath(path))
+            return WriteProjectAsync(path, Instance.Project, layout, Instance._pending);
+
+        return WriteProjectAsync(path, Instance.Project, layout, sourcePath: source);
     }
 
-    internal static Task WriteNewProjectAsync(string path, ProjectSettings settings, IRootDock layout) =>
-        WriteProjectAsync(path, CreateSettingsSnapshot(settings, path, path), layout, new DockableRegistry.ContextSaveClass());
+    internal static Task WriteNewProjectAsync(string path, ProjectData project, IRootDock layout) =>
+        WriteProjectAsync(path, project, layout, context: new DockableRegistry.ContextSaveClass());
 
-    private static Task WriteProjectAsync(string path, JsonNode settingsSnapshot, IRootDock layout,
-        DockableRegistry.ContextSaveClass? newProjectContext = null) =>
-        SaveArchiveAsync(path, ZipArchiveMode.Create, async archive =>
+    // 同一工程的自动和手动保存共用待写入标记。新建和另存为独立写入全部配置。
+    private static async Task WriteProjectAsync(string path, ProjectData project, IRootDock? layout,
+        PendingChanges? pending = null, string? sourcePath = null, DockableRegistry.ContextSaveClass? context = null)
+    {
+        await _saveGate.WaitAsync();
+        var parts = pending?.Take() ?? ProjectPart.All;
+        try
         {
+            if (parts == 0 && layout == null) return;
+            var create = pending == null || (layout != null && !File.Exists(path));
+            var snapshot = CreateSettingsSnapshot(project, create ? ProjectPart.All : parts, sourcePath ?? path, path);
+            await SaveArchiveAsync(path, create ? ZipArchiveMode.Create : ZipArchiveMode.Update,
+                archive => WriteEntriesAsync(archive, snapshot, layout, context));
+        }
+        catch
+        {
+            // 保留失败的分区，同时不覆盖保存期间新产生的修改。
+            pending?.Mark(parts);
+            throw;
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
+    }
+
+    private static async Task WriteEntriesAsync(ZipArchive archive, Dictionary<string, byte[]> snapshot,
+        IRootDock? layout, DockableRegistry.ContextSaveClass? context)
+    {
+        bool update = archive.Mode == ZipArchiveMode.Update;
+        if (!update || ProjectMetadataService.Read(archive).AppVersion != AppInfo.Version)
             await ProjectMetadataService.SaveAsync(archive);
-            await WriteJsonEntryAsync(archive, SettingsEntryName, settingsSnapshot);
+        foreach (var (name, data) in snapshot)
+        {
+            if (update) archive.GetEntry(name)?.Delete();
+            await using var output = await archive.CreateEntry(name, CompressionLevel.Optimal).OpenAsync();
+            await output.WriteAsync(data);
+        }
 
-            var layoutEntry = archive.CreateEntry(LayoutEntryName, CompressionLevel.Optimal);
-            await using (var stream = await layoutEntry.OpenAsync())
-            await using (var writer = new StreamWriter(stream))
-                await writer.WriteAsync(_dockSerializer.Serialize(layout));
+        if (layout == null) return;
+        if (update)
+        {
+            archive.GetEntry(ProjectEntryNames.Layout)?.Delete();
+            archive.GetEntry(ProjectEntryNames.Context)?.Delete();
+        }
+        var layoutEntry = archive.CreateEntry(ProjectEntryNames.Layout, CompressionLevel.Optimal);
+        await using (var stream = await layoutEntry.OpenAsync())
+        await using (var writer = new StreamWriter(stream))
+            await writer.WriteAsync(_dockSerializer.Serialize(layout));
 
-            var context = newProjectContext;
-            if (context == null)
-            {
-                DockableRegistry.UpdateContextSave();
-                context = DockableRegistry.ContextSave;
-            }
-            await WriteJsonEntryAsync(archive, ContextEntryName, context);
-        });
+        if (context == null)
+        {
+            DockableRegistry.UpdateContextSave();
+            context = DockableRegistry.ContextSave;
+        }
+        await using var streamContext = await archive.CreateEntry(ProjectEntryNames.Context, CompressionLevel.Optimal).OpenAsync();
+        await JsonSerializer.SerializeAsync(streamContext, context);
+    }
 
     private static async Task SaveArchiveAsync(string path, ZipArchiveMode mode, Func<ZipArchive, Task> writeEntries)
     {
         path = Path.GetFullPath(path);
         var temporaryPath = Path.Combine(Path.GetDirectoryName(path)!, $".uhprj-{Guid.NewGuid():N}.tmp");
         bool temporaryCreated = false;
-        // 自动保存和手动保存依次进行，设置更新始终基于上次提交的归档。
-        await _saveGate.WaitAsync();
         try
         {
             await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew,
@@ -224,48 +258,63 @@ public class ProjectSaveService : ReactiveObject
         }
         finally
         {
-            _saveGate.Release();
             if (temporaryCreated)
                 TemporaryFile.TryDelete(temporaryPath, LogModule.Project, Strings.LogProjectTempCleanupFailed);
         }
     }
 
-    private static async Task WriteJsonEntryAsync<T>(ZipArchive archive, string name, T value)
+    private static Dictionary<string, byte[]> CreateSettingsSnapshot(ProjectData project, ProjectPart parts,
+        string sourcePath, string targetPath)
     {
-        var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
-        await using var stream = await entry.OpenAsync();
-        await JsonSerializer.SerializeAsync(stream, value, _jsonOptions);
-    }
-
-
-    // 仅调整保存快照：另存为到其他目录时继续指向原文件，不修改当前工程设置。
-    private static JsonNode CreateSettingsSnapshot(ProjectSettings settings, string sourcePath, string targetPath)
-    {
-        JsonNode snapshot;
-        lock (settings.MonitorConfig.SyncRoot)
-            snapshot = JsonSerializer.SerializeToNode(settings, _jsonOptions)!;
-        snapshot[nameof(ProjectSettings.IapConfig)]![nameof(IapConfig.IapFilePath)] =
-            ProjectFilePathService.RebasePath(settings.IapConfig.IapFilePath, sourcePath, targetPath);
-        var symbolPaths = new JsonArray();
-        foreach (var filePath in settings.DeviceConfig.SymbolFilePaths.Items)
-            symbolPaths.Add(ProjectFilePathService.RebasePath(filePath, sourcePath, targetPath));
-        snapshot[nameof(ProjectSettings.DeviceConfig)]!["SymbolFilePaths"] = symbolPaths;
-        // Snapshot identities must follow the same rebasing as their source list.
-        // This changes only the serialized copy, never the loaded access layout.
-        foreach (var row in snapshot[nameof(ProjectSettings.DeviceConfig)]!["FirmwareSnapshots"]!.AsArray())
-            row!["SourcePath"] = ProjectFilePathService.RebasePath(row["SourcePath"]!.GetValue<string>(), sourcePath, targetPath);
-        foreach (var rows in new[]
+        var entries = new Dictionary<string, byte[]>();
+        bool rebase = sourcePath != targetPath &&
+            Path.GetDirectoryName(Path.GetFullPath(sourcePath)) != Path.GetDirectoryName(Path.GetFullPath(targetPath));
+        string Rebase(string path) => ProjectFilePathService.RebasePath(path, sourcePath, targetPath);
+        lock (project.Monitoring.SyncRoot)
         {
-            snapshot[nameof(ProjectSettings.MonitorConfig)]!["MonitoredSymbols"]!.AsArray(),
-            snapshot[nameof(ProjectSettings.CalibrateConfig)]!["CalibratedSymbols"]!.AsArray()
-        })
-            foreach (var row in rows)
-                if (row?[nameof(SymbolInfo.SourceKey)]?.GetValue<string>() is { Length: > 0 } key)
-                    row[nameof(SymbolInfo.SourceKey)] = ProjectFilePathService.RebasePath(key, sourcePath, targetPath);
-        return snapshot;
+            if (parts.HasFlag(ProjectPart.General))
+                entries[ProjectEntryNames.General] = JsonSerializer.SerializeToUtf8Bytes(project.General);
+            if (parts.HasFlag(ProjectPart.Firmware))
+            {
+                var images = project.Firmware.FirmwareSnapshots;
+                entries[ProjectEntryNames.Firmware] = JsonSerializer.SerializeToUtf8Bytes(rebase
+                    ? images.Select(image => image with { SourcePath = Rebase(image.SourcePath) })
+                    : images);
+            }
+            if (parts.HasFlag(ProjectPart.Monitoring))
+                entries[ProjectEntryNames.Monitoring] = JsonSerializer.SerializeToUtf8Bytes(project.Monitoring);
+            if (parts.HasFlag(ProjectPart.Calibration))
+                entries[ProjectEntryNames.Calibration] = JsonSerializer.SerializeToUtf8Bytes(project.Calibration.CalibratedSymbols.Items);
+        }
+
+        // 只有跨目录另存为需要重定位路径，不修改当前工程的符号身份。
+        if (rebase)
+        {
+            var config = JsonNode.Parse(entries[ProjectEntryNames.General])!;
+            var iap = config[nameof(GeneralConfig.IapConfig)]!;
+            iap[nameof(IapConfig.IapFilePath)] = Rebase(iap[nameof(IapConfig.IapFilePath)]!.GetValue<string>());
+            var paths = config[nameof(GeneralConfig.DeviceConfig)]!["SymbolFilePaths"]!.AsArray();
+            for (int i = 0; i < paths.Count; i++)
+                paths[i] = Rebase(paths[i]!.GetValue<string>());
+            entries[ProjectEntryNames.General] = JsonSerializer.SerializeToUtf8Bytes(config);
+            RebaseRows(ProjectEntryNames.Monitoring, nameof(MonitoringConfig.MonitoredSymbols));
+            RebaseRows(ProjectEntryNames.Calibration);
+
+            void RebaseRows(string name, string? list = null)
+            {
+                const string property = nameof(SymbolInfo.SourceKey);
+                var data = JsonNode.Parse(entries[name])!;
+                var rows = (list == null ? data : data[list]!).AsArray();
+                foreach (var row in rows)
+                    if (row?[property]?.GetValue<string>() is { Length: > 0 } key)
+                        row[property] = Rebase(key);
+                entries[name] = JsonSerializer.SerializeToUtf8Bytes(data);
+            }
+        }
+        return entries;
     }
 
-    internal sealed record LoadedProject(ProjectSettings Settings, DockableRegistry.ContextSaveClass? Context, IRootDock? Layout,
+    internal sealed record LoadedProject(ProjectData Data, DockableRegistry.ContextSaveClass? Context, IRootDock? Layout,
         int ResetChannelCount = 0);
 
     internal static Task<(LoadedProject Project, ProjectConversionResult? Conversion)> ReadProjectAsync(string path) =>
@@ -301,21 +350,28 @@ public class ProjectSaveService : ReactiveObject
 
     private static LoadedProject ReadProjectEntries(ZipArchive archive)
     {
-        var settings = ReadJsonEntry<ProjectSettings>(archive.GetEntry(SettingsEntryName))
-            ?? throw new InvalidDataException(Strings.CannotReadSettings);
-        if (settings.MonitorConfig == null)
-            throw new InvalidDataException(Strings.MonitoringSettingsMissing);
-        var resetChannelCount = settings.MonitorConfig.ResetMissingChannelAssignments();
-        var context = ReadJsonEntry<DockableRegistry.ContextSaveClass>(archive.GetEntry(ContextEntryName));
+        var project = new ProjectData
+        {
+            General = ReadRequired<GeneralConfig>(ProjectEntryNames.General),
+            Monitoring = ReadRequired<MonitoringConfig>(ProjectEntryNames.Monitoring)
+        };
+        project.Firmware.RestoreFirmware(ReadRequired<List<FirmwareImage>>(ProjectEntryNames.Firmware));
+        project.Calibration.CalibratedSymbols.AddOrUpdate(
+            ReadRequired<List<CalibrateSymbolInfo>>(ProjectEntryNames.Calibration));
+        var resetChannelCount = project.Monitoring.ResetMissingChannelAssignments();
+        var context = ReadJsonEntry<DockableRegistry.ContextSaveClass>(archive.GetEntry(ProjectEntryNames.Context));
 
         IRootDock? layout = null;
-        if (context != null && archive.GetEntry(LayoutEntryName) is { } layoutEntry)
+        if (context != null && archive.GetEntry(ProjectEntryNames.Layout) is { } layoutEntry)
         {
             using var reader = new StreamReader(layoutEntry.Open());
             layout = _dockSerializer.Deserialize<IRootDock>(reader.ReadToEnd());
         }
 
-        return new LoadedProject(settings, context, layout, resetChannelCount);
+        return new LoadedProject(project, context, layout, resetChannelCount);
+
+        T ReadRequired<T>(string name) where T : class =>
+            ReadJsonEntry<T>(archive.GetEntry(name)) ?? throw new InvalidDataException($"{Strings.CannotReadSettings} ({name})");
     }
 
     private static T? ReadJsonEntry<T>(ZipArchiveEntry? entry) where T : class
@@ -331,26 +387,26 @@ public class ProjectSaveService : ReactiveObject
     {
         // 数据已完整读取，再切换当前工程并恢复引用新运行时的窗口。
         DockableRegistry.ClearAllDocuments();
-        Update(path, project.Settings);
+        Update(path, project.Data);
         DockableRegistry.RebuildViewModels(project.Context ?? new DockableRegistry.ContextSaveClass());
     }
 
-    public static void Update(string path, ProjectSettings? settings = null)
+    public static void Update(string path, ProjectData? project = null)
     {
         Instance._disposables.Clear();
         Instance.ProjectFilePath = path;
-        if (settings != null)
-        {
-            Instance.Settings = settings;
-        }
-        var currentSettings = Instance.Settings;
+        if (project != null)
+            Instance.Project = project;
+        var current = Instance.Project;
+        var currentSettings = current.General;
         // 自动保存设置
-        currentSettings.SubscribeToAllChanges(async () =>
+        var pending = Instance._pending = new PendingChanges();
+        current.SubscribeToAllChanges(pending.Mark, async () =>
         {
             // 捕获所属工程，避免旧工程的延迟回调保存到新工程路径。
             try
             {
-                await SaveSettingsAsync(path, currentSettings);
+                await WriteProjectAsync(path, current, null, pending);
             }
             catch (Exception ex)
             {
@@ -359,7 +415,7 @@ public class ProjectSaveService : ReactiveObject
         }).DisposeWith(Instance._disposables);
         //日志初始化
         LogService.LogServiceConfig(System.IO.Path.GetDirectoryName(Instance.ProjectFilePath)!,
-                     Instance.Settings.LogConfig.LogWriteToFileEnabled, Instance._disposables);
+                     Instance.General.LogConfig.LogWriteToFileEnabled, Instance._disposables);
         currentSettings.McpPermissions.Changed.Subscribe(change =>
             DesktopAccess.Audit(OperationSource.Ui, "project_permission", "ok")
                 .Information(Strings.LogProjectPermissionChanged, change.PropertyName, path))

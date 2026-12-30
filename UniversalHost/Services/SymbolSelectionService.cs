@@ -39,12 +39,12 @@ public static partial class SymbolSelectionService
         _ => code
     };
 
-    public static IReadOnlyList<SymbolTableEntry> BuildRows(DeviceConfig device)
+    public static IReadOnlyList<SymbolTableEntry> BuildRows(FirmwareConfig firmware)
     {
         List<SymbolTableEntry> rows = [];
-        foreach (var root in device.Symbols.Items)
+        foreach (var root in firmware.Symbols.Items)
         {
-            var image = FirmwareSymbolService.FindImage(device, root);
+            var image = FirmwareSymbolService.FindImage(firmware, root);
             TypeLayout? type = null;
             if (root.Definition != null) image?.Types.TryGetValue(root.Definition.TypeId, out type);
             HashSet<string> visiting = [];
@@ -111,14 +111,14 @@ public static partial class SymbolSelectionService
     internal static UserSymbolInfo AddConfiguredSymbol(SymbolTableEntry row, bool calibrate)
     {
         if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException(Strings.WaitForFirmware);
-        var settings = ProjectSaveService.Instance.Settings;
-        if (!settings.DeviceConfig.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException(Strings.SymbolSnapshotChangedSelectTheVariable);
+        var project = ProjectSaveService.Instance.Project;
+        if (!project.Firmware.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException(Strings.SymbolSnapshotChangedSelectTheVariable);
         UserSymbolInfo access = calibrate
-            ? CreateAccess<CalibrateSymbolInfo>(settings.DeviceConfig, row)
-            : CreateAccess<MonitorSymbolInfo>(settings.DeviceConfig, row);
+            ? CreateAccess<CalibrateSymbolInfo>(project.Firmware, row)
+            : CreateAccess<MonitorSymbolInfo>(project.Firmware, row);
         IEnumerable<UserSymbolInfo> otherSymbols = calibrate
-            ? settings.MonitorConfig.MonitoredSymbols.Items
-            : settings.CalibrateConfig.CalibratedSymbols.Items;
+            ? project.Monitoring.MonitoredSymbols
+            : project.Calibration.CalibratedSymbols.Items;
         // 按来源、根符号和访问位置判断同一变量，不受别名、数据类型或监控勾选状态影响。
         if (otherSymbols.Any(symbol => symbol.SourceKey == access.SourceKey
             && (symbol.Definition?.LinkageName ?? symbol.RootName) == (access.Definition?.LinkageName ?? access.RootName)
@@ -132,16 +132,16 @@ public static partial class SymbolSelectionService
             throw new InvalidOperationException(Strings.VariableListConflict(access.SourceFileName, access.Name, existingList, targetList, existingList));
         }
         if (access is MonitorSymbolInfo monitor) MonitoringConfiguration.AddVariable(monitor);
-        else settings.CalibrateConfig.CalibratedSymbols.AddOrUpdate((CalibrateSymbolInfo)access);
+        else project.Calibration.CalibratedSymbols.AddOrUpdate((CalibrateSymbolInfo)access);
         return access;
     }
 
-    private static TSymbol CreateAccess<TSymbol>(DeviceConfig device, SymbolTableEntry row)
+    private static TSymbol CreateAccess<TSymbol>(FirmwareConfig firmware, SymbolTableEntry row)
         where TSymbol : UserSymbolInfo, new()
     {
         // 只创建独立访问项，不修改已有变量或设备采集布局；调用方负责列表修改限制。
         if (!row.CanAdd) throw new InvalidOperationException(Strings.UnsupportedMember);
-        var image = FirmwareSymbolService.FindImage(device, row.Root);
+        var image = FirmwareSymbolService.FindImage(firmware, row.Root);
         var definition = row.Root.Definition;
         string path = row.Path;
         if (image != null && definition != null)
@@ -151,12 +151,12 @@ public static partial class SymbolSelectionService
             var scalar = AccessPathResolver.Resolve(image, definition, path);
             if (scalar.Status == AccessStatus.Verified)
             {
-                var automatic = FirmwareSymbolService.CreateAccess<TSymbol>(device, row.Root, path, false);
+                var automatic = FirmwareSymbolService.CreateAccess<TSymbol>(firmware, row.Root, path, false);
                 automatic.InputKind = Indices().IsMatch(path) ? SymbolInputKind.ArrayIndex : SymbolInputKind.Offset;
                 return automatic;
             }
         }
-        var manual = FirmwareSymbolService.CreateAccess<TSymbol>(device, row.Root, "", true);
+        var manual = FirmwareSymbolService.CreateAccess<TSymbol>(firmware, row.Root, "", true);
         manual.MemberPath = path;
         manual.Name = row.Root.Name + path;
         manual.Offset = checked((uint)((row.Address ?? row.Root.Address) - row.Root.Address));
@@ -170,9 +170,9 @@ public static partial class SymbolSelectionService
         return manual;
     }
 
-    public static bool CanEditInput(DeviceConfig device, UserSymbolInfo symbol)
+    public static bool CanEditInput(FirmwareConfig firmware, UserSymbolInfo symbol)
     {
-        var image = FirmwareSymbolService.FindImage(device, symbol);
+        var image = FirmwareSymbolService.FindImage(firmware, symbol);
         if (symbol.Definition != null && image != null && image.Types.TryGetValue(symbol.Definition.TypeId, out var root)
             && root.Kind is LayoutKind.Scalar or LayoutKind.Enumeration) return false;
         return symbol.Mode != AccessMode.Automatic || Indices().IsMatch(symbol.MemberPath);
@@ -188,7 +188,7 @@ public static partial class SymbolSelectionService
     }
 
     public static IReadOnlyList<(long Value, long Minimum, long Maximum, InputLabel Label)> GetInputValues(
-        DeviceConfig device, UserSymbolInfo symbol, SymbolInputKind kind)
+        FirmwareConfig firmware, UserSymbolInfo symbol, SymbolInputKind kind)
     {
         if (kind == SymbolInputKind.Offset)
         {
@@ -196,7 +196,7 @@ public static partial class SymbolSelectionService
             long maximum = Math.Min(uint.MaxValue - symbol.Address, symbol.Size > 0 ? symbol.Size - 1 : uint.MaxValue);
             return [(checked((long)value), 0, maximum, new InputLabel(null, 0))];
         }
-        var (image, root, template) = ArrayInputContext(device, symbol);
+        var (image, root, template) = ArrayInputContext(firmware, symbol);
         var dimensions = AccessPathResolver.GetArrayDimensions(image, root, template);
         var matches = Indices().Matches(template);
         var labels = IndexedMembers().Matches(root.Name + template).SelectMany(member =>
@@ -213,18 +213,18 @@ public static partial class SymbolSelectionService
             labels.Length == dimensions.Count ? labels[index] : new InputLabel(null, index + 1))).ToArray();
     }
 
-    public static void ApplyInput(DeviceConfig device, UserSymbolInfo symbol, SymbolInputKind kind, IReadOnlyList<long> values)
+    public static void ApplyInput(FirmwareConfig firmware, UserSymbolInfo symbol, SymbolInputKind kind, IReadOnlyList<long> values)
     {
-        if (MonitoringConfiguration.Current.MonitoredSymbols.Lookup(symbol.Id).HasValue)
-            MonitoringConfiguration.Edit(() => ApplyInputCore(device, symbol, kind, values));
+        if (MonitoringConfiguration.Current.SymbolCache.Lookup(symbol.Id).HasValue)
+            MonitoringConfiguration.Edit(() => ApplyInputCore(firmware, symbol, kind, values));
         else
-            ApplyInputCore(device, symbol, kind, values);
+            ApplyInputCore(firmware, symbol, kind, values);
     }
 
-    private static void ApplyInputCore(DeviceConfig device, UserSymbolInfo symbol, SymbolInputKind kind, IReadOnlyList<long> values)
+    private static void ApplyInputCore(FirmwareConfig firmware, UserSymbolInfo symbol, SymbolInputKind kind, IReadOnlyList<long> values)
     {
         FirmwareSymbolService.EnsureSymbolEditable();
-        if (!CanEditInput(device, symbol)) throw new InvalidOperationException(Strings.PrimitiveVariablesDoNotSupportOffset);
+        if (!CanEditInput(firmware, symbol)) throw new InvalidOperationException(Strings.PrimitiveVariablesDoNotSupportOffset);
         if (kind == SymbolInputKind.Offset)
         {
             if (values.Count != 1 || values[0] < 0 || values[0] > uint.MaxValue)
@@ -239,14 +239,14 @@ public static partial class SymbolSelectionService
             symbol.InputKind = kind;
             return;
         }
-        var (image, root, template) = ArrayInputContext(device, symbol);
+        var (image, root, template) = ArrayInputContext(firmware, symbol);
         int count = Indices().Matches(template).Count;
         if (values.Count != count) throw new InvalidOperationException(Strings.EnterIndicesForAllDimensions(count));
         int i = 0;
         string path = Indices().Replace(template, _ => "[" + values[i++].ToString(CultureInfo.InvariantCulture) + "]");
         var access = AccessPathResolver.ResolveObject(image, root, path);
         if (access.Status != AccessStatus.Verified) throw new InvalidOperationException(access.Reason);
-        if (access.Scalar != ScalarType.Unknown) FirmwareSymbolService.ChangePath(device, symbol, path);
+        if (access.Scalar != ScalarType.Unknown) FirmwareSymbolService.ChangePath(firmware, symbol, path);
         else
         {
             FirmwareSymbolService.MakeManual(symbol);
@@ -259,9 +259,9 @@ public static partial class SymbolSelectionService
         symbol.RefreshAccessDisplay();
     }
 
-    private static (FirmwareImage Image, FirmwareSymbol Root, string Template) ArrayInputContext(DeviceConfig device, UserSymbolInfo symbol)
+    private static (FirmwareImage Image, FirmwareSymbol Root, string Template) ArrayInputContext(FirmwareConfig firmware, UserSymbolInfo symbol)
     {
-        var image = FirmwareSymbolService.FindImage(device, symbol) ?? throw new InvalidOperationException(Strings.ArrayTypeMissingUpdateSymbols);
+        var image = FirmwareSymbolService.FindImage(firmware, symbol) ?? throw new InvalidOperationException(Strings.ArrayTypeMissingUpdateSymbols);
         var root = symbol.Definition ?? throw new InvalidOperationException(Strings.MissingRootVariableInformation);
         string template = symbol.MemberPath;
         if (!Indices().IsMatch(template) && image.Types.TryGetValue(root.TypeId, out var type))

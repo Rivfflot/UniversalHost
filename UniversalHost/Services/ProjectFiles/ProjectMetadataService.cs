@@ -3,30 +3,25 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Threading.Tasks;
 using UniversalHost.Models;
+using UniversalHost.ProjectConverter;
 
 namespace UniversalHost.Services.ProjectFiles;
 
 internal static class ProjectMetadataService
 {
-    private const string EntryName = "metadata.json";
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        WriteIndented = true
-    };
-
     public static async Task SaveAsync(ZipArchive archive)
     {
         if (archive.Mode == ZipArchiveMode.Update)
-            archive.GetEntry(EntryName)?.Delete();
+            archive.GetEntry(ProjectEntryNames.Metadata)?.Delete();
 
-        var entry = archive.CreateEntry(EntryName, CompressionLevel.Optimal);
+        var entry = archive.CreateEntry(ProjectEntryNames.Metadata, CompressionLevel.Optimal);
         await using var stream = entry.Open();
-        await JsonSerializer.SerializeAsync(stream, new ProjectMetadata { AppVersion = AppInfo.Version }, _jsonOptions);
+        await JsonSerializer.SerializeAsync(stream, new ProjectMetadata { AppVersion = AppInfo.Version });
     }
 
     public static ProjectMetadata Read(ZipArchive archive, bool allowOlderVersion = false)
     {
-        var entry = archive.GetEntry(EntryName)
+        var entry = archive.GetEntry(ProjectEntryNames.Metadata)
             ?? throw new InvalidDataException(Strings.MissingProjectMetadata);
 
         ProjectMetadata metadata;

@@ -81,7 +81,7 @@
 								Grid.Column="1"
 								ItemsSource="{Binding AvailableCommunicationModes}"
 								IsEnabled="{Binding GlobalStatusInstance.CanEditCommunicationSettings}"
-								SelectedItem="{Binding ProjectSaveServiceInstance.Settings.DeviceConfig.Mode}" />
+								SelectedItem="{Binding ProjectSaveServiceInstance.General.DeviceConfig.Mode}" />
 						</Grid>
 						<Grid Grid.Row="1">
 							<Grid.ColumnDefinitions>
@@ -126,12 +126,12 @@
 									CommandParameter="{Binding $parent[Window]}"/>
 								<controls:ConfirmButton
 									Classes="confirm-action"
-									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
 									Label="{DynamicResource L.ClearFirmware}"
 									Command="{Binding ClearSymbolFilePathsCommand}"/>
 								<controls:ConfirmButton
 									Classes="confirm-action"
-									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
 									Label="{DynamicResource L.ClearSymbols}"
 									Command="{Binding ClearSymbolsCommand}"/>
 							</StackPanel>
@@ -216,7 +216,7 @@
 						<!--  串口  -->
 						<StackPanel
 							Grid.IsSharedSizeScope="True"
-							IsVisible="{Binding ProjectSaveServiceInstance.Settings.DeviceConfig.Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static config:CommunicationMode.Serial}}">
+							IsVisible="{Binding ProjectSaveServiceInstance.General.DeviceConfig.Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static config:CommunicationMode.Serial}}">
 							<TextBlock FontSize="18" Text="{DynamicResource L.Serial}" VerticalAlignment="Center" FontWeight="Heavy"/>
 							<!--  选择串口  -->
 							<Grid>
@@ -240,7 +240,7 @@
 										Margin="8,0,0,0"
 										ItemsSource="{Binding AvailableSerialPorts}"
 										SelectedValueBinding="{Binding}"
-										SelectedValue="{Binding ProjectSaveServiceInstance.Settings.SerialConfig.SelectedSerialPort, Mode=TwoWay}" />
+										SelectedValue="{Binding ProjectSaveServiceInstance.General.SerialConfig.SelectedSerialPort, Mode=TwoWay}" />
 								</StackPanel>
 
 							</Grid>
@@ -282,7 +282,7 @@
 								<ComboBox
 									Grid.Column="1"
 									ItemsSource="{Binding AvailableParities}"
-									SelectedItem="{Binding ProjectSaveServiceInstance.Settings.SerialConfig.ParitySetting}" />
+									SelectedItem="{Binding ProjectSaveServiceInstance.General.SerialConfig.ParitySetting}" />
 
 							</Grid>
 							<!--  数据位  -->
@@ -300,7 +300,7 @@
 								<ComboBox
 									Grid.Column="1"
 									ItemsSource="{Binding AvailableStopBits}"
-									SelectedItem="{Binding ProjectSaveServiceInstance.Settings.SerialConfig.StopBitsSetting}" />
+									SelectedItem="{Binding ProjectSaveServiceInstance.General.SerialConfig.StopBitsSetting}" />
 
 							</Grid>
 							<!--  超时时间  -->
@@ -360,7 +360,7 @@
 								<ComboBox
 									Grid.Column="1"
 									ItemsSource="{Binding AvailableSerialDuplexModes}"
-									SelectedItem="{Binding ProjectSaveServiceInstance.Settings.SerialConfig.DuplexMode}" />
+									SelectedItem="{Binding ProjectSaveServiceInstance.General.SerialConfig.DuplexMode}" />
 							</Grid>
 							<Grid ColumnDefinitions="Auto,*">
 								<TextBlock
@@ -371,7 +371,7 @@
 								<ComboBox
 									Grid.Column="1"
 									ItemsSource="{Binding AvailableSerialDirectionControls}"
-									SelectedItem="{Binding ProjectSaveServiceInstance.Settings.SerialConfig.DirectionControl}" />
+									SelectedItem="{Binding ProjectSaveServiceInstance.General.SerialConfig.DirectionControl}" />
 							</Grid>
 							<Grid ColumnDefinitions="Auto,*">
 								<TextBlock
@@ -392,7 +392,7 @@
 							</Grid>
 							<CheckBox
 								Content="{DynamicResource L.LocalEcho}"
-								IsChecked="{Binding ProjectSaveServiceInstance.Settings.SerialConfig.HasLocalEcho}"
+								IsChecked="{Binding ProjectSaveServiceInstance.General.SerialConfig.HasLocalEcho}"
 								ToolTip.Tip="{DynamicResource L.LocalEchoHint}" />
 							<TextBlock
 								Text="{DynamicResource L.FixedAt8DataBitsDisconnect}"
@@ -403,7 +403,7 @@
 						<!--  UDP  -->
 						<StackPanel
 							Grid.IsSharedSizeScope="True"
-							IsVisible="{Binding ProjectSaveServiceInstance.Settings.DeviceConfig.Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static config:CommunicationMode.UDP}}">
+							IsVisible="{Binding ProjectSaveServiceInstance.General.DeviceConfig.Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static config:CommunicationMode.UDP}}">
 							<TextBlock
 								FontSize="18"
 								Text="UDP"
@@ -431,7 +431,7 @@
 										Margin="8,0,0,0"
 										ItemsSource="{Binding AvailableIPv4Addresses}"
 										SelectedValueBinding="{Binding}"
-										SelectedValue="{Binding ProjectSaveServiceInstance.Settings.UdpConfig.LocalAddress, Mode=TwoWay}" />
+										SelectedValue="{Binding ProjectSaveServiceInstance.General.UdpConfig.LocalAddress, Mode=TwoWay}" />
 								</StackPanel>
 
 							</Grid>
@@ -623,7 +623,7 @@
 									ToolTip.Tip="{DynamicResource L.SymbolUpdateHint}"/>
 								<controls:ConfirmButton
 								Classes="confirm-action"
-									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
 									Label="{DynamicResource L.ClearMonitoredVariables}"
 									Command="{Binding ClearMonitorSymbolsCommand}"/>
 								<Button
@@ -633,7 +633,7 @@
 									ToolTip.ShowOnDisabled="True"/>
 								<controls:ConfirmButton
 								Classes="confirm-action"
-									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
 									Label="{DynamicResource L.ClearAllBitAliases}"
 									ToolTip.Tip="{DynamicResource L.ClearBitAliasesForAllMonitoring}"
 									Command="{Binding ClearAllBitAliasesCommand}"
@@ -736,7 +736,7 @@
 														<Panel IsEnabled="{Binding $parent[views:SettingView].DataContext.GlobalStatusInstance.CanEditMonitorSymbol}">
 														<controls:ConfirmButton Classes="confirm-action" Label="{DynamicResource L.Delete}"
 															IsEnabled="{Binding CanDelete}"
-															ConfirmationContext="{Binding $parent[views:SettingView].DataContext.ProjectSaveServiceInstance.Settings}"
+															ConfirmationContext="{Binding $parent[views:SettingView].DataContext.ProjectSaveServiceInstance.General}"
 																	Command="{Binding $parent[views:SettingView].DataContext.DeleteMonitorChannelCommand}"
 																	CommandParameter="{Binding}"/>
 														</Panel>
@@ -915,7 +915,7 @@
 									ToolTip.Tip="{DynamicResource L.SymbolUpdateHint}"/>
 								<controls:ConfirmButton
 								Classes="confirm-action"
-									ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
 									Label="{DynamicResource L.ClearCalibrationVariables}"
 									Command="{Binding ClearCalibrateSymbolsCommand}"/>
 								<Button
@@ -1082,7 +1082,7 @@
 					<Grid RowDefinitions="Auto,Auto,*" Height="{Binding $parent[ScrollViewer].Viewport.Height}" MinHeight="340">
 						<controls:ConfirmButton
 							Classes="confirm-action"
-							ConfirmationContext="{Binding ProjectSaveServiceInstance.Settings}"
+							ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
 							Label="{DynamicResource L.ClearCommands}"
 							ToolTip.Tip="{DynamicResource L.ClearCommandNamesAndDescriptions}"
 							Command="{Binding $parent[views:SettingView].DataContext.ClearUserCommandsCommand}"/>
@@ -1258,7 +1258,7 @@
 							Margin="0"
 							OnContent=""
 							OffContent=""
-							IsChecked="{Binding ProjectSaveServiceInstance.Settings.LogConfig.LogEnabled}"
+							IsChecked="{Binding ProjectSaveServiceInstance.General.LogConfig.LogEnabled}"
 							/>
 					</Grid>
 					<Grid>
@@ -1277,7 +1277,7 @@
 							Margin="0,0,10,0"
 							OnContent=""
 							OffContent=""
-							IsChecked="{Binding ProjectSaveServiceInstance.Settings.LogConfig.LogWriteToFileEnabled}"
+							IsChecked="{Binding ProjectSaveServiceInstance.General.LogConfig.LogWriteToFileEnabled}"
 							/>
 					</Grid>
 					<Grid>
@@ -1292,7 +1292,7 @@
 						<ComboBox
 							Grid.Column="1"
 							ItemsSource="{Binding AvailableLogEventLevel}"
-							SelectedItem="{Binding ProjectSaveServiceInstance.Settings.LogConfig.LogEventLevelSetting}" />
+							SelectedItem="{Binding ProjectSaveServiceInstance.General.LogConfig.LogEventLevelSetting}" />
 					</Grid>
 				</StackPanel>
 			</TabItem>
@@ -1309,10 +1309,10 @@
 						</StackPanel>
 						<StackPanel Spacing="5">
 							<TextBlock Text="{DynamicResource L.DevicePermissionsForThisProject}" FontWeight="Bold" Margin="0,10,0,2" />
-							<CheckBox Content="{DynamicResource L.IAPAllowFirmwareUpdates}" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.StartIap, Mode=TwoWay}" />
-							<CheckBox Content="{DynamicResource L.CalibrationAllowDownloads}" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.WriteCalibration, Mode=TwoWay}" />
-							<CheckBox Content="{DynamicResource L.CalibrationAllowLimitChanges}" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.EditLimits, Mode=TwoWay}" />
-							<CheckBox Content="{DynamicResource L.CommandsAllowRunningConfiguredCommands}" IsChecked="{Binding ProjectSaveServiceInstance.Settings.McpPermissions.RunUserCommand, Mode=TwoWay}" />
+							<CheckBox Content="{DynamicResource L.IAPAllowFirmwareUpdates}" IsChecked="{Binding ProjectSaveServiceInstance.General.McpPermissions.StartIap, Mode=TwoWay}" />
+							<CheckBox Content="{DynamicResource L.CalibrationAllowDownloads}" IsChecked="{Binding ProjectSaveServiceInstance.General.McpPermissions.WriteCalibration, Mode=TwoWay}" />
+							<CheckBox Content="{DynamicResource L.CalibrationAllowLimitChanges}" IsChecked="{Binding ProjectSaveServiceInstance.General.McpPermissions.EditLimits, Mode=TwoWay}" />
+							<CheckBox Content="{DynamicResource L.CommandsAllowRunningConfiguredCommands}" IsChecked="{Binding ProjectSaveServiceInstance.General.McpPermissions.RunUserCommand, Mode=TwoWay}" />
 						</StackPanel>
 					</StackPanel>
 				</ScrollViewer>

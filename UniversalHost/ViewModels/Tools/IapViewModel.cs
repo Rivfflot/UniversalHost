@@ -58,7 +58,7 @@ namespace UniversalHost.ViewModels.Tools
 
             if (files is { Count: > 0 })
             {
-                ProjectSaveService.Instance.Settings.IapConfig.IapFilePath =
+                ProjectSaveService.Instance.General.IapConfig.IapFilePath =
                     ProjectFilePathService.ToStoredPath(files[0].Path.LocalPath, ProjectSaveService.Instance.ProjectFilePath);
             }
         }
@@ -72,10 +72,10 @@ namespace UniversalHost.ViewModels.Tools
         internal async Task StartIapAsync(OperationSource source, string? path = null)
         {
             if (IsRunning) throw new InvalidOperationException(Strings.UpdateAlreadyRunning);
-            if (source == OperationSource.Mcp && !ProjectSaveService.Instance.Settings.McpPermissions.StartIap)
+            if (source == OperationSource.Mcp && !ProjectSaveService.Instance.General.McpPermissions.StartIap)
                 throw new InvalidOperationException(Strings.PermissionRequiredAllowFirmwareUpdates);
             if (path != null)
-                ProjectSaveService.Instance.Settings.IapConfig.IapFilePath =
+                ProjectSaveService.Instance.General.IapConfig.IapFilePath =
                     ProjectFilePathService.ToStoredPath(path, ProjectSaveService.Instance.ProjectFilePath);
             Outcome = "running";
             UpdateStage(Strings.PreparingUpdate);
@@ -96,7 +96,7 @@ namespace UniversalHost.ViewModels.Tools
                     if (ReferenceEquals(_iapCancellation, cancellation)) UpdateStage(value);
                 });
                 DesktopAccess.Audit(source, "iap_start", "started").Information(Strings.LogUpgradeStarted);
-                var iapCommService = new IapService(iapProgress, stageProgress, ProjectSaveService.Instance.Settings);
+                var iapCommService = new IapService(iapProgress, stageProgress, ProjectSaveService.Instance.General);
                 await iapCommService.RunIapSequenceAsync(cancellation.Token);
                 UpdateStage(Strings.UpdateComplete);
                 IapProgressBar = 100;

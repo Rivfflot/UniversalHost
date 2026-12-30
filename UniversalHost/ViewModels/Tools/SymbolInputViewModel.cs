@@ -49,7 +49,7 @@ public sealed class SymbolNumberInputViewModel : ReactiveObject
 public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
 {
     private readonly UserSymbolInfo _symbol;
-    private readonly ProjectSettings _settings;
+    private readonly FirmwareConfig _firmware;
     private SymbolInputKind _kind;
     private string _error = "";
     private bool _applying;
@@ -65,7 +65,7 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
         private set { this.RaiseAndSetIfChanged(ref _error, value); this.RaisePropertyChanged(nameof(HasError)); }
     }
     public bool HasError => Error.Length > 0;
-    public bool CanEditInput => SymbolSelectionService.CanEditInput(_settings.DeviceConfig, _symbol);
+    public bool CanEditInput => SymbolSelectionService.CanEditInput(_firmware, _symbol);
     public SymbolInputKind Kind
     {
         get => _kind;
@@ -80,7 +80,7 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
     public SymbolInputViewModel(UserSymbolInfo symbol)
     {
         _symbol = symbol;
-        _settings = ProjectSaveService.Instance.Settings;
+        _firmware = ProjectSaveService.Instance.Project.Firmware;
         Refresh();
         symbol.PropertyChanged += SymbolChanged;
         Loc.Changed += RefreshLanguage;
@@ -108,7 +108,7 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            var values = SymbolSelectionService.GetInputValues(_settings.DeviceConfig, _symbol, Kind);
+            var values = SymbolSelectionService.GetInputValues(_firmware, _symbol, Kind);
             Inputs = values.Select(value =>
                 new SymbolNumberInputViewModel(value.Value, value.Minimum, value.Maximum, value.Label, UpdateSymbol)).ToArray();
             Error = "";
@@ -126,9 +126,9 @@ public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
         _applying = true;
         try
         {
-            if (!ReferenceEquals(_settings, ProjectSaveService.Instance.Settings)) throw new InvalidOperationException(Strings.ProjectChanged);
+            if (!ReferenceEquals(_firmware, ProjectSaveService.Instance.Project.Firmware)) throw new InvalidOperationException(Strings.ProjectChanged);
             if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException(Strings.WaitForFirmware);
-            SymbolSelectionService.ApplyInput(_settings.DeviceConfig, _symbol, Kind, Inputs.Select(input => input.Value!.Value).ToArray());
+            SymbolSelectionService.ApplyInput(_firmware, _symbol, Kind, Inputs.Select(input => input.Value!.Value).ToArray());
             Error = "";
         }
         catch (Exception ex) { Error = ex.Message; }

@@ -3,7 +3,7 @@ using ReactiveUI.SourceGenerators;
 
 namespace UniversalHost.Models.ProjectConfiguration;
 
-public partial class ProjectSettings : ReactiveObject
+public partial class GeneralConfig : ReactiveObject
 {
     [Reactive] private McpPermissions _mcpPermissions = new();
     // 通用设置
@@ -12,8 +12,6 @@ public partial class ProjectSettings : ReactiveObject
     [Reactive] private UdpConfig _udpConfig = new();
     // 串口相关设置
     [Reactive] private SerialConfig _serialConfig = new();
-    [Reactive] private MonitorConfig _monitorConfig = new();
-    [Reactive] private CalibrateConfig _calibrateConfig = new();
     [Reactive] private UserCommandConfig _userCommandConfig = new();
     [Reactive] private IapConfig _iapConfig = new();
     [Reactive] private LogConfig _logConfig = new();

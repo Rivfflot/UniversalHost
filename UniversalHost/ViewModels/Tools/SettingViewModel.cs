@@ -175,7 +175,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         });
         if (!string.IsNullOrEmpty(RemoteAddressError)) RemoteAddressError = Strings.EnterAValidIPv4Address;
         if (!string.IsNullOrEmpty(IapFilePathError)) IapFilePathError = Strings.EnterAValidPath;
-        RefreshSerialBudget(ProjectSaveService.Instance.Settings);
+        RefreshSerialBudget(ProjectSaveService.Instance.General);
     }
 
     public SettingViewModel()
@@ -184,7 +184,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
 
         //符号表路径
         // 使用 DynamicData 的 Switch：切换工程时退订旧集合，并清除旧项。
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.DeviceConfig.SymbolFilePaths)
+        ProjectSaveService.Instance.WhenAnyValue(x => x.General.DeviceConfig.SymbolFilePaths)
                                                 .Select(source => source.Connect())
                                                 .Switch()
                                                 .Bind(out _symbolFilePaths)
@@ -198,8 +198,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                                   row.AddressHex.Contains(text, StringComparison.OrdinalIgnoreCase) || row.SourceFileName.Contains(text, StringComparison.OrdinalIgnoreCase)));
 
         _symbolRows.DisposeWith(_disposables);
-        Observable.Switch(ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.DeviceConfig)
-                    .Select(device => device.Symbols.Connect().QueryWhenChanged(_ => SymbolSelectionService.BuildRows(device))))
+        Observable.Switch(ProjectSaveService.Instance.WhenAnyValue(x => x.Project)
+                    .Select(project => project.Firmware.Symbols.Connect().QueryWhenChanged(_ => SymbolSelectionService.BuildRows(project.Firmware))))
                     .WitnessOn(RxSchedulers.MainThreadScheduler)
                     .Subscribe(rows => _symbolRows.Edit(list => { list.Clear(); list.AddRange(rows); }))
                     .DisposeWith(_disposables);
@@ -217,8 +217,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
             .CombineLatest(this.WhenAnyValue(x => x.SelectedMonitorChannel),
                 (query, channel) => MonitoringConfiguration.VariableFilter(channel?.FilterId, query));
 
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.MonitorConfig.MonitoredSymbols)
-            .Select(source => source.Connect())
+        ProjectSaveService.Instance.WhenAnyValue(x => x.Project)
+            .Select(project => project.Monitoring.SymbolCache.Connect())
             .Switch()
             .AutoRefresh(symbol => symbol.ChannelId)
             .AutoRefresh(symbol => symbol.Alias, changeSetBuffer: TimeSpan.FromMilliseconds(100))
@@ -240,8 +240,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                                      .Throttle(TimeSpan.FromMilliseconds(100))
                                      .Select(UserSymbolInfo.CreateUserSymbolInfoSearchFilter);
 
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.CalibrateConfig.CalibratedSymbols)
-                          .Select(source => source.Connect())
+        ProjectSaveService.Instance.WhenAnyValue(x => x.Project)
+                          .Select(project => project.Calibration.CalibratedSymbols.Connect())
                           .Switch()
                           .AutoRefresh(symbol => symbol.Alias, changeSetBuffer: TimeSpan.FromSeconds(1))
                           .AutoRefresh(symbol => symbol.Description, changeSetBuffer: TimeSpan.FromSeconds(1))
@@ -269,7 +269,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                                         .Throttle(TimeSpan.FromMilliseconds(100))
                                         .Select(UserCommand.CreateUserSymbolInfoSearchFilter);
 
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings.UserCommandConfig.UserCommands)
+        ProjectSaveService.Instance.WhenAnyValue(x => x.General.UserCommandConfig.UserCommands)
                            .Select(source => source.Connect())
                            .Switch()
                            .AutoRefresh(c => c.Name, changeSetBuffer: TimeSpan.FromSeconds(1))
@@ -278,15 +278,16 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                            .WitnessOn(RxSchedulers.MainThreadScheduler)
                            .Bind(out _filteredUserCommands)
                            .Subscribe().DisposeWith(_disposables);
-        ProjectSaveService.Instance.WhenAnyValue(x => x.Settings)
+        ProjectSaveService.Instance.WhenAnyValue(x => x.Project)
             .Subscribe(BindProjectSettings)
             .DisposeWith(_disposables);
     }
 
-    internal void RefreshCommunicationSettings() => BindProjectSettings(ProjectSaveService.Instance.Settings);
+    internal void RefreshCommunicationSettings() => BindProjectSettings(ProjectSaveService.Instance.Project);
 
-    private void BindProjectSettings(ProjectSettings settings)
+    private void BindProjectSettings(ProjectData project)
     {
+        var settings = project.General;
         // 先停止旧输入回写，再读取新工程；所有回写都捕获本次工程的设置。
         _projectSubscriptions.Clear();
         // 串口相关
@@ -359,7 +360,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         // 监控
         _monitorChannels.Clear();
         SelectedMonitorChannel = _allMonitorChannels;
-        settings.MonitorConfig.Channels.Connect()
+        project.Monitoring.ChannelCache.Connect()
             .Transform(channel => new MonitorChannelRow(channel))
             .SortAndBind(_monitorChannels, SortExpressionComparer<MonitorChannelRow>.Ascending(row => row.ChannelId))
             .Subscribe(_ =>
@@ -368,8 +369,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
                 MonitorChannelFilters = [_allMonitorChannels, .. _monitorChannels];
                 SelectedMonitorChannel = selected != null && MonitorChannelFilters.Contains(selected) ? selected : _allMonitorChannels;
             }).DisposeWith(_projectSubscriptions);
-        settings.MonitorConfig.Committed
-            .Where(changes => changes != MonitorConfigChange.Settings)
+        project.Monitoring.Committed
+            .Where(changes => changes != MonitoringConfigChange.Settings)
             .Subscribe(_ => RefreshMonitorChannels()).DisposeWith(_projectSubscriptions);
         settings.DeviceConfig.WhenAnyValue(x => x.Mode)
             .WitnessOn(RxSchedulers.MainThreadScheduler)
@@ -450,12 +451,12 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private void RefreshMonitorChannels()
     {
         var stats = MonitoringConfiguration.StatisticsByChannel();
-        bool serial = ProjectSaveService.Instance.Settings.DeviceConfig.Mode == CommunicationMode.Serial;
+        bool serial = ProjectSaveService.Instance.General.DeviceConfig.Mode == CommunicationMode.Serial;
         foreach (var row in _monitorChannels)
             row.Refresh(stats.GetValueOrDefault(row.ChannelId, (0, 0, 0)), serial);
     }
 
-    private void RefreshSerialBudget(ProjectSettings settings)
+    private void RefreshSerialBudget(GeneralConfig settings)
     {
         var port = settings.SerialConfig;
         MonitorSerialBudget = settings.DeviceConfig.Mode == CommunicationMode.Serial &&
@@ -507,7 +508,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void ClearMonitorSymbols() => EditMonitor(() =>
     {
-        var symbols = MonitoringConfiguration.Current.MonitoredSymbols;
+        var symbols = MonitoringConfiguration.Current.SymbolCache;
         var count = symbols.Count;
         MonitoringConfiguration.Edit(symbols.Clear);
         NotificationService.Show(Strings.MonitoredVariablesCleared, Strings.RemovedVariables(count), NotificationType.Success);
@@ -524,7 +525,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
 
     internal void RemoveMonitorSymbols(MonitorSymbolInfo[] symbols) => EditMonitor(() =>
     {
-        MonitoringConfiguration.Edit(() => MonitoringConfiguration.Current.MonitoredSymbols.Remove(symbols));
+        MonitoringConfiguration.Edit(() => MonitoringConfiguration.Current.SymbolCache.Remove(symbols));
         NotifySymbolsRemoved(symbols, Strings.Monitoring);
     });
     #endregion
@@ -533,15 +534,15 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private void ClearCalibrateSymbols()
     {
         if (!CanChangeCalibrateSymbols()) return;
-        var count = ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Count;
-        ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Clear();
+        var count = ProjectSaveService.Instance.Project.Calibration.CalibratedSymbols.Count;
+        ProjectSaveService.Instance.Project.Calibration.CalibratedSymbols.Clear();
         NotificationService.Show(Strings.CalibrationVariablesCleared, Strings.RemovedVariables(count), NotificationType.Success);
     }
     [ReactiveCommand]
     private void RemoveDuplicateCalibrateSymbols()
     {
         if (!CanChangeCalibrateSymbols()) return;
-        var cnt = ProjectSaveService.Instance.Settings.CalibrateConfig.RemoveDuplicateSymbols();
+        var cnt = ProjectSaveService.Instance.Project.Calibration.RemoveDuplicateSymbols();
         NotificationService.Show(Strings.Removed, Strings.RemovedDuplicateVariables(cnt), NotificationType.Success);
     }
     [ReactiveCommand]
@@ -552,7 +553,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     internal void RemoveCalibrateSymbols(CalibrateSymbolInfo[] symbols)
     {
         if (!CanChangeCalibrateSymbols()) return;
-        ProjectSaveService.Instance.Settings.CalibrateConfig.CalibratedSymbols.Remove(symbols);
+        ProjectSaveService.Instance.Project.Calibration.CalibratedSymbols.Remove(symbols);
         NotifySymbolsRemoved(symbols, Strings.Calibration);
     }
     #endregion
@@ -571,10 +572,10 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void ClearAllBitAliases()
     {
-        var settings = ProjectSaveService.Instance.Settings;
+        var project = ProjectSaveService.Instance.Project;
         var count = 0;
-        foreach (var symbol in settings.MonitorConfig.MonitoredSymbols.Items
-            .Concat<UserSymbolInfo>(settings.CalibrateConfig.CalibratedSymbols.Items))
+        foreach (var symbol in project.Monitoring.MonitoredSymbols
+            .Concat<UserSymbolInfo>(project.Calibration.CalibratedSymbols.Items))
         {
             if (symbol.BitAliasesStorage != null)
                 count++;
@@ -598,12 +599,12 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     {
         if (!CanChangeLayout()) return;
         var project = ProjectSaveService.Instance;
-        var settings = project.Settings;
+        var settings = project.General;
         var projectPath = project.ProjectFilePath;
         try
         {
             var path = await PickSymbolFileAsync(window, Strings.SelectReplacementFirmwareSymbolFile);
-            if (path != null && ReferenceEquals(settings, project.Settings) && projectPath == project.ProjectFilePath)
+            if (path != null && ReferenceEquals(settings, project.General) && projectPath == project.ProjectFilePath)
                 await ImportCoordinator.ImportAsync(path, previousPath);
         }
         catch (Exception ex)
@@ -632,9 +633,9 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private void ClearSymbolFilePaths()
     {
         if (!CanChangeLayout()) return;
-        var count = ProjectSaveService.Instance.Settings.DeviceConfig.SymbolFilePaths.Count;
-        ProjectSaveService.Instance.Settings.DeviceConfig.SymbolFilePaths.Clear();
-        FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Settings);
+        var count = ProjectSaveService.Instance.General.DeviceConfig.SymbolFilePaths.Count;
+        ProjectSaveService.Instance.General.DeviceConfig.SymbolFilePaths.Clear();
+        FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Project);
         NotificationService.Show(Strings.SymbolFileListCleared, Strings.RemovedPaths(count), NotificationType.Success);
     }
 
@@ -642,8 +643,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private void ClearSymbols()
     {
         if (!CanChangeLayout()) return;
-        var count = ProjectSaveService.Instance.Settings.DeviceConfig.Symbols.Count;
-        FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Settings);
+        var count = ProjectSaveService.Instance.Project.Firmware.Symbols.Count;
+        FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Project);
         NotificationService.Show(Strings.SymbolsCleared, Strings.RemovedSymbols(count), NotificationType.Success);
     }
 
@@ -653,8 +654,8 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         if (!CanChangeLayout()) return;
         if (!string.IsNullOrEmpty(path))
         {
-            ProjectSaveService.Instance.Settings.DeviceConfig.SymbolFilePaths.Remove(path);
-            FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Settings, path);
+            ProjectSaveService.Instance.General.DeviceConfig.SymbolFilePaths.Remove(path);
+            FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Project, path);
         }
         NotificationService.Show(Strings.FileRemoved, Strings.RemovedFile(path), NotificationType.Success);
     }
@@ -662,7 +663,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void ShowSymbolFileInformation(string path)
     {
-        var image = ProjectSaveService.Instance.Settings.DeviceConfig.FirmwareSnapshots.FirstOrDefault(f => f.SourcePath == path);
+        var image = ProjectSaveService.Instance.Project.Firmware.FirmwareSnapshots.FirstOrDefault(f => f.SourcePath == path);
         NotificationService.Show(Strings.SavedFirmwareDetails, image == null ? Strings.NoSnapshotUpdateFirmwareSymbols :
             Strings.FirmwareDetailsFormat(image.Target.Format, image.Target.Platform, image.Target.Abi, image.Target.AddressUnitBits, image.Target.LittleEndian ? Strings.LittleEndian : Strings.BigEndian, image.Sha256), NotificationType.Info);
     }
@@ -706,7 +707,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void ClearUserCommands()
     {
-        foreach (var item in ProjectSaveService.Instance.Settings.UserCommandConfig.UserCommands.Items)
+        foreach (var item in ProjectSaveService.Instance.General.UserCommandConfig.UserCommands.Items)
         {
             item.Name = string.Empty;
             item.Description = string.Empty;
@@ -716,7 +717,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void RefreshPorts()
     {
-        var current_selection = ProjectSaveService.Instance.Settings.SerialConfig.SelectedSerialPort;
+        var current_selection = ProjectSaveService.Instance.General.SerialConfig.SelectedSerialPort;
 
         // 同步增量更新，保留仍可用的列表项及其选择。
         UpdateAvailableItems(_serialPortSource, SerialPort.GetPortNames());
@@ -724,11 +725,11 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         // 刷新后恢复原选择。若原串口已不可用且有串口，默认选择第一个串口。
         if (_availableSerialPorts.Contains(current_selection))
         {
-            ProjectSaveService.Instance.Settings.SerialConfig.SelectedSerialPort = current_selection;
+            ProjectSaveService.Instance.General.SerialConfig.SelectedSerialPort = current_selection;
         }
         else if (!string.IsNullOrEmpty(current_selection) && _availableSerialPorts.Count > 0)
         {
-            ProjectSaveService.Instance.Settings.SerialConfig.SelectedSerialPort = _availableSerialPorts[0];
+            ProjectSaveService.Instance.General.SerialConfig.SelectedSerialPort = _availableSerialPorts[0];
         }
         NotificationService.Show(Strings.SerialPortsRefreshed, String.Join(", ", _availableSerialPorts), NotificationType.Success);
     }
@@ -753,7 +754,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     private void RefreshIP()
     {
-        var current = ProjectSaveService.Instance.Settings.UdpConfig.LocalAddress;
+        var current = ProjectSaveService.Instance.General.UdpConfig.LocalAddress;
 
         var addresses = GetLocalIPv4Addresses();
         if (!string.IsNullOrEmpty(current))
@@ -761,7 +762,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         UpdateAvailableItems(_localIPSource, addresses);
 
         if (_availableIPv4Addresses.Contains(current))
-            ProjectSaveService.Instance.Settings.UdpConfig.LocalAddress = current;
+            ProjectSaveService.Instance.General.UdpConfig.LocalAddress = current;
 
         NotificationService.Show(Strings.LocalIPAddressesRefreshed, String.Join(" ,", _availableIPv4Addresses), NotificationType.Success);
     }

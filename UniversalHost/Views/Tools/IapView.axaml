@@ -30,7 +30,7 @@
 				TextChanged="ShowIapFilePathEnd"
 				Grid.Column="1" MinWidth="0"
 				ToolTip.Tip="{DynamicResource L.IapFilePathHint}"
-				Text="{Binding Source={x:Static project:ProjectSaveService.Instance},Path=Settings.IapConfig.IapFilePath}" />
+				Text="{Binding Source={x:Static project:ProjectSaveService.Instance},Path=General.IapConfig.IapFilePath}" />
 		</Grid>
 		<!--  进度信息  -->
 		<TextBlock

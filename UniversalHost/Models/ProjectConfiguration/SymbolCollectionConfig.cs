@@ -23,7 +23,7 @@ public sealed partial class MonitorChannel : ReactiveObject
 }
 
 [Flags]
-internal enum MonitorConfigChange
+internal enum MonitoringConfigChange
 {
     Settings = 1,
     Acquisition = 2,
@@ -31,22 +31,22 @@ internal enum MonitorConfigChange
     Channels = 8
 }
 
-public class MonitorConfig : ReactiveObject
+public sealed class MonitoringConfig
 {
     private int _editDepth;
-    private MonitorConfigChange _pendingChanges;
-    [JsonIgnore] internal object SyncRoot { get; } = new();
-    private readonly Subject<MonitorConfigChange> _committed = new();
-    internal IObservable<MonitorConfigChange> Committed => _committed;
+    private MonitoringConfigChange _pendingChanges;
+    internal object SyncRoot { get; } = new();
+    private readonly Subject<MonitoringConfigChange> _committed = new();
+    internal IObservable<MonitoringConfigChange> Committed => _committed;
 
-    [JsonIgnore]
-    public SourceCache<MonitorChannel, ushort> Channels { get; } = new(channel => channel.ChannelId);
+    internal SourceCache<MonitorChannel, ushort> ChannelCache { get; } = new(channel => channel.ChannelId);
+    internal SourceCache<MonitorSymbolInfo, Guid> SymbolCache { get; } = new(symbol => symbol.Id);
 
-    [JsonRequired, JsonPropertyName("Channels")]
-    public List<MonitorChannel> ChannelsStorage
+    [JsonRequired]
+    public IReadOnlyCollection<MonitorChannel> Channels
     {
-        get => Channels.Items.OrderBy(channel => channel.ChannelId).ToList();
-        set
+        get => ChannelCache.Items.OrderBy(channel => channel.ChannelId).ToArray();
+        init
         {
             if (value is null || value.Any(channel => channel is null))
                 throw new InvalidDataException(Strings.InvalidChannelList);
@@ -60,7 +60,7 @@ public class MonitorConfig : ReactiveObject
             }
             if (!ids.Contains(0))
                 throw new InvalidDataException(Strings.Channel0IsMissing);
-            Channels.Edit(cache =>
+            ChannelCache.Edit(cache =>
             {
                 cache.Clear();
                 cache.AddOrUpdate(value);
@@ -68,26 +68,33 @@ public class MonitorConfig : ReactiveObject
         }
     }
 
-    public MonitorConfig()
+    [JsonRequired]
+    public IReadOnlyCollection<MonitorSymbolInfo> MonitoredSymbols
     {
-        Channels.AddOrUpdate(new MonitorChannel { ChannelId = 0 });
-        Channels.Connect().Subscribe(_ => Track(MonitorConfigChange.Channels));
-        Channels.Connect().MergeMany(channel => channel.Changed)
+        get => SymbolCache.Items;
+        init => SymbolCache.AddOrUpdate(value ?? throw new InvalidDataException(Strings.InvalidMonitorVariable));
+    }
+
+    public MonitoringConfig()
+    {
+        ChannelCache.AddOrUpdate(new MonitorChannel { ChannelId = 0 });
+        ChannelCache.Connect().Subscribe(_ => Track(MonitoringConfigChange.Channels));
+        ChannelCache.Connect().MergeMany(channel => channel.Changed)
             .Subscribe(change => Track(change.PropertyName == nameof(MonitorChannel.Samples)
-                ? MonitorConfigChange.Capacity : MonitorConfigChange.Channels));
-        MonitoredSymbols.Connect().Subscribe(_ => Track(MonitorConfigChange.Acquisition));
-        MonitoredSymbols.Connect().MergeMany(symbol => symbol.Changed)
+                ? MonitoringConfigChange.Capacity : MonitoringConfigChange.Channels));
+        SymbolCache.Connect().Subscribe(_ => Track(MonitoringConfigChange.Acquisition));
+        SymbolCache.Connect().MergeMany(symbol => symbol.Changed)
             .Subscribe(change => Track(change.PropertyName is nameof(MonitorSymbolInfo.IsMonitored) or nameof(MonitorSymbolInfo.ChannelId)
                 || UserSymbolInfo.AffectsLayout(change.PropertyName)
-                ? MonitorConfigChange.Acquisition : MonitorConfigChange.Settings));
+                ? MonitoringConfigChange.Acquisition : MonitoringConfigChange.Settings));
     }
 
     internal int ResetMissingChannelAssignments()
     {
         int count = 0;
-        foreach (var symbol in MonitoredSymbols.Items)
+        foreach (var symbol in SymbolCache.Items)
         {
-            if (Channels.Lookup(symbol.ChannelId).HasValue) continue;
+            if (ChannelCache.Lookup(symbol.ChannelId).HasValue) continue;
             symbol.ChannelId = 0;
             count++;
         }
@@ -108,7 +115,7 @@ public class MonitorConfig : ReactiveObject
         }
     }
 
-    private void Track(MonitorConfigChange change)
+    private void Track(MonitoringConfigChange change)
     {
         _pendingChanges |= change;
         if (_editDepth == 0)
@@ -122,51 +129,14 @@ public class MonitorConfig : ReactiveObject
         _committed.OnNext(changes);
     }
 
-    [JsonIgnore]
-    public SourceCache<MonitorSymbolInfo, Guid> MonitoredSymbols { get; } =
-                                                 new SourceCache<MonitorSymbolInfo, Guid>(x => x.Id);
-    [JsonPropertyName("MonitoredSymbols")] // 确保 JSON 中的名称保持不变
-    public List<MonitorSymbolInfo> MonitoredSymbolsStorage
-    {
-        get => MonitoredSymbols.Items.ToList(); // 保存时
-        set//读取
-        {
-            MonitoredSymbols.Edit(updater =>
-            {
-                updater.Clear();
-
-                if (value is null)
-                    return;
-
-                updater.AddOrUpdate(value);
-            });
-        }
-    }
-    public int RemoveDuplicateSymbols() => MonitoredSymbols.RemoveDuplicatesByAccess();
+    public int RemoveDuplicateSymbols() => SymbolCache.RemoveDuplicatesByAccess();
 }
 
-public partial class CalibrateConfig : ReactiveObject
+public sealed class CalibrationConfig
 {
-    [JsonIgnore]
     public SourceCache<CalibrateSymbolInfo, Guid> CalibratedSymbols { get; } =
                                                  new SourceCache<CalibrateSymbolInfo, Guid>(x => x.Id);
-    [JsonPropertyName("CalibratedSymbols")] // 确保 JSON 中的名称保持不变
-    public List<CalibrateSymbolInfo> CalibratedSymbolsStorage
-    {
-        get => CalibratedSymbols.Items.ToList(); // 保存时
-        set//读取
-        {
-            CalibratedSymbols.Edit(updater =>
-            {
-                updater.Clear();
 
-                if (value is null)
-                    return;
-
-                updater.AddOrUpdate(value);
-            });
-        }
-    }
     public int RemoveDuplicateSymbols() => CalibratedSymbols.RemoveDuplicatesByAccess();
 }
 

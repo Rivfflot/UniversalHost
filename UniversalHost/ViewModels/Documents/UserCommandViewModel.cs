@@ -54,7 +54,7 @@ public partial class UserCommandViewModel : ReactiveObject, IDisposable
         _keysSourceList.AddRange(save.DisplayUserCommands);
         _keysSourceList.Connect()
                 .Transform(key =>
-                    ProjectSaveService.Instance.Settings.UserCommandConfig.UserCommands
+                    ProjectSaveService.Instance.General.UserCommandConfig.UserCommands
                         .Lookup(key)
                         .Value)
                 .WitnessOn(RxSchedulers.MainThreadScheduler)

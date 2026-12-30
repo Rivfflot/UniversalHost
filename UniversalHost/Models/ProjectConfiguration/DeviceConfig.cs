@@ -4,13 +4,10 @@ using ReactiveUI.SourceGenerators;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
-using UniversalHost.Services;
-using UniversalHost.FirmwareSymbols;
-using UniversalHost.Models.Symbols;
 
 namespace UniversalHost.Models.ProjectConfiguration;
 
-public partial class DeviceConfig : ReactiveObject, IJsonOnDeserialized
+public partial class DeviceConfig : ReactiveObject
 {
     [Reactive] private CommunicationMode _mode = CommunicationMode.UDP;
     [Reactive] private byte _deviceID = 0x00;
@@ -27,17 +24,5 @@ public partial class DeviceConfig : ReactiveObject, IJsonOnDeserialized
                 list.AddRange(value);
             });
         }
-    }
-    [JsonIgnore] public SourceList<SymbolInfo> Symbols { get; } = new();
-    [Reactive] private List<FirmwareImage> _firmwareSnapshots = [];
-
-    void IJsonOnDeserialized.OnDeserialized()
-    {
-        // 根符号只在固件快照中持久化；恢复内存列表不读取或重新解析固件。
-        Symbols.Edit(list =>
-        {
-            list.Clear();
-            list.AddRange(FirmwareSnapshots.SelectMany(FirmwareSymbolService.CreateRootSymbols));
-        });
     }
 }

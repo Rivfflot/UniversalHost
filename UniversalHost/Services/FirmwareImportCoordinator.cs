@@ -28,10 +28,10 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
         IsBusy = true;
         try
         {
-            var settings = ProjectSaveService.Instance.Settings;
+            var project = ProjectSaveService.Instance.Project;
             var projectPath = ProjectSaveService.Instance.ProjectFilePath;
-            var report = await FirmwareSymbolService.UpdateAsync(settings, projectPath,
-                stillCurrent: () => ReferenceEquals(settings, ProjectSaveService.Instance.Settings) &&
+            var report = await FirmwareSymbolService.UpdateAsync(project, projectPath,
+                stillCurrent: () => ReferenceEquals(project, ProjectSaveService.Instance.Project) &&
                     projectPath == ProjectSaveService.Instance.ProjectFilePath);
             return report;
         }
@@ -51,9 +51,9 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
         IsBusy = true;
         try
         {
-            var settings = ProjectSaveService.Instance.Settings;
+            var project = ProjectSaveService.Instance.Project;
             var projectPath = ProjectSaveService.Instance.ProjectFilePath;
-            var paths = settings.DeviceConfig.SymbolFilePaths;
+            var paths = project.General.DeviceConfig.SymbolFilePaths;
             if (previousPath != null && !paths.Items.Contains(previousPath))
                 throw new InvalidOperationException(Strings.OriginalFirmwarePathRemovedSelectIt);
             var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -66,14 +66,14 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
             var image = (await new FirmwareParser().ParseAsync(path)) with { SourcePath = storedPath };
             FirmwareSymbolService.EnsureUsableImage(image);
             FirmwareSymbolService.EnsureLayoutEditable();
-            if (!ReferenceEquals(settings, ProjectSaveService.Instance.Settings) || projectPath != ProjectSaveService.Instance.ProjectFilePath)
+            if (!ReferenceEquals(project, ProjectSaveService.Instance.Project) || projectPath != ProjectSaveService.Instance.ProjectFilePath)
                 throw new OperationCanceledException(Strings.ProjectChangedDuringParsing);
             if (previousPath != null)
-                return FirmwareSymbolService.ReplaceSnapshot(settings, previousPath, image);
+                return FirmwareSymbolService.ReplaceSnapshot(project, previousPath, image);
             else
             {
                 paths.Add(storedPath);
-                return FirmwareSymbolService.ApplySnapshots(settings, [image]);
+                return FirmwareSymbolService.ApplySnapshots(project, [image]);
             }
         }
         finally { IsBusy = false; }

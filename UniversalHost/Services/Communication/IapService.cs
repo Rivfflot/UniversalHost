@@ -30,18 +30,18 @@ public class IapService
     private readonly byte[] _sendBuffer = new byte[MaxBytesPerFrame + 11];
 
     public IapService(IProgress<double> iapProgress, IProgress<string> stage)
-        : this(iapProgress, stage, ProjectSaveService.Instance.Settings)
+        : this(iapProgress, stage, ProjectSaveService.Instance.General)
     {
     }
 
     public IapService(IProgress<double> iapProgress, IProgress<string> stage,
-        ProjectSettings settings)
+        GeneralConfig settings)
         : this(iapProgress, stage, settings, null)
     {
     }
 
     internal IapService(IProgress<double> iapProgress, IProgress<string> stage,
-        ProjectSettings settings, Func<ICommService>? createCommService)
+        GeneralConfig settings, Func<ICommService>? createCommService)
     {
         _progress = iapProgress;
         _stage = stage;

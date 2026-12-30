@@ -34,7 +34,7 @@ public static class ProjectConversion
             {
                 using (var archive = new ZipArchive(original, ZipArchiveMode.Read, leaveOpen: true))
                 {
-                    var metadata = await ProjectJson.ReadAsync(archive, "metadata.json", token);
+                    var metadata = await ProjectJson.ReadAsync(archive, ProjectEntryNames.Metadata, token);
                     originalVersion = metadata.Deserialize<ProjectMetadata>()?.FormatVersion
                         ?? throw new InvalidDataException(Strings.EmptyProjectMetadata);
                 }
@@ -48,7 +48,7 @@ public static class ProjectConversion
                 temporary.Position = 0;
                 using (var archive = new ZipArchive(temporary, ZipArchiveMode.Update, leaveOpen: true))
                 {
-                    var metadata = await ProjectJson.ReadAsync(archive, "metadata.json", token);
+                    var metadata = await ProjectJson.ReadAsync(archive, ProjectEntryNames.Metadata, token);
                     foreach (var step in steps)
                     {
                         token.ThrowIfCancellationRequested();
@@ -56,7 +56,7 @@ public static class ProjectConversion
                         metadata["FormatVersion"] = step.ToVersion;
                     }
                     metadata["AppVersion"] = AppVersion;
-                    await ProjectJson.WriteAsync(archive, "metadata.json", metadata, token);
+                    await ProjectJson.WriteAsync(archive, ProjectEntryNames.Metadata, metadata, token);
                 }
                 await temporary.FlushAsync(token);
                 temporary.Flush(flushToDisk: true);

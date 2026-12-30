@@ -13,7 +13,7 @@ public sealed record PreparedCalibration(CalibrateSymbolRuntime Runtime, uint Ad
 /// <summary>Pure preflight: no transport calls and no changes to pending values.</summary>
 public static class CalibrationPreflight
 {
-    internal static string? Prepare(DeviceConfig device, CalibrationDownloadRequest request,
+    internal static string? Prepare(FirmwareConfig firmware, CalibrationDownloadRequest request,
         int granularityBytes, bool littleEndian, out IReadOnlyList<PreparedCalibration> batch)
     {
         batch = [];
@@ -30,7 +30,7 @@ public static class CalibrationPreflight
             if (!runtime.TryEncodeValue(text, out var bytes, out var error))
                 return request.Symbols.Count == 1 ? error : $"{symbol.Name}: {error}";
 
-            SymbolAccessValidator.ValidateAccess(device, runtime, granularityBytes, littleEndian);
+            SymbolAccessValidator.ValidateAccess(firmware, runtime, granularityBytes, littleEndian);
             bool hasChanged = !runtime.MatchesDeviceValue(bytes);
             if (bytes.Length < granularityBytes) Array.Resize(ref bytes, granularityBytes);
             ulong start = runtime.Symbol.ActualAddress;

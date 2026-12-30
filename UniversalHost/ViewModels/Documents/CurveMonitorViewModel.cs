@@ -175,7 +175,7 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
 
     internal void CaptureXAxisRange(ushort channelId, int capacity, double min, double max)
     {
-        var channel = MonitoringConfiguration.Current.Channels.Lookup(channelId);
+        var channel = MonitoringConfiguration.Current.ChannelCache.Lookup(channelId);
         var full = CurveMonitorLayout.FullXAxisRange(capacity);
         if (channel.HasValue && channel.Value.Samples == capacity && (min != full.Min || max != full.Max)
             && CurveAxisRange.Create(min, max) is { } range)
@@ -274,7 +274,7 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
         CurvesLayout.RestoreRuntimes(SymbolRuntimeService.MonitorSymbolRuntimesSource);
 
         // 隐藏的窗口没有绘图对象，也要同步丢弃已失效的横轴范围。
-        MonitoringConfiguration.Current.Channels.Connect()
+        MonitoringConfiguration.Current.ChannelCache.Connect()
             .AutoRefresh(channel => channel.Samples)
             .WhereReasonsAre(ChangeReason.Refresh, ChangeReason.Remove)
             .Subscribe(changes =>

@@ -7,7 +7,7 @@ namespace UniversalHost.Services;
 
 public static class SymbolAccessValidator
 {
-    public static void ValidateAccess<TSymbol>(DeviceConfig device, SymbolRuntime<TSymbol> runtime,
+    public static void ValidateAccess<TSymbol>(FirmwareConfig firmware, SymbolRuntime<TSymbol> runtime,
         int granularityBytes, bool littleEndian) where TSymbol : UserSymbolInfo
     {
         var s = runtime.Symbol;
@@ -18,7 +18,7 @@ public static class SymbolAccessValidator
         {
             if (s.Definition == null || s.Access == null)
                 throw new InvalidOperationException(Strings.MissingResolvedAutomaticVariable(s.Name));
-            var image = FirmwareSymbolService.FindImage(device, s) ?? throw new InvalidOperationException(Strings.MissingSavedTypeSnapshot(s.Name));
+            var image = FirmwareSymbolService.FindImage(firmware, s) ?? throw new InvalidOperationException(Strings.MissingSavedTypeSnapshot(s.Name));
             var (root, ambiguous) = FirmwareSymbolService.MatchRoot(image, s);
             if (ambiguous) throw new InvalidOperationException(Strings.AmbiguousRootSymbol(s.Name));
             if (root == null || root != s.Definition) throw new InvalidOperationException(Strings.RootIdentityExpired(s.Name));
@@ -41,7 +41,7 @@ public static class SymbolAccessValidator
         ulong units = (ulong)Math.Max(1, (runtime.ValueSizeInBytes + granularityBytes - 1) / granularityBytes);
         if (s.Mode == AccessMode.Manual && s.InputKind == SymbolInputKind.ArrayIndex)
         {
-            var image = FirmwareSymbolService.FindImage(device, s);
+            var image = FirmwareSymbolService.FindImage(firmware, s);
             var element = image != null && s.Definition != null && image.Symbols.Contains(s.Definition)
                 ? AccessPathResolver.ResolveObject(image, s.Definition, s.MemberPath) : null;
             if (element?.Status != AccessStatus.Verified || element.Address != address || units > element.SizeUnits ||

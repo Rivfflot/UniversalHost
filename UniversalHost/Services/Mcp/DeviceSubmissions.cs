@@ -15,10 +15,10 @@ namespace UniversalHost.Services.Mcp;
 
 internal sealed partial class DesktopOperations
 {
-    private sealed record Target(ProjectSettings Project, string Path, object Symbols, long Connection, string Communication)
+    private sealed record Target(GeneralConfig Project, string Path, object Symbols, long Connection, string Communication)
     {
         public static Target Capture() => new(Settings, ProjectSaveService.Instance.ProjectFilePath,
-            Settings.DeviceConfig.FirmwareSnapshots, CommunicationSessionCoordinator.ConnectionGeneration,
+            CurrentProject.Firmware.FirmwareSnapshots, CommunicationSessionCoordinator.ConnectionGeneration,
             JsonSerializer.Serialize(new { Settings.DeviceConfig.Mode, Settings.DeviceConfig.DeviceID,
                 Settings.SerialConfig, Settings.UdpConfig }));
 
@@ -49,7 +49,7 @@ internal sealed partial class DesktopOperations
         if (values.Count == 0) throw new ArgumentException("Provide at least one calibration variable.");
         var client = RequireConnection();
         var runtimes = values.Keys.Select(id => SymbolRuntimeService.CalibrateSymbolRuntimesSource.KeyValues[id]).ToArray();
-        var error = CalibrationPreflight.Prepare(Settings.DeviceConfig, new(runtimes, OperationSource.Mcp, values),
+        var error = CalibrationPreflight.Prepare(CurrentProject.Firmware, new(runtimes, OperationSource.Mcp, values),
             client.CalculateByteLen(1), client.DeviceStatus.ConnectRes.IsLittleEndian, out var batch);
         if (error != null) throw new ArgumentException(error);
         var preview = Remember(_calibration, new CalibrationPreview(Target.Capture(), values,
@@ -99,7 +99,7 @@ internal sealed partial class DesktopOperations
         if (!Settings.McpPermissions.EditLimits) throw new InvalidOperationException("Permission required to edit calibration limits.");
         if (!double.IsFinite(min) || !double.IsFinite(max) || min > max)
             throw new ArgumentException("Limits must be finite with minimum less than or equal to maximum.");
-        var s = Settings.CalibrateConfig.CalibratedSymbols.KeyValues[id];
+        var s = CurrentProject.Calibration.CalibratedSymbols.KeyValues[id];
         s.MinValue = min;
         s.MaxValue = max;
     }

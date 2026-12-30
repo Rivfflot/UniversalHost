@@ -150,8 +150,8 @@ internal sealed class Version1To2Migration : IProjectMigration
     private static async Task RemoveContextReferencesAsync(ZipArchive archive, HashSet<Guid> monitorIds,
         HashSet<Guid> calibrateIds, CancellationToken token)
     {
-        if ((monitorIds.Count == 0 && calibrateIds.Count == 0) || archive.GetEntry("context.json") == null) return;
-        var context = await ProjectJson.ReadAsync(archive, "context.json", token);
+        if ((monitorIds.Count == 0 && calibrateIds.Count == 0) || archive.GetEntry(ProjectEntryNames.Context) == null) return;
+        var context = await ProjectJson.ReadAsync(archive, ProjectEntryNames.Context, token);
         bool changed = false;
         foreach (var (mapName, listName, objectItems, removedIds) in new[]
         {
@@ -185,6 +185,6 @@ internal sealed class Version1To2Migration : IProjectMigration
                 }
             }
         }
-        if (changed) await ProjectJson.WriteAsync(archive, "context.json", context, token);
+        if (changed) await ProjectJson.WriteAsync(archive, ProjectEntryNames.Context, context, token);
     }
 }

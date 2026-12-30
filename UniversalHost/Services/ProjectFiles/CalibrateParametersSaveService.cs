@@ -114,7 +114,7 @@ public static class CalibrateParametersSaveService
 
     public static async Task<CalibrateParametersLoadResult> LoadAsync(string path)
     {
-        var project = ProjectSaveService.Instance.Settings;
+        var project = ProjectSaveService.Instance.General;
         var parameters = await Task.Run(() => ReadParametersAsync(path));
         return ApplyParameters(parameters, project);
     }
@@ -146,9 +146,9 @@ public static class CalibrateParametersSaveService
         return null;
     }
 
-    private static CalibrateParametersLoadResult ApplyParameters(CalibrateParameter[] parameters, ProjectSettings project)
+    private static CalibrateParametersLoadResult ApplyParameters(CalibrateParameter[] parameters, GeneralConfig project)
     {
-        if (project != ProjectSaveService.Instance.Settings) throw new OperationCanceledException(Strings.ProjectChangedWhileReadingParameters);
+        if (project != ProjectSaveService.Instance.General) throw new OperationCanceledException(Strings.ProjectChangedWhileReadingParameters);
         var runtimes = SymbolRuntimeService.CalibrateSymbolRuntimesSource.Items.ToArray();
         var lookup = runtimes.ToLookup(runtime => CreateParameter(runtime).Key);
         int loaded = 0, skipped = 0;
