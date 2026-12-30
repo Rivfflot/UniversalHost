@@ -582,7 +582,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     }
 
     [ReactiveCommand(CanExecute = nameof(_canEditFirmwareSymbols))]
-    public Task ReloadSymbolFileAsync() => ImportCoordinator.ReloadAsync(_symbolRows);
+    private Task ReloadSymbolFileAsync() => ImportCoordinator.ReloadAsync(_symbolRows);
 
     [ReactiveCommand(CanExecute = nameof(_canEditFirmwareSymbols))]
     private async Task SelectSymbolFileAsync(Window window)
@@ -640,7 +640,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private void ClearSymbols()
     {
         if (!CanChangeLayout()) return;
-        var count = ProjectSaveService.Instance.Project.Firmware.FirmwareSnapshots.Sum(image => image.Symbols.Count(s => s.Address <= uint.MaxValue));
+        var count = _symbolRows.Count;
         FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Project);
         NotificationService.Show(Strings.SymbolsCleared, Strings.RemovedSymbols(count), NotificationType.Success);
     }

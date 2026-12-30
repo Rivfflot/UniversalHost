@@ -72,8 +72,10 @@ public static class FirmwareSymbolService
     public static void RemoveSnapshot(ProjectData project, string? source = null)
     {
         EnsureLayoutEditable();
-        project.Firmware.FirmwareSnapshots = project.Firmware.FirmwareSnapshots
-            .Where(f => source != null && f.SourcePath != source).ToArray();
+        var images = project.Firmware.FirmwareSnapshots;
+        var remaining = source == null ? Array.Empty<FirmwareImage>() : images.Where(f => f.SourcePath != source).ToArray();
+        if (remaining.Length != images.Length)
+            project.Firmware.FirmwareSnapshots = remaining;
     }
 
     public static async Task<FirmwareUpdateReport> UpdateAsync(ProjectData project, string projectPath,
@@ -158,17 +160,25 @@ public static class FirmwareSymbolService
         List<FirmwareFileUpdate> updatedFiles = [];
         List<RemovedAccess> removed = [];
         List<string> diagnostics = [];
+        if (snapshots.Count == 0) return new(updatedFiles, removed, diagnostics, []);
         project.Monitoring.Edit(() =>
         {
-            UserSymbolInfo[] all = [.. project.Monitoring.MonitoredSymbols, .. project.Calibration.CalibratedSymbols.Items];
+            // 变量属性变化时编辑器会读取快照，先一次性发布整批固件。
+            var images = project.Firmware.FirmwareSnapshots.ToList();
             foreach (var image in snapshots)
             {
-                var source = previousPath ?? image.SourcePath;
-                var items = all.Where(item => item.SourceKey == source).ToArray();
+                images.RemoveAll(f => f.SourcePath == (previousPath ?? image.SourcePath));
+                images.Add(image);
+            }
+            project.Firmware.FirmwareSnapshots = images.ToArray();
+
+            var bySource = project.Monitoring.MonitoredSymbols.Concat<UserSymbolInfo>(project.Calibration.CalibratedSymbols.Items)
+                .ToLookup(item => item.SourceKey);
+            foreach (var image in snapshots)
+            {
+                var items = bySource[previousPath ?? image.SourcePath];
                 int removedBefore = removed.Count;
                 diagnostics.AddRange(image.Diagnostics.Select(d => $"{image.SourcePath}: {d}"));
-                project.Firmware.FirmwareSnapshots = project.Firmware.FirmwareSnapshots
-                    .Where(f => f.SourcePath != source).Append(image).ToArray();
                 foreach (var item in items)
                 {
                     var (root, ambiguous) = MatchRoot(image, item);
@@ -213,7 +223,7 @@ public static class FirmwareSymbolService
                 }
                 int removedCount = removed.Count - removedBefore;
                 updatedFiles.Add(new(image.SourcePath, image.Symbols.Length,
-                    items.Length - removedCount, removedCount));
+                    items.Count() - removedCount, removedCount));
             }
             foreach (var item in removed)
             {

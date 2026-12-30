@@ -36,10 +36,9 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
         {
             var project = ProjectSaveService.Instance.Project;
             var projectPath = ProjectSaveService.Instance.ProjectFilePath;
-            var report = await FirmwareSymbolService.UpdateAsync(project, projectPath,
+            return await FirmwareSymbolService.UpdateAsync(project, projectPath,
                 stillCurrent: () => ReferenceEquals(project, ProjectSaveService.Instance.Project) &&
                     projectPath == ProjectSaveService.Instance.ProjectFilePath);
-            return report;
         }
         finally { IsBusy = false; }
     }

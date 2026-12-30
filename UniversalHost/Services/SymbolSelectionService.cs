@@ -66,15 +66,14 @@ public static partial class SymbolSelectionService
             HashSet<string> visiting = [];
             foreach (var root in image.Symbols)
             {
-                if (root.Address > uint.MaxValue) continue;
                 image.Types.TryGetValue(root.TypeId, out var type);
-                Visit("", type, 0, true);
+                Visit("", type, root.Address, true);
                 if (rows.Count == limit) break;
 
-                void Visit(string path, TypeLayout? current, ulong? offset, bool canAdd)
+                void Visit(string path, TypeLayout? current, ulong? address, bool canAdd)
                 {
                     var dimensions = current?.Kind == LayoutKind.Array ? ArrayDimensions(image, current) : [];
-                    AddRow(path, current, offset, canAdd, dimensions);
+                    AddRow(path, current, address, canAdd, dimensions);
                     if (rows.Count == limit) return;
                     if (current?.Kind is not (LayoutKind.Array or LayoutKind.Structure or LayoutKind.Union) || visiting.Count >= 64 || !visiting.Add(current.Id)) return;
                     try
@@ -83,16 +82,17 @@ public static partial class SymbolSelectionService
                         {
                             var element = ElementType(image, current);
                             if (dimensions.All(d => d.Count is > 0) && element?.Kind is LayoutKind.Structure or LayoutKind.Union)
-                                Members(AccessPathResolver.GetDefaultElementPath(image, current, path), element, offset);
+                                Members(AccessPathResolver.GetDefaultElementPath(image, current, path), element, address);
                         }
-                        else if (current.Kind is LayoutKind.Structure or LayoutKind.Union) Members(path, current, offset);
+                        else if (current.Kind is LayoutKind.Structure or LayoutKind.Union) Members(path, current, address);
                     }
                     finally { visiting.Remove(current.Id); }
                 }
 
-                void AddRow(string path, TypeLayout? current, ulong? offset, bool canAdd, IReadOnlyList<ArrayDimension> dimensions)
+                void AddRow(string path, TypeLayout? current, ulong? address, bool canAdd, IReadOnlyList<ArrayDimension> dimensions)
                 {
-                    string lengths = dimensions.Count == 0 ? string.Empty : string.Concat(dimensions.Select(d => $"[{d.Count?.ToString(CultureInfo.InvariantCulture) ?? "?"}]"));
+                    string lengths = dimensions.Count == 0 ? string.Empty
+                        : string.Concat(dimensions.Select(d => $"[{d.Count?.ToString(CultureInfo.InvariantCulture) ?? "?"}]"));
                     string name = root.Name + path + lengths;
                     if (!matchFile && !name.Contains(query!, StringComparison.OrdinalIgnoreCase)) return;
                     if (skip > 0)
@@ -100,22 +100,20 @@ public static partial class SymbolSelectionService
                         skip--;
                         return;
                     }
-                    ulong? address = offset.HasValue && offset <= uint.MaxValue - root.Address ? root.Address + offset : null;
                     string code = TypeCode(image, current);
                     rows.Add(new(image, root, fileName, path, name, DisplayType(code), address,
-                        current?.SizeUnits ?? (path.Length == 0 ? Math.Min(root.SizeUnits, uint.MaxValue) : null), canAdd && offset.HasValue &&
-                        (dimensions.Count == 0 || !dimensions.Any(d => d.Count == 0))) { TypeCode = code });
+                        current?.SizeUnits ?? (path.Length == 0 ? root.SizeUnits : null), canAdd && address <= uint.MaxValue &&
+                        !dimensions.Any(d => d.Count == 0)) { TypeCode = code });
                 }
 
-                void Members(string path, TypeLayout parent, ulong? offset)
+                void Members(string path, TypeLayout parent, ulong? address)
                 {
                     foreach (var member in parent.Members)
                     {
                         if (member.Name.Length == 0) continue;
                         image.Types.TryGetValue(member.TypeId, out var child);
-                        ulong? memberOffset = offset.HasValue && member.OffsetUnits.HasValue && member.OffsetUnits <= ulong.MaxValue - offset
-                            ? offset + member.OffsetUnits : null;
-                        Visit(path + "." + member.Name, child, memberOffset, !member.BitField);
+                        ulong? memberAddress = member.OffsetUnits <= ulong.MaxValue - address ? address + member.OffsetUnits : null;
+                        Visit(path + "." + member.Name, child, memberAddress, !member.BitField);
                         if (rows.Count == limit) break;
                     }
                 }
@@ -182,6 +180,7 @@ public static partial class SymbolSelectionService
         where TSymbol : UserSymbolInfo, new()
     {
         // 只创建独立访问项，不修改已有变量或设备采集布局；调用方负责列表修改限制。
+        if (row.Address > uint.MaxValue) throw new InvalidOperationException(Strings.XcpAddressOutOfRange);
         if (!row.CanAdd) throw new InvalidOperationException(Strings.UnsupportedMember);
         var image = row.Image;
         var definition = row.Root;
