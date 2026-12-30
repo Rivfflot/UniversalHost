@@ -69,7 +69,7 @@ public sealed partial class DesktopAccess : ReactiveObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Audit(OperationSource.Ui, "mcp_cleanup", "failed").Warning("清理 MCP 实例记录失败：{Reason}", ex.Message);
+            Audit(OperationSource.Ui, "mcp_cleanup", "failed").Warning(Strings.LogMcpCleanupFailed, ex.Message);
         }
     }
 
@@ -80,7 +80,7 @@ public sealed partial class DesktopAccess : ReactiveObject
         Apply(LocalUserFiles.Settings.McpEnabled);
         try { await LocalUserFiles.SaveSettingsAsync(); }
         catch (Exception ex) { Status += Strings.CannotSaveSettings(ex.Message); }
-        Audit(OperationSource.Ui, "mcp_enable", Status).Information("MCP 接入设置变更 {Enabled}", LocalUserFiles.Settings.McpEnabled);
+        Audit(OperationSource.Ui, "mcp_enable", Status).Information(Strings.LogMcpAccessChanged, LocalUserFiles.Settings.McpEnabled);
     }
 
     internal void Shutdown()
@@ -146,7 +146,7 @@ public sealed partial class DesktopAccess : ReactiveObject
     private void Failed(Exception ex)
     {
         SetState(McpAccessState.Failed, Strings.ListenerFailed + ex.Message);
-        Audit(OperationSource.Ui, "mcp_listen", "failed").Error("监听失败 {Reason}", ex.Message);
+        Audit(OperationSource.Ui, "mcp_listen", "failed").Error(Strings.LogMcpListenFailed, ex.Message);
     }
 
     private async Task ListenAsync(NamedPipeServerStream pending, Listener generation)
@@ -209,7 +209,7 @@ public sealed partial class DesktopAccess : ReactiveObject
                 joined = true;
                 _sessions.Add(id);
                 SetState(McpAccessState.Connected, Strings.Connected);
-                Audit(OperationSource.Mcp, "session_connect", "ok").Information("客户端接入 {SessionId}", id);
+                Audit(OperationSource.Mcp, "session_connect", "ok").Information(Strings.LogMcpConnected, id);
             });
             var next = DesktopPipe.ReadAsync(pipe, session.Token);
             while (true)
@@ -229,7 +229,7 @@ public sealed partial class DesktopAccess : ReactiveObject
         catch (Exception ex)
         {
             reason = ex.Message;
-            Audit(OperationSource.Mcp, "session", "failed").Warning("接入异常 {Reason}", reason);
+            Audit(OperationSource.Mcp, "session", "failed").Warning(Strings.LogMcpSessionFailed, reason);
         }
         finally
         {
@@ -263,7 +263,7 @@ public sealed partial class DesktopAccess : ReactiveObject
     }
 
     private static void LogDisconnect(Guid id, string reason) =>
-        Audit(OperationSource.Mcp, "session_disconnect", "ok").Information("客户端断开 {SessionId} {Reason}", id, reason);
+        Audit(OperationSource.Mcp, "session_disconnect", "ok").Information(Strings.LogMcpDisconnected, id, reason);
 
     internal static Serilog.ILogger Audit(OperationSource source, string operation, string outcome) =>
         new OperationContext(source, operation).Result(outcome);

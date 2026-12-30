@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using UniversalHost.Models;
+using UniversalHost.Localization;
 
 namespace UniversalHost.ProjectConverter.Migrations;
 
@@ -16,23 +17,23 @@ internal sealed class Version2To3Migration : IProjectMigration
         if (!settings.ContainsKey("MonitorConfig"))
             settings["MonitorConfig"] = new JsonObject();
         if (settings["MonitorConfig"] is not JsonObject monitor)
-            throw new InvalidDataException("工程缺少有效的 MonitorConfig。");
+            throw new InvalidDataException(Strings.MissingMonitorConfig);
 
         int samples = ProjectMetadata.DefaultMonitorSamples;
         if (monitor.TryGetPropertyValue("MaxSaveLen", out var length) &&
             (length is not JsonValue value || !value.TryGetValue(out samples) ||
              samples is < 1 or > ProjectMetadata.MaximumMonitorSamples))
-            throw new InvalidDataException($"通道 0 的历史长度 {length?.ToJsonString() ?? "null"} 无效，应为 1 至 {ProjectMetadata.MaximumMonitorSamples}。");
+            throw new InvalidDataException(Strings.InvalidChannelZeroHistory(length?.ToJsonString() ?? "null", ProjectMetadata.MaximumMonitorSamples));
 
         if (!monitor.ContainsKey("MonitoredSymbols"))
             monitor["MonitoredSymbols"] = new JsonArray();
         if (monitor["MonitoredSymbols"] is not JsonArray variables)
-            throw new InvalidDataException("工程缺少有效的 MonitoredSymbols。");
+            throw new InvalidDataException(Strings.MissingMonitoredSymbols);
         foreach (var variable in variables)
         {
             token.ThrowIfCancellationRequested();
             if (variable is not JsonObject entry)
-                throw new InvalidDataException("监控变量配置无效。");
+                throw new InvalidDataException(Strings.InvalidMonitorVariable);
             entry["ChannelId"] = 0;
         }
 

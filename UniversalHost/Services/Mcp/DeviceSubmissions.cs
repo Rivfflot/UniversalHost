@@ -42,7 +42,7 @@ internal sealed partial class DesktopOperations
     }
 
     private static XcpClient RequireConnection(OperationSource source = OperationSource.Mcp) => State.IsConnected && XcpService.Client is { } client
-        ? client : throw new InvalidOperationException(source == OperationSource.Mcp ? "Device disconnected. Call device_connect first." : "未连接设备");
+        ? client : throw new InvalidOperationException(source == OperationSource.Mcp ? "Device disconnected. Call device_connect first." : Strings.NoDeviceConnection);
 
     private object PreviewCalibration(Dictionary<Guid, string> values)
     {

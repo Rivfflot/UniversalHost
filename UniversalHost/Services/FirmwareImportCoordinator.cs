@@ -83,7 +83,7 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
     {
         var log = LogService.ForModule(LogModule.Symbols);
         foreach (var file in report.UpdatedFiles)
-            log.Information("符号表更新完成，文件 {Path}，解析 {ParsedCount} 个根符号，更新 {UpdatedCount} 项变量，删除 {RemovedCount} 项变量",
+            log.Information(Strings.LogSymbolsUpdated,
                 file.SourcePath, file.ParsedSymbolCount, file.UpdatedCount, file.RemovedCount);
         if (report.UpdatedFiles.Count > 0)
             NotificationService.Show(Strings.SymbolsUpdated,
@@ -92,20 +92,20 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
         if (report.Removed.Count > 0)
         {
             foreach (var item in report.Removed)
-                log.Warning("符号表更新删除变量 {Variable}，文件 {Path}，原因 {Reason}", item.Path, item.SourcePath, item.Reason);
+                log.Warning(Strings.LogSymbolRemoved, item.Path, item.SourcePath, item.Reason);
             var message = string.Join(Environment.NewLine, report.Removed.Select(r => $"{r.SourcePath} · {r.Path}：{r.Reason}"));
             NotificationService.Show(Strings.RemovedInvalidEntries(report.Removed.Count), message, NotificationType.Warning);
         }
         if (report.Diagnostics.Count > 0)
         {
             var message = string.Join(Environment.NewLine, report.Diagnostics);
-            log.Warning("固件解析诊断: {Diagnostics}", message);
+            log.Warning(Strings.LogFirmwareDiagnostics, message);
             NotificationService.Show(Strings.FirmwareDiagnostics, message, NotificationType.Warning);
         }
         if (report.Failures.Count > 0)
         {
             foreach (var failure in report.Failures)
-                log.Error(failure.Error, "固件解析失败，已跳过 {Path}", failure.Path);
+                log.Error(failure.Error, Strings.LogFirmwareSkipped, failure.Path);
             var message = string.Join(Environment.NewLine, report.Failures.Select(f => $"{f.Path}：{f.Error.Message}"));
             NotificationService.Show(Strings.FirmwareParsingFailedFileSkipped, message, NotificationType.Error);
         }

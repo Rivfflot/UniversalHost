@@ -95,13 +95,13 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                 else
                 {
                     await ProjectSaveService.SaveProjectAsync(ProjectSaveService.Instance.ProjectFilePath, Layout);
-                    OperationContext.Ui("project_save", "ok", LogModule.Project).Information("已保存工程 {ProjectPath}", ProjectSaveService.Instance.ProjectFilePath);
+                    OperationContext.Ui("project_save", "ok", LogModule.Project).Information(Strings.LogProjectSaved, ProjectSaveService.Instance.ProjectFilePath);
                     NotificationService.Show(Strings.Saved, Strings.SavedTo(ProjectSaveService.Instance.ProjectFilePath), NotificationType.Success);
                 }
             }
             catch (Exception ex)
             {
-                OperationContext.Ui("project_save", "failed", LogModule.Project).Warning("保存失败 {Reason}", ex.Message);
+                OperationContext.Ui("project_save", "failed", LogModule.Project).Warning(Strings.LogSaveFailed, ex.Message);
                 NotificationService.Show(Strings.SaveError, $"{ex.Message}", NotificationType.Error);
             }
         }), _canUseProjectCommands);
@@ -186,13 +186,13 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             if (result != null)
             {
                 await CreateProjectAsync(result.Path.LocalPath);
-                OperationContext.Ui("project_new", "ok", LogModule.Project).Information("新建工程成功，路径: {ProjectPath}", result.Path.LocalPath);
+                OperationContext.Ui("project_new", "ok", LogModule.Project).Information(Strings.LogProjectCreated, result.Path.LocalPath);
                 NotificationService.Show(Strings.ProjectCreated, Strings.Path(result.Path.AbsolutePath), NotificationType.Success);
             }
         }
         catch (Exception ex)
         {
-            OperationContext.Ui("project_new", "failed", LogModule.Project).Error(ex, "新建错误，{Reason}", ex.Message);
+            OperationContext.Ui("project_new", "failed", LogModule.Project).Error(ex, Strings.LogCreateFailed, ex.Message);
             NotificationService.Show(Strings.CannotCreateProject, ex.Message, NotificationType.Error);
         }
     }
@@ -220,11 +220,11 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         try
         {
             await LoadProjectAsync(projectPath);
-            OperationContext.Ui("project_open", "ok", LogModule.Project).Information("已加载文件 {ProjectPath}", projectPath);
+            OperationContext.Ui("project_open", "ok", LogModule.Project).Information(Strings.LogProjectLoaded, projectPath);
         }
         catch (Exception ex)
         {
-            OperationContext.Ui("project_open", "failed", LogModule.Project).Error(ex, "读取错误，{Reason}", ex.Message);
+            OperationContext.Ui("project_open", "failed", LogModule.Project).Error(ex, Strings.LogReadFailed, ex.Message);
             NotificationService.Show(Strings.ReadError, ex.Message, NotificationType.Error);
         }
     }
@@ -315,7 +315,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             {
                 await ProjectSaveService.SaveProjectAsync(result.Path.LocalPath, Layout);
 
-                OperationContext.Ui("project_save_as", "ok", LogModule.Project).Information("成功另存为至 {ProjectPath}", result.Path.LocalPath);
+                OperationContext.Ui("project_save_as", "ok", LogModule.Project).Information(Strings.LogProjectSavedAs, result.Path.LocalPath);
                 NotificationService.Show(Strings.ProjectSavedAs, Strings.Path(result.Path.AbsolutePath), NotificationType.Success);
             }
             else
@@ -325,7 +325,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            OperationContext.Ui("project_save_as", "failed", LogModule.Project).Error(ex, "另存为错误, {Reason}", ex.Message);
+            OperationContext.Ui("project_save_as", "failed", LogModule.Project).Error(ex, Strings.LogSaveAsFailed, ex.Message);
             NotificationService.Show(Strings.SaveAsFailed, ex.Message, NotificationType.Error);
         }
     }
@@ -337,17 +337,17 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         try
         {
             await DesktopOperations.ConnectDeviceAsync();
-            OperationContext.Ui("device_connect", "ok", LogModule.Xcp).Information("设备连接成功");
+            OperationContext.Ui("device_connect", "ok", LogModule.Xcp).Information(Strings.LogConnected);
             NotificationService.Show(Strings.DeviceConnected, "", NotificationType.Success);
         }
         catch (Exception ex) when (ex is TimeoutException || ex is TaskCanceledException)
         {
-            OperationContext.Ui("device_connect", "failed", LogModule.Xcp).Error(ex, "设备连接超时");
+            OperationContext.Ui("device_connect", "failed", LogModule.Xcp).Error(ex, Strings.LogConnectionTimeout);
             NotificationService.Show(Strings.ConnectionError, Strings.ConnectionTimedOut, NotificationType.Error);
         }
         catch (Exception ex)
         {
-            OperationContext.Ui("device_connect", "failed", LogModule.Xcp).Error(ex, "设备连接错误，{Reason}", ex.Message);
+            OperationContext.Ui("device_connect", "failed", LogModule.Xcp).Error(ex, Strings.LogConnectFailed, ex.Message);
             NotificationService.Show(Strings.ConnectionError, ex.Message, NotificationType.Error);
         }
     }
@@ -362,11 +362,11 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         {
             await XcpService.DisconnectAsync();
             NotificationService.Show(Strings.DisconnectedFromDevice, "", NotificationType.Success);
-            OperationContext.Ui("device_disconnect", "ok", LogModule.Xcp).Information("设备已断开");
+            OperationContext.Ui("device_disconnect", "ok", LogModule.Xcp).Information(Strings.LogDisconnected);
         }
         catch (Exception ex)
         {
-            OperationContext.Ui("device_disconnect", "failed", LogModule.Xcp).Error(ex, "设备断开连接错误，{Reason}", ex.Message);
+            OperationContext.Ui("device_disconnect", "failed", LogModule.Xcp).Error(ex, Strings.LogDisconnectFailed, ex.Message);
             NotificationService.Show(Strings.DisconnectedNotice, ex.Message, NotificationType.Error);
         }
     }
@@ -401,7 +401,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                 DataSaveService.ExportOutcome.Partial => Strings.SomeChannelsCouldNotBeSaved,
                 _ => Strings.SaveFailed
             }, message, result.Outcome == DataSaveService.ExportOutcome.Success ? NotificationType.Success : NotificationType.Warning);
-            OperationContext.Ui("monitor_export", result.Status, LogModule.Monitoring).Information("监控数据导出 {Result}", message);
+            OperationContext.Ui("monitor_export", result.Status, LogModule.Monitoring).Information(Strings.LogMonitorExport, message);
         }
         catch (Exception ex)
         {
@@ -464,7 +464,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            LogService.ForModule(LogModule.Application).Error(ex, "打开{Title}文档失败", topic);
+            LogService.ForModule(LogModule.Application).Error(ex, Strings.LogDocumentOpenFailed, topic);
             NotificationService.Show(Strings.CannotOpen(topic == DocumentationTopic.Shortcuts ? Strings.Shortcuts : Strings.UserGuide), ex.Message, NotificationType.Error);
         }
     }
@@ -575,7 +575,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         {
             string path = await CalibrateParametersSaveService.SaveAsync();
             NotificationService.Show(Strings.ParametersSaved, path, NotificationType.Success);
-            OperationContext.Ui("calibration_export", "ok", LogModule.Calibration).Information("参数已保存, {Path}", path);
+            OperationContext.Ui("calibration_export", "ok", LogModule.Calibration).Information(Strings.LogParametersSaved, path);
         }
         catch (Exception ex)
         {
@@ -609,9 +609,9 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                 NotificationService.Show(Strings.ParameterLoadResults, summary,
                     result.SkippedCount > 0 ? NotificationType.Warning : NotificationType.Success);
                 var logger = OperationContext.Ui("calibration_import", result.SkippedCount == 0 ? "ok" : "partial", LogModule.Calibration);
-                logger.Information("标定参数读取, {Path}, 已填入 {LoadedCount} 个变量, 跳过 {SkippedCount} 项参数",
+                logger.Information(Strings.LogParametersRead,
                     path, result.LoadedCount, result.SkippedCount);
-                foreach (var message in result.Messages) logger.Warning("标定参数跳过: {Reason}", message);
+                foreach (var message in result.Messages) logger.Warning(Strings.LogParameterSkipped, message);
             }
             catch (Exception ex)
             {

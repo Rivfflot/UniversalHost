@@ -85,12 +85,12 @@ public partial class UserCommandViewModel : ReactiveObject, IDisposable
         try
         {
             await DesktopOperations.ExecuteUserCommandAsync(command, OperationSource.Ui);
-            OperationContext.Ui("user_command_execute", "ok", LogModule.Xcp).Information("执行用户指令 {CommandId}", command.Id);
+            OperationContext.Ui("user_command_execute", "ok", LogModule.Xcp).Information(Strings.LogCommandExecuted, command.Id);
             NotificationService.Show(Strings.CommandSent, Strings.ExecutedSuccessfully(command.Id, command.Name), NotificationType.Success);
         }
         catch (Exception ex)
         {
-            OperationContext.Ui("user_command_execute", "failed", LogModule.Xcp).Warning("用户指令失败 {Reason}", ex.Message);
+            OperationContext.Ui("user_command_execute", "failed", LogModule.Xcp).Warning(Strings.LogCommandFailed, ex.Message);
             NotificationService.Show(Strings.CommandFailed, ex.Message, NotificationType.Error);
         }
     }

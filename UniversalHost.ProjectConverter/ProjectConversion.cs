@@ -11,7 +11,7 @@ namespace UniversalHost.ProjectConverter;
 public static class ProjectConversion
 {
     private static string AppVersion { get; } = typeof(ProjectConversion).Assembly
-        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "未知";
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? Strings.Unknown;
 
     private static readonly IProjectMigration[] Migrations = [new Version1To2Migration(), new Version2To3Migration(), new Version3To4Migration()];
 
@@ -67,7 +67,7 @@ public static class ProjectConversion
                 FileShare.Read | FileShare.Delete, 65536, true);
             var currentHash = await SHA256.HashDataAsync(checkedOriginal, token);
             if (!originalHash.AsSpan().SequenceEqual(currentHash))
-                throw new IOException("转换期间工程被其他程序修改，请关闭其他程序后重试。");
+                throw new IOException(Strings.ProjectModifiedDuringConversion);
             token.ThrowIfCancellationRequested();
             var extension = Path.GetExtension(path);
             var backupPath = path[..(path.Length - extension.Length)]
@@ -87,13 +87,13 @@ public static class ProjectConversion
         if (version < ProjectMetadata.MinimumFormatVersion)
             throw new InvalidDataException(Strings.InvalidProjectFormatVersion);
         if (version > ProjectMetadata.CurrentFormatVersion)
-            throw new InvalidDataException($"工程格式 {version} 高于转换器支持的格式 {ProjectMetadata.CurrentFormatVersion}，请更新程序。");
+            throw new InvalidDataException(Strings.ConverterFormatTooNew(version, ProjectMetadata.CurrentFormatVersion));
         List<IProjectMigration> steps = [];
         while (version < ProjectMetadata.CurrentFormatVersion)
         {
             var candidates = Migrations.Where(m => m.FromVersion == version).ToArray();
             if (candidates.Length != 1 || candidates[0].ToVersion != version + 1)
-                throw new InvalidDataException($"缺少唯一的工程格式 {version} → {version + 1} 转换步骤。");
+                throw new InvalidDataException(Strings.MissingConversionStep(version, version + 1));
             steps.Add(candidates[0]);
             version = candidates[0].ToVersion;
         }

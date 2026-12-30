@@ -80,7 +80,7 @@ namespace UniversalHost.Services
             _levelSwitch.MinimumLevel = level;
             if (logChange)
             {
-                ForModule(LogModule.Logging).Information("日志等级修改为 {Level}", level);
+                ForModule(LogModule.Logging).Information(Strings.LogLevelChanged, level);
             }
         }
 

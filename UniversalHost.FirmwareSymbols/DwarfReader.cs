@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using UniversalHost.Localization;
 
 namespace UniversalHost.FirmwareSymbols;
 
@@ -84,12 +85,12 @@ internal sealed class DwarfReader(RawImage image, Dictionary<string, ReadOnlyMem
                 uint key = checked((uint)input.Leb());
                 uint form = checked((uint)input.Leb());
                 if (key == 0 && form == 0) break;
-                if (fields.Count >= 4096) throw new InvalidDataException("DWARF 属性过多");
+                if (fields.Count >= 4096) throw new InvalidDataException(Strings.DwarfAttributeLimit);
                 var field = new Field(key, form, form == 0x21 ? input.Leb(true) : 0);
                 fields.Add(field);
                 if (field.Keep) capacity++;
             }
-            if (!table.TryAdd(code, new(tag, children, [.. fields], capacity))) throw new InvalidDataException("重复的缩写代码");
+            if (!table.TryAdd(code, new(tag, children, [.. fields], capacity))) throw new InvalidDataException(Strings.DuplicateAbbreviation);
         }
         _tables.Add(offset, table);
         return table;
@@ -109,13 +110,13 @@ internal sealed class DwarfReader(RawImage image, Dictionary<string, ReadOnlyMem
             int body = input.Position;
             var unit = new BinaryCursor(input.Take(checked((int)length)), image.LittleEndian);
             _version = (int)unit.Read(2);
-            if (_version is < 2 or > 5) throw new InvalidDataException($"DWARF 版本 {_version}");
+            if (_version is < 2 or > 5) throw new InvalidDataException(Strings.DwarfVersion(_version));
             if (!types) _versions.Add(_version);
             int kind = _version == 5 ? unit.Byte() : types ? 2 : 1;
             if (_version == 5) _addressSize = unit.Byte();
             var table = Table(checked((int)unit.Read(_offsetSize)));
             if (_version < 5) _addressSize = unit.Byte();
-            if (_addressSize is not (1 or 2 or 4 or 8)) throw new InvalidDataException("DWARF 地址宽度无效");
+            if (_addressSize is not (1 or 2 or 4 or 8)) throw new InvalidDataException(Strings.InvalidDwarfAddressSize);
             _stringBase = _addressBase = 0;
             _prefix = "info";
             if (kind is 2 or 6)
@@ -125,7 +126,7 @@ internal sealed class DwarfReader(RawImage image, Dictionary<string, ReadOnlyMem
                 image.Signatures[signature] = Id(checked((ulong)_start + unit.Read(_offsetSize)));
             }
             else if (kind is 4 or 5) unit.Take(8);
-            else if (kind is not (1 or 3)) throw new InvalidDataException("未知的 DWARF 单元类型");
+            else if (kind is not (1 or 3)) throw new InvalidDataException(Strings.UnknownDwarfUnit);
             ReadEntries(ref unit, body, table);
         }
     }
@@ -191,7 +192,7 @@ internal sealed class DwarfReader(RawImage image, Dictionary<string, ReadOnlyMem
         while (unit.Remaining > 0)
         {
             checkBudget();
-            if (--_remaining < 0) throw new InvalidDataException("DIE 数量超过限制");
+            if (--_remaining < 0) throw new InvalidDataException(Strings.DieCountExceeded);
             int offset = body + unit.Position;
             ulong code = unit.Leb();
             if (code == 0)
@@ -199,7 +200,7 @@ internal sealed class DwarfReader(RawImage image, Dictionary<string, ReadOnlyMem
                 parents.TryPop(out _);
                 continue;
             }
-            if (!table.TryGetValue(code, out var entry)) throw new InvalidDataException($"未知的缩写代码 {code}");
+            if (!table.TryGetValue(code, out var entry)) throw new InvalidDataException(Strings.UnknownAbbreviation(code));
             RawNode? node = null;
             Deferred? lazy = null;
             // Skip scopes, functions and line information, but still visit their children.
@@ -229,7 +230,7 @@ internal sealed class DwarfReader(RawImage image, Dictionary<string, ReadOnlyMem
                 if (entry.Fields.Length > 64) checkBudget();
             }
             if (!entry.Children) continue;
-            if (parents.Count >= 128) throw new InvalidDataException("DIE 嵌套超过 128 层");
+            if (parents.Count >= 128) throw new InvalidDataException(Strings.DieDepthExceeded);
             parents.Push((node, lazy));
         }
     }
@@ -284,7 +285,7 @@ internal sealed class DwarfReader(RawImage image, Dictionary<string, ReadOnlyMem
             0x19 => 1,
             0x21 => field.Constant,
             0x27 or 0x2b => input.Read(3),
-            _ => throw new InvalidDataException($"不支持的 DWARF form 0x{form:x}")
+            _ => throw new InvalidDataException(Strings.UnsupportedDwarfForm(form))
         };
         if (key == 0x72) _stringBase = checked((int)value);
         if (key == 0x73) _addressBase = checked((int)value);

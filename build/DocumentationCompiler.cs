@@ -247,7 +247,7 @@ namespace UniversalHost.Build
             code.AppendLine("    {");
             for (int index = 0; index < documents.Count; index++)
                 code.Append("        ").Append(Quote(documents[index].Title)).Append(" => Document").Append(index).AppendLine(".Value,");
-            code.AppendLine("        _ => throw new FileNotFoundException(\"找不到编译期文档：\" + title)");
+            code.AppendLine("        _ => throw new FileNotFoundException(Strings.BundledDocumentNotFound(title))");
             code.AppendLine("    };");
 
             for (int index = 0; index < documents.Count; index++)

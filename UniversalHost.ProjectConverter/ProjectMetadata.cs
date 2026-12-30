@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using UniversalHost.Localization;
 
 namespace UniversalHost.Models;
 
@@ -11,5 +12,5 @@ public sealed class ProjectMetadata
 
     [JsonRequired]
     public int FormatVersion { get; init; } = CurrentFormatVersion;
-    public string AppVersion { get; init; } = "未知";
+    public string AppVersion { get; init; } = Strings.Unknown;
 }

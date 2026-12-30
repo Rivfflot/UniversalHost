@@ -27,19 +27,19 @@ public partial class FaultRecordViewModel : ReactiveObject
         {
             var path = await UploadAsync();
             NotificationService.Show(Strings.FaultDataUploaded, Strings.RecordSavedTo(path), NotificationType.Success);
-            OperationContext.Ui("fault_record_upload", "ok", LogModule.FaultRecord).Information("故障录波数据上传成功，保存至 {Path}", path);
+            OperationContext.Ui("fault_record_upload", "ok", LogModule.FaultRecord).Information(Strings.LogFaultRecordUploaded, path);
         }
         catch (FaultRecordNotCompletedException ex)
         {
             UpdateStage(Strings.RecordingIncomplete);
             NotificationService.Show(Strings.FaultDataUploadFailed, ex.Message, NotificationType.Warning);
-            OperationContext.Ui("fault_record_upload", "failed", LogModule.FaultRecord).Warning("故障数据上传失败：{Reason}", ex.Message);
+            OperationContext.Ui("fault_record_upload", "failed", LogModule.FaultRecord).Warning(Strings.LogFaultRecordFailed, ex.Message);
         }
         catch (Exception ex)
         {
             UpdateStage(Strings.UploadFailed);
             NotificationService.Show(Strings.FaultDataUploadFailed, ex.Message, NotificationType.Warning);
-            OperationContext.Ui("fault_record_upload", "failed", LogModule.FaultRecord).Error(ex, "故障数据上传失败：{Reason}", ex.Message);
+            OperationContext.Ui("fault_record_upload", "failed", LogModule.FaultRecord).Error(ex, Strings.LogFaultRecordFailed, ex.Message);
         }
     }
 

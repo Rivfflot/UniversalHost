@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using UniversalHost.Localization;
 
 namespace UniversalHost.FirmwareSymbols;
 
@@ -37,10 +38,10 @@ public static partial class AccessPathResolver
         List<ArrayDimension>? dimensions = null)
     {
         AccessResolution Fail(AccessStatus status, string reason) => new() { Status = status, Reason = reason, Path = path };
-        if (path.Length > 1024) return Fail(AccessStatus.InvalidPath, "路径长度超过限制");
+        if (path.Length > 1024) return Fail(AccessStatus.InvalidPath, Strings.MemberLengthLimit);
         if (root.Status != AccessStatus.Verified) return Fail(root.Status, root.Reason);
-        if (!image.Target.Linked || image.Target.AddressUnitBits is not (8 or 16)) return Fail(AccessStatus.Unverified, "没有确定的目标地址模型");
-        if (!image.Types.TryGetValue(root.TypeId, out var type)) return Fail(AccessStatus.Unverified, "缺少类型定义");
+        if (!image.Target.Linked || image.Target.AddressUnitBits is not (8 or 16)) return Fail(AccessStatus.Unverified, Strings.MissingAddressModel);
+        if (!image.Types.TryGetValue(root.TypeId, out var type)) return Fail(AccessStatus.Unverified, Strings.MissingTypeDefinition);
         try
         {
             ulong offset = 0;
@@ -51,54 +52,54 @@ public static partial class AccessPathResolver
             if (type.SizeUnits.HasValue) bounds.Add((0, type.SizeUnits.Value));
             while (pos < path.Length)
             {
-                if (++segments > 64) return Fail(AccessStatus.InvalidPath, "路径层数超过限制");
+                if (++segments > 64) return Fail(AccessStatus.InvalidPath, Strings.MemberDepthLimit);
                 var match = SegmentPattern().Match(path, pos);
-                if (!match.Success) return Fail(AccessStatus.InvalidPath, "使用 .成员名 和 [下标]，不支持指针解引用");
+                if (!match.Success) return Fail(AccessStatus.InvalidPath, Strings.MemberPathSyntax);
                 pos += match.Length;
                 if (match.Groups[1].Success)
                 {
-                    if (type.Kind is not (LayoutKind.Structure or LayoutKind.Union)) return Fail(AccessStatus.Unsupported, "此层不是结构体或联合体");
+                    if (type.Kind is not (LayoutKind.Structure or LayoutKind.Union)) return Fail(AccessStatus.Unsupported, Strings.ExpectedAggregateType);
                     MemberLayout? member = null;
                     foreach (var candidate in type.Members)
                     {
                         if (!match.Groups[1].ValueSpan.SequenceEqual(candidate.Name)) continue;
-                        if (member != null) return Fail(AccessStatus.Conflict, "成员名称不唯一");
+                        if (member != null) return Fail(AccessStatus.Conflict, Strings.AmbiguousMemberName);
                         member = candidate;
                     }
                     if (member == null) return Fail(type.Complete ? AccessStatus.MissingMember : AccessStatus.Unverified,
-                        type.Complete ? $"成员 {match.Groups[1].Value} 已不存在" : "类型布局不完整，不能确认成员已删除");
+                        type.Complete ? Strings.MemberNoLongerExists(match.Groups[1].Value) : Strings.IncompleteMemberLayout);
                     if (member.BitField || !member.OffsetUnits.HasValue) return Fail(AccessStatus.Unsupported, member.Reason);
                     offset = checked(offset + member.OffsetUnits.Value);
-                    if (!image.Types.TryGetValue(member.TypeId, out type)) return Fail(AccessStatus.Unverified, "缺少成员类型定义");
+                    if (!image.Types.TryGetValue(member.TypeId, out type)) return Fail(AccessStatus.Unverified, Strings.MissingMemberType);
                 }
                 else
                 {
-                    if (type.Kind != LayoutKind.Array || dimension >= type.Dimensions.Count) return Fail(AccessStatus.Unsupported, "此层不是数组或维度不完整");
+                    if (type.Kind != LayoutKind.Array || dimension >= type.Dimensions.Count) return Fail(AccessStatus.Unsupported, Strings.ExpectedCompleteArray);
                     var dim = type.Dimensions[dimension];
                     if (!long.TryParse(match.Groups[2].ValueSpan, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var index))
-                        return Fail(AccessStatus.InvalidPath, "下标超出整数范围");
-                    if (!dim.Count.HasValue || !dim.StrideUnits.HasValue || !type.Complete) return Fail(AccessStatus.Unverified, "数组长度或步长不完整");
+                        return Fail(AccessStatus.InvalidPath, Strings.ArrayIndexOverflow);
+                    if (!dim.Count.HasValue || !dim.StrideUnits.HasValue || !type.Complete) return Fail(AccessStatus.Unverified, Strings.IncompleteArrayLayout);
                     if (index < dim.LowerBound || checked((ulong)(index - dim.LowerBound)) >= dim.Count.Value)
-                        return Fail(AccessStatus.OutOfBounds, $"下标 {index} 越界，起点 {dim.LowerBound}，长度 {dim.Count}");
+                        return Fail(AccessStatus.OutOfBounds, Strings.ArrayIndexOutsideBounds(index, dim.LowerBound, dim.Count));
                     dimensions?.Add(dim);
                     offset = checked(offset + checked((ulong)(index - dim.LowerBound) * dim.StrideUnits.Value));
                     dimension++;
                     if (dimension < type.Dimensions.Count) continue;
                     dimension = 0;
-                    if (!image.Types.TryGetValue(type.ElementTypeId, out type)) return Fail(AccessStatus.Unverified, "缺少数组元素类型");
+                    if (!image.Types.TryGetValue(type.ElementTypeId, out type)) return Fail(AccessStatus.Unverified, Strings.MissingArrayElementType);
                 }
                 if (type.SizeUnits.HasValue) bounds.Add((offset, type.SizeUnits.Value));
             }
-            if (dimension != 0) return Fail(AccessStatus.Unsupported, "请填写数组的所有维度下标");
+            if (dimension != 0) return Fail(AccessStatus.Unsupported, Strings.AllArrayIndicesRequired);
             bool scalar = type.Kind is LayoutKind.Scalar or LayoutKind.Enumeration;
             if (!type.Complete || (requireScalar && (!scalar || type.Scalar == ScalarType.Unknown)))
-                return Fail(AccessStatus.Unsupported, type.Reason.Length > 0 ? type.Reason : "请选择最终的标量成员或数组元素");
+                return Fail(AccessStatus.Unsupported, type.Reason.Length > 0 ? type.Reason : Strings.ScalarSelectionRequired);
             ulong size = type.SizeUnits ?? 0;
-            if (size == 0 || (scalar && type.StorageBits != checked((int)size * image.Target.AddressUnitBits))) return Fail(AccessStatus.Conflict, "存储位宽与地址单位不一致");
+            if (size == 0 || (scalar && type.StorageBits != checked((int)size * image.Target.AddressUnitBits))) return Fail(AccessStatus.Conflict, Strings.StorageUnitMismatch);
             ulong end = checked(offset + size);
-            if (bounds.Any(b => offset < b.Start || end > checked(b.Start + b.Size))) return Fail(AccessStatus.Conflict, "访问超出符号或成员存储边界");
+            if (bounds.Any(b => offset < b.Start || end > checked(b.Start + b.Size))) return Fail(AccessStatus.Conflict, Strings.StorageBoundsExceeded);
             ulong address = checked(root.Address + offset);
-            if (address > uint.MaxValue || checked(address + size - 1) > uint.MaxValue) return Fail(AccessStatus.Conflict, "地址超过当前 XCP 32 位地址范围");
+            if (address > uint.MaxValue || checked(address + size - 1) > uint.MaxValue) return Fail(AccessStatus.Conflict, Strings.XcpAddressOutOfRange);
             return new AccessResolution
             {
                 Status = AccessStatus.Verified,
@@ -111,7 +112,7 @@ public static partial class AccessPathResolver
                 TypeId = type.Id
             };
         }
-        catch (OverflowException) { return Fail(AccessStatus.Conflict, "地址、下标或类型大小溢出"); }
+        catch (OverflowException) { return Fail(AccessStatus.Conflict, Strings.AddressOrSizeOverflow); }
     }
 
 }

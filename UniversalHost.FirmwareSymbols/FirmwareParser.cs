@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using UniversalHost.Localization;
 
 namespace UniversalHost.FirmwareSymbols;
 
@@ -17,7 +18,7 @@ public sealed class FirmwareParser(ParseOptions? options = null)
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException($"固件解析超过 {_options.Timeout.TotalSeconds} 秒");
+            throw new TimeoutException(Strings.FirmwareParseTimeout(_options.Timeout.TotalSeconds));
         }
     }
 
@@ -26,7 +27,7 @@ public sealed class FirmwareParser(ParseOptions? options = null)
         using var file = File.OpenRead(path);
         long length = file.Length;
         if (length is < 22 or > FirmwareReader.MaxBytes)
-            throw new InvalidDataException("固件头不完整或文件超过 256 MiB");
+            throw new InvalidDataException(Strings.InvalidFirmwareSize);
         byte[] data = GC.AllocateUninitializedArray<byte>((int)length);
         for (int offset = 0; offset < data.Length; offset += 65536)
         {

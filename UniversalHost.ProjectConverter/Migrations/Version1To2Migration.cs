@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using UniversalHost.Models;
 using UniversalHost.Services.ProjectFiles;
 using UniversalHost.FirmwareSymbols;
+using UniversalHost.Localization;
 
 namespace UniversalHost.ProjectConverter.Migrations;
 
@@ -16,32 +17,32 @@ internal sealed class Version1To2Migration : IProjectMigration
     {
         var settings = await ProjectJson.ReadAsync(archive, "settings.json", token);
         var device = settings["DeviceConfig"] as JsonObject
-            ?? throw new InvalidDataException("工程缺少设备设置。");
+            ?? throw new InvalidDataException(Strings.MissingDeviceSettings);
         List<FirmwareImage> images = [];
         var parser = new FirmwareParser();
         if (device["SymbolFilePaths"] is not null and not JsonArray)
-            throw new InvalidDataException("工程固件路径列表格式无效。");
+            throw new InvalidDataException(Strings.InvalidFirmwarePathList);
         var paths = device["SymbolFilePaths"] as JsonArray ?? [];
         if (paths.Count == 0 && (device["Symbols"] is JsonArray { Count: > 0 } ||
                                 device["FirmwareSnapshots"] is JsonArray { Count: > 0 }))
-            throw new InvalidDataException("工程包含符号但没有固件路径，无法重建类型快照。");
+            throw new InvalidDataException(Strings.MissingSnapshotSource);
         var resolvedPaths = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var item in paths)
         {
             token.ThrowIfCancellationRequested();
             var key = item?.GetValue<string>();
-            if (string.IsNullOrWhiteSpace(key)) throw new InvalidDataException("工程包含空固件路径。");
+            if (string.IsNullOrWhiteSpace(key)) throw new InvalidDataException(Strings.EmptyFirmwarePath);
             var fullPath = ProjectFilePathService.ResolvePath(key, projectPath);
-            if (!resolvedPaths.Add(fullPath)) throw new InvalidDataException($"固件路径重复: {key}");
+            if (!resolvedPaths.Add(fullPath)) throw new InvalidDataException(Strings.DuplicateFirmwarePath(key));
             if (!File.Exists(fullPath))
-                throw new FileNotFoundException($"转换工程需要原固件文件，请恢复该文件后重试: {fullPath}", fullPath);
+                throw new FileNotFoundException(Strings.OriginalFirmwareRequired(fullPath), fullPath);
             try
             {
                 images.Add((await parser.ParseAsync(fullPath, token)) with { SourcePath = key });
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                throw new InvalidDataException($"固件转换失败 ({key}): {ex.Message}", ex);
+                throw new InvalidDataException(Strings.FirmwareConversionFailed(key, ex.Message), ex);
             }
         }
 
@@ -51,17 +52,17 @@ internal sealed class Version1To2Migration : IProjectMigration
         HashSet<Guid> removedCalibrateIds = [];
         foreach (var (configName, rowsName, group, removedIds) in new[]
         {
-            ("MonitorConfig", "MonitoredSymbols", "监控", removedMonitorIds),
-            ("CalibrateConfig", "CalibratedSymbols", "标定", removedCalibrateIds)
+            ("MonitorConfig", "MonitoredSymbols", Strings.Monitoring, removedMonitorIds),
+            ("CalibrateConfig", "CalibratedSymbols", Strings.Calibration, removedCalibrateIds)
         })
         {
             var savedRows = settings[configName]?[rowsName];
             if (savedRows == null) continue;
-            var rows = savedRows as JsonArray ?? throw new InvalidDataException($"{rowsName} 列表格式无效。");
+            var rows = savedRows as JsonArray ?? throw new InvalidDataException(Strings.InvalidVariableList(rowsName));
             foreach (var node in rows.ToArray())
             {
                 token.ThrowIfCancellationRequested();
-                var row = node as JsonObject ?? throw new InvalidDataException($"{rowsName} 包含无效变量。");
+                var row = node as JsonObject ?? throw new InvalidDataException(Strings.InvalidVariableInList(rowsName));
                 var reason = ConvertAccess(row, images, projectPath);
                 if (reason == null) continue;
                 var id = row["Id"]!.GetValue<Guid>();
@@ -84,7 +85,7 @@ internal sealed class Version1To2Migration : IProjectMigration
     {
         var name = row["Name"]?.GetValue<string>() ?? "";
         if (!Guid.TryParse(row["Id"]?.GetValue<string>(), out var id) || id == Guid.Empty)
-            throw new InvalidDataException($"变量 {name} 缺少有效 ID，无法保留窗口关联。");
+            throw new InvalidDataException(Strings.VariableIdRequired(name));
         var key = row["SourceKey"]?.GetValue<string>() ?? "";
         var sourceName = row["SourceFileName"]?.GetValue<string>() ?? "";
         var oldDefinition = row["Definition"]?.Deserialize<FirmwareSymbol>();
@@ -98,15 +99,15 @@ internal sealed class Version1To2Migration : IProjectMigration
         var matches = sources.SelectMany(image => image.Symbols
             .Where(symbol => linkage.Length > 0 ? symbol.LinkageName == linkage : symbol.Name == rootName)
             .Select(symbol => (Image: image, Symbol: symbol))).ToArray();
-        if (matches.Length == 0) return "在固件中找不到根符号";
-        if (matches.Length > 1) return "符号来源或名称匹配不唯一";
+        if (matches.Length == 0) return Strings.FirmwareRootNotFound;
+        if (matches.Length > 1) return Strings.AmbiguousSymbolSource;
         var (image, root) = matches[0];
         if (root.Address > uint.MaxValue || root.SizeUnits > uint.MaxValue)
-            throw new InvalidDataException($"变量 {name} 超出当前 32 位地址或大小范围。");
+            throw new InvalidDataException(Strings.VariableOutside32BitRange(name));
         var memberPath = row["MemberPath"]?.GetValue<string>() ?? "";
         var objectAccess = AccessPathResolver.ResolveObject(image, root, memberPath);
         if (memberPath.Length > 0 && (objectAccess.IsDefinitivelyInvalid || objectAccess.Status is AccessStatus.InvalidPath or AccessStatus.Conflict))
-            throw new InvalidDataException($"变量 {name} 的保存路径无法重新验证: {objectAccess.Reason}");
+            throw new InvalidDataException(Strings.VariablePathRevalidationFailed(name, objectAccess.Reason));
         // 与新添加监控/标定变量相同：数组默认展开到各维起始下标，再解析最终标量。
         if (image.Types.TryGetValue(objectAccess.TypeId, out var type))
             memberPath = AccessPathResolver.GetDefaultElementPath(image, type, memberPath);
@@ -134,7 +135,7 @@ internal sealed class Version1To2Migration : IProjectMigration
             {
                 var element = AccessPathResolver.ResolveObject(image, root, memberPath);
                 if (element.Status != AccessStatus.Verified)
-                    throw new InvalidDataException($"变量 {name} 的数组路径无法重新验证: {element.Reason}");
+                    throw new InvalidDataException(Strings.ArrayPathRevalidationFailed(name, element.Reason));
                 row["Access"] = JsonSerializer.SerializeToNode(element);
                 offset = checked((uint)element.OffsetUnits);
             }

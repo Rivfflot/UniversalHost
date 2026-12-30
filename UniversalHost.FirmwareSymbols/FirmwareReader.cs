@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using UniversalHost.Localization;
 
 namespace UniversalHost.FirmwareSymbols;
 
@@ -17,20 +18,20 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (GC.GetAllocatedBytesForCurrentThread() - _start > 768L << 20)
-            throw new InvalidDataException("固件解析超过分配限制");
+            throw new InvalidDataException(Strings.FirmwareAllocationLimit);
     }
 
     public RawImage Read()
     {
         if (data.AsSpan().StartsWith("\u007fELF"u8)) ReadElf();
         else ReadCoff();
-        if (!_image.Linked) _image.Diagnostics.Add("Relocatable/shared object: device addresses are not resolved");
-        if (_image.AddressUnitBits == 0) _image.Diagnostics.Add("Unknown target architecture: no address-unit assumption");
+        if (!_image.Linked) _image.Diagnostics.Add(Strings.UnlinkedFirmwareAddresses);
+        if (_image.AddressUnitBits == 0) _image.Diagnostics.Add(Strings.UnknownTargetArchitecture);
         try
         {
-            if (_duplicate != null) throw new InvalidDataException($"duplicate {_duplicate} in unlinked/grouped file; link before import");
+            if (_duplicate != null) throw new InvalidDataException(Strings.DuplicateUnlinkedSection(_duplicate));
             if (_sections.GetValueOrDefault(".debug_info").IsEmpty)
-                _image.Diagnostics.Add("No variable type DWARF; existing types must remain unverified");
+                _image.Diagnostics.Add(Strings.NoDwarfVariableTypes);
             else
                 new DwarfReader(_image, _sections, CheckBudget).Read(_types);
         }
@@ -52,14 +53,14 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
         if (compressionHeader != 0)
         {
             var header = new BinaryCursor(section.Span, _image.LittleEndian);
-            if (header.At(0) != 1 || size < compressionHeader) throw new InvalidDataException("不支持的 ELF 压缩格式");
+            if (header.At(0) != 1 || size < compressionHeader) throw new InvalidDataException(Strings.UnsupportedElfCompression);
             int length = header.Offset(compressionHeader / 3, compressionHeader / 3);
             Reserve(length);
             using var source = new MemoryStream(data, offset + compressionHeader, size - compressionHeader);
             using var zlib = new ZLibStream(source, CompressionMode.Decompress);
             var buffer = new byte[length];
             zlib.ReadExactly(buffer);
-            if (zlib.ReadByte() >= 0) throw new InvalidDataException("ELF 解压长度不匹配");
+            if (zlib.ReadByte() >= 0) throw new InvalidDataException(Strings.ElfLengthMismatch);
             section = buffer;
         }
         else Reserve(size);
@@ -69,14 +70,14 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
 
     private void Reserve(int size)
     {
-        if (size > MaxBytes - _expanded) throw new InvalidDataException("调试段超过 256 MiB");
+        if (size > MaxBytes - _expanded) throw new InvalidDataException(Strings.DebugSectionTooLarge);
         _expanded += size;
     }
 
     private void ReadElf()
     {
         if (data[4] is not (1 or 2) || data[5] is not (1 or 2) || data[6] != 1)
-            throw new InvalidDataException("无效的 ELF 头");
+            throw new InvalidDataException(Strings.InvalidElfHeader);
         bool wide = data[4] == 2;
         int width = wide ? 8 : 4;
         _image.Format = "ELF";
@@ -102,7 +103,7 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
         if (table != 0 && count == 0) count = file.Offset(checked(table + 8 + 3 * width), width);
         if (names == 0xffff) names = file.Offset(checked(table + 8 + 4 * width));
         if (count > 0 && (stride < (wide ? 64 : 40) || names >= count || count > 500000 || table == 0))
-            throw new InvalidDataException("无效的 ELF 节表");
+            throw new InvalidDataException(Strings.InvalidElfSections);
         file.Slice(table, checked(count * stride));
         int SectionOffset(int index) => table + index * stride;
         int offsetField = 8 + 2 * width, sizeField = offsetField + width;
@@ -117,20 +118,20 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
             if (file.At(p + 4) == 2 && symbols == 0) symbols = p;
             if (names == 0) continue;
             string name = strings.StringAt(file.Offset(p));
-            if (name.StartsWith(".zdebug_", StringComparison.Ordinal)) throw new InvalidDataException("不支持 .zdebug 压缩");
+            if (name.StartsWith(".zdebug_", StringComparison.Ordinal)) throw new InvalidDataException(Strings.UnsupportedZdebug);
             if (!name.StartsWith(".debug_", StringComparison.Ordinal)) continue;
             bool compressed = (file.At(p + 8, width) & 0x800) != 0;
             AddSection(name, file.Offset(p + offsetField, width), file.Offset(p + sizeField, width), compressed ? width * 3 : 0);
         }
         if (symbols == 0)
         {
-            _image.Diagnostics.Add("No full symbol table; absence is not deletion evidence");
+            _image.Diagnostics.Add(Strings.MissingFullSymbolTable);
             return;
         }
         int link = file.Offset(symbols + sizeField + width);
         int entrySize = wide ? 24 : 16;
         int size = file.Offset(symbols + sizeField, width);
-        if (link >= count || size % entrySize != 0) throw new InvalidDataException("无效的 ELF 符号表");
+        if (link >= count || size % entrySize != 0) throw new InvalidDataException(Strings.InvalidElfSymbols);
         var entries = new BinaryCursor(file.Slice(file.Offset(symbols + offsetField, width), size), _image.LittleEndian);
         var labels = new BinaryCursor(file.Slice(file.Offset(SectionOffset(link) + offsetField, width),
             file.Offset(SectionOffset(link) + sizeField, width)), _image.LittleEndian);
@@ -150,7 +151,7 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
             }
             ulong length = entries.At(p + width * 2, width);
             // C28x ELF addresses count words, but symbol sizes count octets.
-            if (machine == 141 && length % 2 != 0) throw new InvalidDataException($"C28x 符号 {name} 长度不是偶数");
+            if (machine == 141 && length % 2 != 0) throw new InvalidDataException(Strings.OddC28xSymbolSize(name));
             _image.Symbols.Add(new(name, entries.At(p + width, width), machine == 141 ? length / 2 : length));
         }
         _image.SymbolsComplete = _image.Linked;
@@ -162,7 +163,7 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
         int version = file.Word(0) - 0xc0;
         int flags = file.Word(18);
         if (version is not (1 or 2) || file.Word(20) != 0x9d || (flags & 0x200) != 0)
-            throw new InvalidDataException("不支持的固件格式");
+            throw new InvalidDataException(Strings.UnsupportedFirmwareFormat);
         _image.Format = $"TI COFF v{version}";
         _image.Platform = "TI C28x";
         _image.ABI = "COFF ABI";
@@ -173,7 +174,7 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
         int symbols = file.Offset(8), count = file.Offset(12);
         int strings = checked(symbols + count * 18);
         int length = file.Offset(strings);
-        if (length < 4) throw new InvalidDataException("无效的 COFF 字符串表");
+        if (length < 4) throw new InvalidDataException(Strings.InvalidCoffStrings);
         var labels = new BinaryCursor(file.Slice(strings, length), true);
         int stride = version == 1 ? 40 : 48;
         var code = new bool[file.Word(2) + 1];
@@ -192,7 +193,7 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
             CheckBudget();
             int p = symbols + i * 18;
             i += 1 + data[p + 17];
-            if (i > count) throw new InvalidDataException("无效的 COFF 辅助记录");
+            if (i > count) throw new InvalidDataException(Strings.InvalidCoffAuxiliary);
             int index = (short)file.Word(p + 12);
             int storage = data[p + 16];
             if (index <= 0 || index >= code.Length || code[index] || storage is not (2 or 3)) continue;
@@ -209,7 +210,7 @@ internal sealed class FirmwareReader(byte[] data, CancellationToken token)
         if (file.At(p) == 0)
         {
             int offset = file.Offset(p + 4);
-            if (offset < 4) throw new InvalidDataException("无效的 COFF 名称偏移");
+            if (offset < 4) throw new InvalidDataException(Strings.InvalidCoffName);
             return labels.StringAt(offset);
         }
         var bytes = file.Slice(p, 8);

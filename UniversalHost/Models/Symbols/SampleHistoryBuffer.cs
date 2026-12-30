@@ -140,7 +140,7 @@ public abstract class SampleHistoryBuffer
     {
         var state = GetState();
         if (destination.Length < state.Count)
-            throw new ArgumentException("destination too small", nameof(destination));
+            throw new ArgumentException(Strings.HistoryBufferTooSmall, nameof(destination));
         CopyToSpan(destination, state.Count, state.WriteIndex);
     }
 

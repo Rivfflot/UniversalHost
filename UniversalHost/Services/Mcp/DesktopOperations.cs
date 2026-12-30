@@ -38,12 +38,12 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
             var status = JsonSerializer.SerializeToElement(result);
             string outcome = status.ValueKind == JsonValueKind.Object && status.TryGetProperty("status", out var field)
                 ? field.GetString() ?? "ok" : "ok";
-            DesktopAccess.Audit(OperationSource.Mcp, operation, outcome).Information("桌面操作 {Project}", CurrentPath);
+            DesktopAccess.Audit(OperationSource.Mcp, operation, outcome).Information(Strings.LogDesktopOperation, CurrentPath);
             return result;
         }
         catch (Exception ex)
         {
-            DesktopAccess.Audit(OperationSource.Mcp, operation, "failed").Warning("桌面操作失败 {Reason}", ex.Message);
+            DesktopAccess.Audit(OperationSource.Mcp, operation, "failed").Warning(Strings.LogDesktopOperationFailed, ex.Message);
             throw;
         }
     }
@@ -187,11 +187,11 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
     internal static async Task SetMonitoringAsync(bool start, OperationSource source)
     {
         var client = XcpService.Client ?? throw new InvalidOperationException(source == OperationSource.Mcp
-            ? "Device disconnected. Call device_connect first." : "未连接设备");
+            ? "Device disconnected. Call device_connect first." : Strings.NoDeviceConnection);
         if (start ? !State.CanStartMonitor : !State.CanStopMonitor)
             throw new InvalidOperationException(source == OperationSource.Mcp
                 ? (start ? "Cannot start monitoring in the current state." : "Cannot stop monitoring in the current state.")
-                : start ? "当前状态不能开始监控" : "当前状态不能停止监控");
+                : start ? Strings.CannotStartMonitoringNow : Strings.CannotStopMonitoringNow);
         using var transition = MonitoringConfiguration.BeginOperation();
         string operation = start ? "monitor_start" : "monitor_stop";
         try
@@ -199,15 +199,15 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
             if (start)
             {
                 if (FirmwareImportCoordinator.Instance.IsBusy)
-                    throw new InvalidOperationException(source == OperationSource.Mcp ? "Wait for firmware parsing to finish." : "请等待固件解析完成。");
+                    throw new InvalidOperationException(source == OperationSource.Mcp ? "Wait for firmware parsing to finish." : Strings.WaitForParsing);
                 await client.StartDaq(SymbolRuntimeService.MonitorSymbolRuntimesSource.Items.ToArray());
             }
             else await client.StopDaq();
-            DesktopAccess.Audit(source, operation, "ok").Information("监控状态切换完成");
+            DesktopAccess.Audit(source, operation, "ok").Information(Strings.LogMonitoringChanged);
         }
         catch (Exception ex)
         {
-            if (source == OperationSource.Ui) DesktopAccess.Audit(source, operation, "failed").Warning("监控状态切换失败 {Reason}", ex.Message);
+            if (source == OperationSource.Ui) DesktopAccess.Audit(source, operation, "failed").Warning(Strings.LogMonitoringChangeFailed, ex.Message);
             throw;
         }
     }

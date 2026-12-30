@@ -14,7 +14,7 @@ internal static class ProjectConversionService
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        LogService.ForModule(LogModule.Project).Information("开始转换工程格式 {FromVersion} → {ToVersion}: {ProjectPath}",
+        LogService.ForModule(LogModule.Project).Information(Strings.LogConversionStarted,
             fromVersion, ProjectMetadata.CurrentFormatVersion, path);
         ProjectConversionResult result;
         try
@@ -30,9 +30,9 @@ internal static class ProjectConversionService
             throw new InvalidDataException(Strings.ConversionFailedOriginalFileRetained(ex.Message), ex);
         }
 
-        LogService.ForModule(LogModule.Project).Information("工程转换完成，原文件备份: {BackupPath}", result.BackupPath);
+        LogService.ForModule(LogModule.Project).Information(Strings.LogConversionCompleted, result.BackupPath);
         if (result.RemovedSymbols.Count > 0)
-            LogService.ForModule(LogModule.Project).Warning("工程转换删除 {Count} 个无法匹配的变量: {RemovedSymbols}",
+            LogService.ForModule(LogModule.Project).Warning(Strings.LogConversionRemovals,
                 result.RemovedSymbols.Count, string.Join(Environment.NewLine,
                     result.RemovedSymbols.Select(item => $"{item.Group}: {item.Name} ({item.Source})，{item.Reason}")));
         return result;

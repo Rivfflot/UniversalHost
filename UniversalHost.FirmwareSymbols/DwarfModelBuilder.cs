@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using UniversalHost.Localization;
 
 namespace UniversalHost.FirmwareSymbols;
 
@@ -88,9 +89,9 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 SizeUnits = s.Size
             };
             if (conflictingDefinitions)
-                symbol = symbol with { Status = AccessStatus.Conflict, Reason = "名称和地址匹配到多个 DWARF 定义" };
+                symbol = symbol with { Status = AccessStatus.Conflict, Reason = Strings.AmbiguousDwarfDefinition };
             else if (candidate == null && names.Contains(s.Name))
-                symbol = symbol with { Reason = "DWARF 位置表达式不是受支持的固定内存地址，或与符号地址不一致" };
+                symbol = symbol with { Reason = Strings.DwarfLocationMismatch };
             else if (candidate != null)
             {
                 var n = candidate;
@@ -103,11 +104,11 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                     TypeId = typeId,
                     SizeUnits = s.Size != 0 ? s.Size : t.SizeUnits ?? 0,
                     Status = conflict ? AccessStatus.Conflict : AccessStatus.Verified,
-                    Reason = conflict ? "符号大小与 DWARF 类型存储宽度冲突" : ""
+                    Reason = conflict ? Strings.DwarfWidthMismatch : ""
                 };
             }
             if (!_raw.Linked || _raw.AddressUnitBits == 0)
-                symbol = symbol with { Status = AccessStatus.Unverified, Reason = !_raw.Linked ? "未链接对象没有已解析的设备地址" : "未知目标地址单位" };
+                symbol = symbol with { Status = AccessStatus.Unverified, Reason = !_raw.Linked ? Strings.UnlinkedDeviceAddress : Strings.UnknownAddressUnit };
             symbols.Add(symbol);
         }
         return symbols;
@@ -149,7 +150,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 TypeId = typeId,
                 SizeUnits = type.SizeUnits ?? 0,
                 Status = _raw.Linked && _raw.AddressUnitBits != 0 ? AccessStatus.Verified : AccessStatus.Unverified,
-                Reason = _raw.Linked ? "" : "未链接对象没有已解析的设备地址"
+                Reason = _raw.Linked ? "" : Strings.UnlinkedDeviceAddress
             });
         }
         return excluded;
@@ -268,7 +269,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
     {
         _token.ThrowIfCancellationRequested();
         if (_types.TryGetValue(id, out var cached)) return cached;
-        var invalid = new TypeLayout { Id = id, Reason = "类型引用缺失、不完整或循环" };
+        var invalid = new TypeLayout { Id = id, Reason = Strings.InvalidTypeReference };
         if (!Find(id, out var n)) return invalid;
         if (_building.Count >= 128 || !_building.Add(id))
         {
@@ -277,7 +278,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
         }
         TypeLayout result;
         try { result = BuildTypeCore(n); }
-        catch (OverflowException) { result = invalid with { Reason = "类型大小或数组步长溢出" }; }
+        catch (OverflowException) { result = invalid with { Reason = Strings.TypeStrideOverflow }; }
         finally { _building.Remove(id); }
         if (_invalidCycles.Contains(id)) result = invalid;
         _types[id] = result;
@@ -295,7 +296,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
             return target with { Id = n.ID, Name = name.Length > 0 ? name : target.Name };
         }
         if (n.Tag is 0x0f or 0x10 or 0x42)
-            return type with { Kind = LayoutKind.Pointer, Reason = "指针和引用不生成自动数值访问项" };
+            return type with { Kind = LayoutKind.Pointer, Reason = Strings.PointerAccessUnsupported };
         if (n.Tag is 0x24 or 0x04)
         {
             long? encoding = Number(n, Encoding);
@@ -316,7 +317,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 StorageBits = bits,
                 SizeUnits = size,
                 Complete = supported,
-                Reason = supported ? "" : "缺少明确的基础编码和受支持存储宽度"
+                Reason = supported ? "" : Strings.MissingScalarEncoding
             };
         }
         if (n.Tag is 0x13 or 0x17 or 0x02)
@@ -337,7 +338,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                     Number(child, 0x3c) != 1 && (child.Version >= 4 || n.Tag == 0x17) ? 0UL : null);
                 if (memberName.Length == 0 || (!offset.HasValue && !bitfield)) complete = false;
                 members.Add(new(memberName, memberType, offset, bitfield,
-                    bitfield ? "位域不支持自动访问" : offset.HasValue ? "" : "成员位置不是受支持的常量表达式"));
+                    bitfield ? Strings.UnsupportedBitField : offset.HasValue ? "" : Strings.UnsupportedMemberLocation));
                 // Populate referenced layouts. Recursion through pointers is not followed.
                 if (BuildType(memberType).Kind == LayoutKind.Unsupported) complete = false;
             }
@@ -346,7 +347,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 Kind = n.Tag == 0x17 ? LayoutKind.Union : LayoutKind.Structure,
                 Members = members,
                 Complete = complete,
-                Reason = complete ? "" : "聚合类型声明、匿名成员或动态布局不完整"
+                Reason = complete ? "" : Strings.IncompleteAggregate
             };
         }
         if (n.Tag == 0x01)
@@ -392,10 +393,10 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 Dimensions = dimensions,
                 SizeUnits = size,
                 Complete = complete,
-                Reason = complete ? "" : "数组边界、步长或排列方式不受支持"
+                Reason = complete ? "" : Strings.UnsupportedArrayLayout
             };
         }
-        return type with { Reason = $"不支持的 DWARF 类型标签 0x{n.Tag:X}" };
+        return type with { Reason = Strings.UnsupportedDwarfTypeTag(n.Tag) };
     }
 
     private static ScalarType MapScalar(long encoding, int bits) => (encoding, bits) switch

@@ -1,3 +1,5 @@
+using UniversalHost.Localization;
+
 namespace UniversalHost.FirmwareSymbols;
 
 // Numeric values are persisted in project files; keep their existing meanings.
@@ -59,7 +61,7 @@ public sealed record FirmwareSymbol
     public ulong Address { get; init; }
     public ulong SizeUnits { get; init; }
     public AccessStatus Status { get; init; }
-    public string Reason { get; init; } = "未检测到变量类型调试信息";
+    public string Reason { get; init; } = Strings.MissingVariableDebugInfo;
 }
 
 public sealed record FirmwareImage

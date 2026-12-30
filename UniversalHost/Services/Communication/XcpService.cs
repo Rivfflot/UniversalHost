@@ -53,7 +53,7 @@ public static class XcpService
             catch
             {
                 try { await Client.DisposeAsync(); }
-                catch (Exception ex) { LogService.ForModule(LogModule.Xcp).Error(ex, "连接失败后的 XCP 清理异常"); }
+                catch (Exception ex) { LogService.ForModule(LogModule.Xcp).Error(ex, Strings.LogXcpConnectionCleanupFailed); }
                 Client = null;
                 GlobalStatus.Instance.IsConnected = false;
                 GlobalStatus.Instance.IsMonitoring = false;
@@ -88,7 +88,7 @@ public static class XcpService
     private static async Task DisposeDisconnectedClientAsync(XcpClient expectedClient)
     {
         try { await DisposeClientAsync(expectedClient); }
-        catch (Exception ex) { LogService.ForModule(LogModule.Xcp).Error(ex, "设备连接清理失败"); }
+        catch (Exception ex) { LogService.ForModule(LogModule.Xcp).Error(ex, Strings.LogDeviceCleanupFailed); }
     }
 
     public static Task DisposeClientAsync() => DisposeClientAsync(null);
@@ -529,17 +529,17 @@ public class XcpClient : IAsyncDisposable
                     .ForContext("SymbolId", item.Runtime.Symbol.Id)
                     .ForContext("SymbolAddress", item.Address)
                     .ForContext("SymbolSourceFile", item.Runtime.Symbol.SourceFileName)
-                    .Information("CAL {SymbolName:l}: {OldValue:l} -> {NewValue:l}", item.Runtime.Symbol.Name, item.OldValue, item.NewValue);
+                    .Information(Strings.LogCalibrationValue, item.Runtime.Symbol.Name, item.OldValue, item.NewValue);
             }
             if (request.Source == OperationSource.Ui)
-                OperationContext.Ui("calibration_commit", "ok", LogModule.Calibration).Information("标定批次完成 {Written}", written);
+                OperationContext.Ui("calibration_commit", "ok", LogModule.Calibration).Information(Strings.LogCalibrationCompleted, written);
             return new(written);
         }
         catch (Exception ex)
         {
             if (progress != null) progress.Failed = 1;
             if (request.Source == OperationSource.Ui)
-                OperationContext.Ui("calibration_commit", "failed", LogModule.Calibration).Warning("标定失败 {Reason}", ex.Message);
+                OperationContext.Ui("calibration_commit", "failed", LogModule.Calibration).Warning(Strings.LogCalibrationFailed, ex.Message);
             throw;
         }
         finally { _calibrationGate.Release(); }
@@ -569,7 +569,7 @@ public class XcpClient : IAsyncDisposable
             if (_serialOptions != null)
             {
                 LogService.ForModule(LogModule.Monitoring).Information(
-                    "串口 DAQ 接收建议预算 {Budget:F0} 字节/秒；各通道单帧上限 {FrameLengths}，事件频率由固件决定",
+                    Strings.LogSerialDaqBudget,
                     _serialOptions.SuggestedReceiveBytesPerSecond, string.Join("，", layouts.Select(layout =>
                         Strings.Bytes(layout.ChannelId, XcpDaqLayout.GetFrameLength(layout.DtoLength, true)))));
             }
@@ -772,7 +772,7 @@ public class XcpClient : IAsyncDisposable
             if (len - offset < 5)
             {
                 ReceiveStatistics.RecordMalformedDatagram();
-                LogService.ForModule(LogModule.Xcp).Warning("XCP 数据报帧头不完整：长度 {Length}，偏移 {Offset}", len, offset);
+                LogService.ForModule(LogModule.Xcp).Warning(Strings.LogXcpIncompleteHeader, len, offset);
                 break;
             }
 
@@ -780,7 +780,7 @@ public class XcpClient : IAsyncDisposable
             if (payloadLength == 0 || payloadLength > len - offset - 4)
             {
                 ReceiveStatistics.RecordMalformedDatagram();
-                LogService.ForModule(LogModule.Xcp).Warning("XCP 数据报帧长度无效：LEN={PayloadLength}，长度 {Length}，偏移 {Offset}", payloadLength, len, offset);
+                LogService.ForModule(LogModule.Xcp).Warning(Strings.LogXcpInvalidLength, payloadLength, len, offset);
                 break;
             }
 
@@ -917,14 +917,14 @@ public class XcpClient : IAsyncDisposable
                 if (stats.InactiveDaqFrames != lastInactiveDaqCount)
                 {
                     lastInactiveDaqCount = stats.InactiveDaqFrames;
-                    LogService.ForModule(LogModule.Xcp).Verbose("XCP 监控未运行时忽略 DTO：累计={Ignored}", stats.InactiveDaqFrames);
+                    LogService.ForModule(LogModule.Xcp).Verbose(Strings.LogInactiveDto, stats.InactiveDaqFrames);
                 }
                 long errorCount = stats.CounterGapFrames + stats.DuplicateOrReorderedFrames +
                     stats.QueueDrops + stats.UnknownDaqListFrames + stats.ParseErrors + stats.MalformedDatagrams;
                 if (errorCount != lastErrorCount)
                 {
                     lastErrorCount = errorCount;
-                    LogService.ForModule(LogModule.Xcp).Warning("XCP 接收累计诊断：CTR前向缺口={CounterGaps}，重复/乱序={Reordered}，DAQ队列丢帧={QueueDrops}，未知DAQ列表={UnknownDaqList}，解析失败={ParseErrors}，无效数据报文={Malformed}，DAQ接收/解析={Received}/{Decoded}",
+                    LogService.ForModule(LogModule.Xcp).Warning(Strings.LogXcpDiagnostics,
                         stats.CounterGapFrames, stats.DuplicateOrReorderedFrames, stats.QueueDrops,
                         stats.UnknownDaqListFrames, stats.ParseErrors, stats.MalformedDatagrams,
                         stats.DaqReceived, stats.DaqDecoded);
@@ -957,12 +957,12 @@ public class XcpClient : IAsyncDisposable
             }
             catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
             {
-                LogService.ForModule(LogModule.Xcp).Warning(ex, "[心跳警告] GET_STATUS 响应超时，正在尝试通过 SYNCH 命令重新同步。{Reason}", ex.Message);
+                LogService.ForModule(LogModule.Xcp).Warning(ex, Strings.LogHeartbeatTimeout, ex.Message);
             }
             catch (Exception unknownEx)
             {
                 NotificationService.Show(Strings.DisconnectedTitle, Strings.UnexpectedHeartbeatError(unknownEx.Message), NotificationType.Error);
-                LogService.ForModule(LogModule.Xcp).Error(unknownEx, "[心跳未知错误] 通信组件发生异常: {Reason}", unknownEx.Message);
+                LogService.ForModule(LogModule.Xcp).Error(unknownEx, Strings.LogHeartbeatError, unknownEx.Message);
                 GlobalStatus.Instance.IsConnected = false;
                 break;
             }
@@ -971,7 +971,7 @@ public class XcpClient : IAsyncDisposable
             {
                 await Std.SyncAsync();
                 _cts.Token.ThrowIfCancellationRequested();
-                LogService.ForModule(LogModule.Xcp).Information("[心跳恢复] SYNCH 命令重新同步成功，链路已恢复。");
+                LogService.ForModule(LogModule.Xcp).Information(Strings.LogHeartbeatRecovered);
                 GlobalStatus.Instance.IsConnected = true;
 
                 Interlocked.Exchange(ref _lastActivityTimestamp, Stopwatch.GetTimestamp());
@@ -983,7 +983,7 @@ public class XcpClient : IAsyncDisposable
             catch (Exception syncEx)
             {
                 NotificationService.Show(Strings.DisconnectedTitle, Strings.DeviceConnectionTimedOut(syncEx.Message), NotificationType.Error);
-                LogService.ForModule(LogModule.Xcp).Error(syncEx, "[心跳错误] SYNCH 命令重新同步失败。下位机失联。{Reason}", syncEx.Message);
+                LogService.ForModule(LogModule.Xcp).Error(syncEx, Strings.LogHeartbeatSyncFailed, syncEx.Message);
                 GlobalStatus.Instance.IsConnected = false;
                 break;
             }
@@ -996,7 +996,7 @@ public class XcpClient : IAsyncDisposable
         catch (Exception) when (_cts.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            LogService.ForModule(LogModule.Xcp).Error(ex, "XCP 收发任务异常，终止设备会话");
+            LogService.ForModule(LogModule.Xcp).Error(ex, Strings.LogXcpSessionAborted);
             _ctoTcs?.TrySetException(ex);
             _cts.Cancel();
             GlobalStatus.Instance.IsConnected = false;
@@ -1005,7 +1005,7 @@ public class XcpClient : IAsyncDisposable
             _ = Task.Run(async () =>
             {
                 try { await DisposeAsync(); }
-                catch (Exception cleanupEx) { LogService.ForModule(LogModule.Xcp).Error(cleanupEx, "XCP 会话清理失败"); }
+                catch (Exception cleanupEx) { LogService.ForModule(LogModule.Xcp).Error(cleanupEx, Strings.LogXcpCleanupFailed); }
             });
         }
     }

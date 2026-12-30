@@ -47,7 +47,7 @@ internal static class ProjectMetadataService
         {
             var savedAppVersion = string.IsNullOrWhiteSpace(metadata.AppVersion) ? Strings.Unknown : metadata.AppVersion;
             LogService.ForModule(LogModule.Project).Warning(
-                "工程文件格式版本 {FormatVersion} 高于当前支持的版本 {SupportedFormatVersion}；保存程序版本 {SavedAppVersion}，当前程序版本 {AppVersion}",
+                Strings.LogProjectFormatTooNew,
                 metadata.FormatVersion, ProjectMetadata.CurrentFormatVersion, savedAppVersion, AppInfo.Version);
             throw new InvalidDataException(
                 Strings.ProjectVersionTooNew(savedAppVersion, AppInfo.Version));

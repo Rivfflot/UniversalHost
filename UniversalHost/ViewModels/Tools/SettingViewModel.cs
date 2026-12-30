@@ -698,7 +698,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            LogService.ForModule(LogModule.Symbols).Error(ex, "打开错误 {Reason}", ex.Message);
+            LogService.ForModule(LogModule.Symbols).Error(ex, Strings.LogOpenFailed, ex.Message);
             NotificationService.Show(Strings.OpenError, ex.Message, NotificationType.Error);
         }
     }

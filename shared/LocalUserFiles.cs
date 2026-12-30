@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using UniversalHost.Localization;
 
 namespace UniversalHost.Local;
 
@@ -14,7 +15,7 @@ internal static class LocalUserFiles
         {
             var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
                 Environment.SpecialFolderOption.DoNotVerify);
-            if (!Path.IsPathFullyQualified(localData)) throw new IOException("无法找到当前用户的本地应用数据目录");
+            if (!Path.IsPathFullyQualified(localData)) throw new IOException(Strings.LocalDataNotFound);
             return Path.Combine(localData, "UniversalHost");
         }
     }
@@ -39,7 +40,7 @@ internal static class LocalUserFiles
         try
         {
             Settings = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(SettingsPath))
-                ?? throw new JsonException("用户设置不能为空");
+                ?? throw new JsonException(Strings.EmptyUserSettings);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

@@ -51,7 +51,7 @@ public partial class StartPageViewModel : ReactiveObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             OperationContext.Ui("recent_projects", "failed", LogModule.Project)
-                .Warning("无法更新最近工程列表 {Reason}", ex.Message);
+                .Warning(Strings.LogRecentProjectsFailed, ex.Message);
         }
         finally
         {

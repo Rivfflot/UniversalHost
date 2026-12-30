@@ -170,7 +170,7 @@ public class IapService
         _stage.Report(stage);
         _progress.Report(progress);
         if (logProgress)
-            LogService.ForModule(LogModule.Iap).Verbose("IAP {Stage}", stage);
+            LogService.ForModule(LogModule.Iap).Verbose(Strings.LogIapStage, stage);
     }
 
     private void ReportOperationProgress(Stage stage, byte percent, ref int loggedPercent, bool logProgress = true)
@@ -256,7 +256,7 @@ public class IapService
                     if (sendCts.IsCancellationRequested)
                         break;
                     LogService.ForModule(LogModule.Iap).Verbose(ex,
-                        "IAP 阶段 {Stage}，帧号 {FrameIndex}，UDP 发送中止，按原周期等待重试", stage, frameIndex);
+                        Strings.LogIapSendAborted, stage, frameIndex);
                 }
                 // 保留耗时操作 0.5 秒的发送周期；低波特率时至少留出发送完成后的完整应答窗口。
                 if (serialResponseWait.HasValue && sw.Elapsed + serialResponseWait.Value > nextSendTime)
@@ -296,7 +296,7 @@ public class IapService
                     // 在当前等待窗口内补一次接收，防止连续中止时空转。
                     receiveRetriedAfterAbort = true;
                     LogService.ForModule(LogModule.Iap).Verbose(ex,
-                        "IAP 阶段 {Stage}，帧号 {FrameIndex}，UDP 接收中止，继续等待应答", stage, frameIndex);
+                        Strings.LogIapReceiveAborted, stage, frameIndex);
                 }
                 continue;
             }
@@ -350,7 +350,7 @@ public class IapService
                 highestProgress = Math.Max(highestProgress ?? 0, progress);
             }
             else if (stage != Stage.SendData || status != Status.Success)
-                LogService.ForModule(LogModule.Iap).Verbose("IAP 阶段 {Stage}，帧号 {FrameIndex}，响应状态 {Status}", stage, frameIndex, status);
+                LogService.ForModule(LogModule.Iap).Verbose(Strings.LogIapResponse, stage, frameIndex, status);
             if (status == Status.Success)
                 return true;
             offset += frameLength;

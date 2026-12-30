@@ -66,7 +66,7 @@ namespace UniversalHost.ViewModels.Tools
         {
             if (_iapCancellation == null || _iapCancellation.IsCancellationRequested) return;
             _iapCancellation.Cancel();
-            DesktopAccess.Audit(source, "iap_cancel", "ok").Information("已请求取消在线升级");
+            DesktopAccess.Audit(source, "iap_cancel", "ok").Information(Strings.LogUpgradeCancelRequested);
         }
 
         internal async Task StartIapAsync(OperationSource source, string? path = null)
@@ -95,7 +95,7 @@ namespace UniversalHost.ViewModels.Tools
                 {
                     if (ReferenceEquals(_iapCancellation, cancellation)) UpdateStage(value);
                 });
-                DesktopAccess.Audit(source, "iap_start", "started").Information("在线升级开始");
+                DesktopAccess.Audit(source, "iap_start", "started").Information(Strings.LogUpgradeStarted);
                 var iapCommService = new IapService(iapProgress, stageProgress, ProjectSaveService.Instance.Settings);
                 await iapCommService.RunIapSequenceAsync(cancellation.Token);
                 UpdateStage(Strings.UpdateComplete);
@@ -121,7 +121,7 @@ namespace UniversalHost.ViewModels.Tools
             }
             finally
             {
-                DesktopAccess.Audit(source, "iap_start", Outcome).Information(failure, "升级结束 {Stage}", CurrentStage);
+                DesktopAccess.Audit(source, "iap_start", Outcome).Information(failure, Strings.LogUpgradeFinished, CurrentStage);
                 _iapCancellation = null;
                 IsRunning = false;
             }

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using UniversalHost.Models;
+using UniversalHost.Localization;
 
 namespace UniversalHost.ProjectConverter.Migrations;
 
@@ -33,13 +34,13 @@ internal sealed class Version3To4Migration : IProjectMigration
         IEnumerable<JsonObject> Rows(string config, string list)
         {
             if (!settings.TryGetPropertyValue(config, out var node)) yield break;
-            if (node is not JsonObject section) throw new InvalidDataException($"{config} 配置无效。");
+            if (node is not JsonObject section) throw new InvalidDataException(Strings.InvalidConfigSection(config));
             if (section[list] is null) yield break;
-            if (section[list] is not JsonArray rows) throw new InvalidDataException($"{list} 列表格式无效。");
+            if (section[list] is not JsonArray rows) throw new InvalidDataException(Strings.InvalidVariableList(list));
             foreach (var item in rows)
             {
                 token.ThrowIfCancellationRequested();
-                yield return item as JsonObject ?? throw new InvalidDataException($"{list} 包含无效变量。");
+                yield return item as JsonObject ?? throw new InvalidDataException(Strings.InvalidVariableInList(list));
             }
         }
     }

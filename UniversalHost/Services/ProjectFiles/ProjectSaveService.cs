@@ -226,7 +226,7 @@ public class ProjectSaveService : ReactiveObject
         {
             _saveGate.Release();
             if (temporaryCreated)
-                TemporaryFile.TryDelete(temporaryPath, LogModule.Project, "清理工程临时文件失败: {TemporaryPath}");
+                TemporaryFile.TryDelete(temporaryPath, LogModule.Project, Strings.LogProjectTempCleanupFailed);
         }
     }
 
@@ -354,7 +354,7 @@ public class ProjectSaveService : ReactiveObject
             }
             catch (Exception ex)
             {
-                LogService.ForModule(LogModule.Project).Error(ex, "自动保存设置失败: {ProjectPath}", path);
+                LogService.ForModule(LogModule.Project).Error(ex, Strings.LogAutoSaveFailed, path);
             }
         }).DisposeWith(Instance._disposables);
         //日志初始化
@@ -362,7 +362,7 @@ public class ProjectSaveService : ReactiveObject
                      Instance.Settings.LogConfig.LogWriteToFileEnabled, Instance._disposables);
         currentSettings.McpPermissions.Changed.Subscribe(change =>
             DesktopAccess.Audit(OperationSource.Ui, "project_permission", "ok")
-                .Information("工程权限变更 {Permission} {Project}", change.PropertyName, path))
+                .Information(Strings.LogProjectPermissionChanged, change.PropertyName, path))
             .DisposeWith(Instance._disposables);
         //订阅日志设置更新
         var isInitialLogConfiguration = true;
@@ -476,7 +476,7 @@ public static class DataSaveService
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 failures.Add(new(channelId, ex.Message));
-                TemporaryFile.TryDelete(temporary, LogModule.Monitoring, "清理监控 CSV 临时文件失败 {Path}");
+                TemporaryFile.TryDelete(temporary, LogModule.Monitoring, Strings.LogMonitorTempCleanupFailed);
             }
         }
         if (files.Count == 0 && failures.Count == 0) throw new InvalidOperationException(Strings.NoSamplesAvailable);
