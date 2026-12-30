@@ -47,8 +47,11 @@ public partial class FaultRecordViewModel : ReactiveObject
     {
         var recordProgress = new Progress<double>(v => this.ProgressVal = v);
         var recordStage = new Progress<string>(UpdateStage);
-        var recordStatus = ProjectSaveService.Instance.Project.Firmware.Symbols.Items.First(s => s.Name == "fault_recorder_state");
-        var recordData = ProjectSaveService.Instance.Project.Firmware.Symbols.Items.First(s => s.Name == "recorder_data");
+        var images = ProjectSaveService.Instance.Project.Firmware.FirmwareSnapshots;
+        uint AddressOf(string name) => (uint)images.SelectMany(image => image.Symbols)
+            .First(s => s.Address <= uint.MaxValue && s.Name == name).Address;
+        var recordStatus = AddressOf("fault_recorder_state");
+        var recordData = AddressOf("recorder_data");
         FaultRecordService faultRecordService = new FaultRecordService(recordStatus, recordData, recordProgress, recordStage);
         return await Task.Run(() => faultRecordService.RunFaultRecordSequence());
     }

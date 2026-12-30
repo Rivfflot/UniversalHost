@@ -47,8 +47,8 @@ public sealed record TypeLayout
     public int StorageBits { get; init; }
     public ulong? SizeUnits { get; init; }
     public string ElementTypeId { get; init; } = "";
-    public List<ArrayDimension> Dimensions { get; init; } = [];
-    public List<MemberLayout> Members { get; init; } = [];
+    public ArrayDimension[] Dimensions { get; init; } = [];
+    public MemberLayout[] Members { get; init; } = [];
     public bool Complete { get; init; }
     public string Reason { get; init; } = "";
 }
@@ -69,13 +69,13 @@ public sealed record FirmwareImage
     public string SourcePath { get; init; } = "";
     public string Sha256 { get; init; } = "";
     public TargetInfo Target { get; init; } = new();
-    public List<FirmwareSymbol> Symbols { get; init; } = [];
+    public FirmwareSymbol[] Symbols { get; init; } = [];
     // Transient parser diagnostics, never selectable or stored in project files.
     [System.Text.Json.Serialization.JsonIgnore]
-    public List<string> ExcludedSymbolNames { get; init; } = [];
+    public string[] ExcludedSymbolNames { get; init; } = [];
     public Dictionary<string, TypeLayout> Types { get; init; } = [];
-    public List<string> Diagnostics { get; init; } = [];
-    public List<int> DwarfVersions { get; init; } = [];
+    public string[] Diagnostics { get; init; } = [];
+    public int[] DwarfVersions { get; init; } = [];
     public bool SymbolsComplete { get; init; }
     public bool TypesComplete { get; init; }
 }

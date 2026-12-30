@@ -193,13 +193,11 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         // 符号过滤逻辑
         var symbolFilter = this.WhenValueChanged(x => x.SymbolSearchText)
                               .Throttle(TimeSpan.FromMilliseconds(100))
-                              .Select(text => new Func<SymbolTableEntry, bool>(row => string.IsNullOrWhiteSpace(text) ||
-                                  row.Name.Contains(text, StringComparison.OrdinalIgnoreCase) || row.TypeName.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                                  row.AddressHex.Contains(text, StringComparison.OrdinalIgnoreCase) || row.SourceFileName.Contains(text, StringComparison.OrdinalIgnoreCase)));
+                              .Select(SymbolTableEntry.CreateFilter);
 
         _symbolRows.DisposeWith(_disposables);
         Observable.Switch(ProjectSaveService.Instance.WhenAnyValue(x => x.Project)
-                    .Select(project => project.Firmware.Symbols.Connect().QueryWhenChanged(_ => SymbolSelectionService.BuildRows(project.Firmware))))
+                    .Select(project => project.Firmware.WhenAnyValue(x => x.FirmwareSnapshots).Select(_ => SymbolSelectionService.BuildRows(project.Firmware))))
                     .WitnessOn(RxSchedulers.MainThreadScheduler)
                     .Subscribe(rows => _symbolRows.Edit(list => { list.Clear(); list.AddRange(rows); }))
                     .DisposeWith(_disposables);
@@ -643,7 +641,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     private void ClearSymbols()
     {
         if (!CanChangeLayout()) return;
-        var count = ProjectSaveService.Instance.Project.Firmware.Symbols.Count;
+        var count = ProjectSaveService.Instance.Project.Firmware.FirmwareSnapshots.Sum(image => image.Symbols.Count(s => s.Address <= uint.MaxValue));
         FirmwareSymbolService.RemoveSnapshot(ProjectSaveService.Instance.Project);
         NotificationService.Show(Strings.SymbolsCleared, Strings.RemovedSymbols(count), NotificationType.Success);
     }

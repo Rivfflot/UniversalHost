@@ -1,3 +1,4 @@
+using ReactiveUI.SourceGenerators;
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -5,6 +6,12 @@ using System.Threading;
 using UniversalHost.FirmwareSymbols;
 
 namespace UniversalHost.Models.Symbols;
+
+public sealed partial class MonitorSymbolInfo : UserSymbolInfo
+{
+    [Reactive] private bool _isMonitored = false;
+    [Reactive] private ushort _channelId;
+}
 
 public abstract class MonitorSymbolRuntime(MonitorSymbolInfo symbol) : SymbolRuntime<MonitorSymbolInfo>(symbol)
 {

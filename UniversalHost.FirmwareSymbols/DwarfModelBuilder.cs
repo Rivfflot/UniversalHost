@@ -33,13 +33,13 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 Linked = _raw.Linked,
                 LittleEndian = _raw.LittleEndian
             },
-            Symbols = symbols,
+            Symbols = symbols.ToArray(),
             ExcludedSymbolNames = [.. excluded],
             Types = _types,
-            Diagnostics = _raw.Diagnostics,
+            Diagnostics = _raw.Diagnostics.ToArray(),
             SymbolsComplete = _raw.SymbolsComplete,
             TypesComplete = _raw.TypesComplete && variables.Count > 0,
-            DwarfVersions = _raw.DwarfVersions ?? []
+            DwarfVersions = _raw.DwarfVersions
         };
     }
 
@@ -249,10 +249,10 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
             return equal;
         }
 
-        bool CompareMembers(List<MemberLayout> left, List<MemberLayout> right, int depth)
+        bool CompareMembers(MemberLayout[] left, MemberLayout[] right, int depth)
         {
-            if (left.Count != right.Count) return false;
-            for (int i = 0; i < left.Count; i++)
+            if (left.Length != right.Length) return false;
+            for (int i = 0; i < left.Length; i++)
             {
                 var first = left[i];
                 var second = right[i];
@@ -322,9 +322,11 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
         }
         if (n.Tag is 0x13 or 0x17 or 0x02)
         {
-            List<MemberLayout> members = [];
+            var children = n.Children ?? [];
+            var members = new MemberLayout[children.Count(static child => child.Tag == 0x0d)];
+            int memberIndex = 0;
             bool complete = Number(n, 0x3c) != 1 && size.HasValue;
-            foreach (var child in n.Children ?? [])
+            foreach (var child in children)
             {
                 if (child.Tag == 0x1c) { complete = false; continue; } // C++ inheritance requires more layout semantics
                 if (child.Tag != 0x0d) continue;
@@ -337,8 +339,8 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 ulong? offset = child.MemberOffset ?? (!child.HasMemberLocation && !bitfield &&
                     Number(child, 0x3c) != 1 && (child.Version >= 4 || n.Tag == 0x17) ? 0UL : null);
                 if (memberName.Length == 0 || (!offset.HasValue && !bitfield)) complete = false;
-                members.Add(new(memberName, memberType, offset, bitfield,
-                    bitfield ? Strings.UnsupportedBitField : offset.HasValue ? "" : Strings.UnsupportedMemberLocation));
+                members[memberIndex++] = new(memberName, memberType, offset, bitfield,
+                    bitfield ? Strings.UnsupportedBitField : offset.HasValue ? "" : Strings.UnsupportedMemberLocation);
                 // Populate referenced layouts. Recursion through pointers is not followed.
                 if (BuildType(memberType).Kind == LayoutKind.Unsupported) complete = false;
             }
@@ -354,10 +356,12 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
         {
             var elementId = Reference(n, Type);
             var element = BuildType(elementId);
-            List<ArrayDimension> dimensions = [];
+            var children = n.Children ?? [];
+            var dimensions = new ArrayDimension[children.Count(static child => child.Tag == 0x21)];
+            int dimensionIndex = 0;
             bool supportedOrder = Number(n, 0x09) is null or 0;
             if (Attribute(n, 0x51) != null && !Number(n, 0x51).HasValue) supportedOrder = false;
-            foreach (var child in n.Children ?? [])
+            foreach (var child in children)
             {
                 if (child.Tag != 0x21) continue;
                 long lower = Number(child, 0x22) ?? 0;
@@ -373,11 +377,11 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                     stride = _raw.AddressUnitBits > 0 && bitStride % _raw.AddressUnitBits == 0 ? NonNegative(bitStride / _raw.AddressUnitBits) : null;
                     if (!stride.HasValue) supportedOrder = false;
                 }
-                dimensions.Add(new(lower, count, stride));
+                dimensions[dimensionIndex++] = new(lower, count, stride);
             }
             ulong? running = NonNegative(Number(n, 0x51)) ?? element.SizeUnits;
             if (Number(n, 0x2e).HasValue) supportedOrder = false; // packed bit arrays are not addressable scalars
-            for (int i = dimensions.Count - 1; i >= 0; --i)
+            for (int i = dimensions.Length - 1; i >= 0; --i)
             {
                 var dim = dimensions[i];
                 ulong? stride = dim.StrideUnits ?? running;
@@ -385,7 +389,7 @@ internal sealed class DwarfModelBuilder(RawImage raw, CancellationToken token = 
                 running = stride.HasValue && dim.Count.HasValue ? checked(stride.Value * dim.Count.Value) : null;
             }
             size ??= running;
-            bool complete = supportedOrder && size.HasValue && dimensions.Count > 0 && dimensions.All(d => d.Count.HasValue && d.StrideUnits.HasValue);
+            bool complete = supportedOrder && size.HasValue && dimensions.Length > 0 && dimensions.All(d => d.Count.HasValue && d.StrideUnits.HasValue);
             return type with
             {
                 Kind = LayoutKind.Array,

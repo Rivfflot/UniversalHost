@@ -302,7 +302,7 @@ public class ProjectSaveService : ReactiveObject
 
             void RebaseRows(string name, string? list = null)
             {
-                const string property = nameof(SymbolInfo.SourceKey);
+                const string property = nameof(UserSymbolInfo.SourceKey);
                 var data = JsonNode.Parse(entries[name])!;
                 var rows = (list == null ? data : data[list]!).AsArray();
                 foreach (var row in rows)
@@ -355,7 +355,7 @@ public class ProjectSaveService : ReactiveObject
             General = ReadRequired<GeneralConfig>(ProjectEntryNames.General),
             Monitoring = ReadRequired<MonitoringConfig>(ProjectEntryNames.Monitoring)
         };
-        project.Firmware.RestoreFirmware(ReadRequired<List<FirmwareImage>>(ProjectEntryNames.Firmware));
+        project.Firmware.FirmwareSnapshots = ReadRequired<FirmwareImage[]>(ProjectEntryNames.Firmware);
         project.Calibration.CalibratedSymbols.AddOrUpdate(
             ReadRequired<List<CalibrateSymbolInfo>>(ProjectEntryNames.Calibration));
         var resetChannelCount = project.Monitoring.ResetMissingChannelAssignments();

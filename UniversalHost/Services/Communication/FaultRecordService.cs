@@ -14,8 +14,8 @@ internal sealed class FaultRecordNotCompletedException : InvalidOperationExcepti
 
 public class FaultRecordService
 {
-    private readonly SymbolInfo _recordStatusSymbol;
-    private readonly SymbolInfo _recordDataSymbol;
+    private readonly uint _recordStatusAddress;
+    private readonly uint _recordDataAddress;
     private readonly IProgress<double> _progress;
     private readonly IProgress<string> _stage;
 
@@ -29,10 +29,10 @@ public class FaultRecordService
     private const int HeaderBytes = 50;
     private const int ChannelInfoBytes = 38;
 
-    public FaultRecordService(SymbolInfo recordStatus, SymbolInfo recordData, IProgress<double> progress, IProgress<string> stage)
+    public FaultRecordService(uint recordStatus, uint recordData, IProgress<double> progress, IProgress<string> stage)
     {
-        _recordStatusSymbol = recordStatus;
-        _recordDataSymbol = recordData;
+        _recordStatusAddress = recordStatus;
+        _recordDataAddress = recordData;
         _progress = progress;
         _stage = stage;
     }
@@ -46,7 +46,7 @@ public class FaultRecordService
         _stage.Report(Strings.ReadingRecorderStatus);
         _progress.Report(0);
         // 检查录波状态
-        var recorderStatus = await ReadAgAsync(client, client.CalculateAgLen(1), _recordStatusSymbol.Address, Strings.ReadingRecorderStatus);
+        var recorderStatus = await ReadAgAsync(client, client.CalculateAgLen(1), _recordStatusAddress, Strings.ReadingRecorderStatus);
         if (recorderStatus == null || recorderStatus.Length == 0)
         {
             _stage.Report(Strings.InvalidRecorderStatus);
@@ -62,7 +62,7 @@ public class FaultRecordService
         // 读取 Header
         byte headerAgLen = client.CalculateAgLen(HeaderBytes);
         uint agOffset = 0;
-        byte[] header = await ReadAgAsync(client, headerAgLen, _recordDataSymbol.Address + agOffset, Strings.ReadingRecordHeader);
+        byte[] header = await ReadAgAsync(client, headerAgLen, _recordDataAddress + agOffset, Strings.ReadingRecordHeader);
         if (header == null || header.Length < HeaderBytes)
         {
             _stage.Report(Strings.InvalidRecordFrameHeaderLength);
@@ -77,7 +77,7 @@ public class FaultRecordService
         byte channelAgLen = client.CalculateAgLen(ChannelInfoBytes);
         for (int i = 0; i < faultRecord.ChannelNum; i++)
         {
-            byte[] channelInfo = await ReadAgAsync(client, channelAgLen, _recordDataSymbol.Address + agOffset, Strings.ReadingChannel(i + 1));
+            byte[] channelInfo = await ReadAgAsync(client, channelAgLen, _recordDataAddress + agOffset, Strings.ReadingChannel(i + 1));
             if (channelInfo == null || channelInfo.Length < ChannelInfoBytes)
             {
                 var channel = i;
@@ -93,7 +93,7 @@ public class FaultRecordService
         }
 
         // 读取录波数据（按时间顺序）
-        uint dataStartAg = _recordDataSymbol.Address + agOffset; // 第一个通道数据的 AG 起始地址
+        uint dataStartAg = _recordDataAddress + agOffset; // 第一个通道数据的 AG 起始地址
 
         for (int i = 0; i < faultRecord.RecordSymbolRuntimes.Count; i++)
         {

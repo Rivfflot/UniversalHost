@@ -61,7 +61,7 @@ internal sealed class RawImage
     public List<RawNode>? Nodes { get; set; }
     public Dictionary<string, string> Signatures { get; set; } = [];
     public List<string> Diagnostics { get; set; } = [];
-    public List<int>? DwarfVersions { get; set; }
+    public int[] DwarfVersions { get; set; } = [];
 }
 internal sealed record RawSymbol(string Name, ulong Address, ulong Size);
 internal sealed class RawNode(int capacity)

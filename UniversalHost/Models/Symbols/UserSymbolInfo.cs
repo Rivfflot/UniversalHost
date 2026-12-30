@@ -12,9 +12,9 @@ namespace UniversalHost.Models.Symbols;
 public enum SymbolInputKind { Offset, ArrayIndex }
 
 /// <summary>
-/// 从固件文件读取的根符号信息；具体成员访问由 UserSymbolInfo 保存。
+/// 监控和标定变量共用的固件符号、成员访问及用户配置。
 /// </summary>
-public partial class SymbolInfo : ReactiveObject
+public abstract partial class UserSymbolInfo : ReactiveObject
 {
     // 保存的固件路径，关联类型快照并区分不同目录中的同名文件。
     [Reactive] private string _sourceKey = string.Empty;
@@ -42,25 +42,7 @@ public partial class SymbolInfo : ReactiveObject
     }
     [Reactive] private uint _size = 0;
     [JsonIgnore] public string AddressHex => _addressHex;
-    public static Func<SymbolInfo, bool> CreateSymbolInfoSearchFilter(string? searchText)
-    {
-        if (string.IsNullOrWhiteSpace(searchText))
-        {
-            return _ => true; // 显示所有项
-        }
 
-        return symbol =>
-            symbol.Name?.Contains(searchText, StringComparison.OrdinalIgnoreCase) == true ||
-            symbol.AddressHex.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-            symbol.SourceFileName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) == true;
-    }
-}
-
-/// <summary>
-/// 在SymbolInfo的基础上增加了用户可自定义的信息
-/// </summary>
-public abstract partial class UserSymbolInfo : SymbolInfo
-{
     internal static bool AffectsLayout(string? propertyName) => propertyName is
         nameof(DataType) or nameof(Address) or nameof(Offset) or nameof(Mode) or nameof(Access) or
         nameof(MemberPath) or nameof(Definition) or nameof(Target);

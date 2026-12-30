@@ -42,24 +42,31 @@ public static partial class SymbolSelectionService
     public static IReadOnlyList<SymbolTableEntry> BuildRows(FirmwareConfig firmware)
     {
         List<SymbolTableEntry> rows = [];
-        foreach (var root in firmware.Symbols.Items)
+        foreach (var image in firmware.FirmwareSnapshots)
+            AppendRows(rows, image);
+        return rows;
+    }
+
+    private static void AppendRows(List<SymbolTableEntry> rows, FirmwareImage image)
+    {
+        var fileName = System.IO.Path.GetFileName(image.SourcePath);
+        HashSet<string> visiting = [];
+        foreach (var root in image.Symbols)
         {
-            var image = FirmwareSymbolService.FindImage(firmware, root);
-            TypeLayout? type = null;
-            if (root.Definition != null) image?.Types.TryGetValue(root.Definition.TypeId, out type);
-            HashSet<string> visiting = [];
+            if (root.Address > uint.MaxValue) continue;
+            image.Types.TryGetValue(root.TypeId, out var type);
             Visit("", type, 0, true);
 
             void Visit(string path, TypeLayout? current, ulong? offset, bool canAdd)
             {
-                var dimensions = ArrayDimensions(image, current);
-                string lengths = string.Concat(dimensions.Select(d => $"[{d.Count?.ToString(CultureInfo.InvariantCulture) ?? "?"}]"));
-                ulong? address = offset.HasValue && offset <= uint.MaxValue - (ulong)root.Address ? root.Address + offset : null;
+                var dimensions = current?.Kind == LayoutKind.Array ? ArrayDimensions(image, current) : [];
+                string lengths = dimensions.Count == 0 ? string.Empty : string.Concat(dimensions.Select(d => $"[{d.Count?.ToString(CultureInfo.InvariantCulture) ?? "?"}]"));
+                ulong? address = offset.HasValue && offset <= uint.MaxValue - root.Address ? root.Address + offset : null;
                 string code = TypeCode(image, current);
-                rows.Add(new(root, path, root.Name + path + lengths, DisplayType(code), address,
-                    current?.SizeUnits ?? (path.Length == 0 ? root.Size : null), canAdd && offset.HasValue &&
-                    !dimensions.Any(d => d.Count == 0)) { TypeCode = code });
-                if (current == null || image == null || visiting.Count >= 64 || !visiting.Add(current.Id)) return;
+                rows.Add(new(image, root, fileName, path, root.Name + path + lengths, DisplayType(code), address,
+                    current?.SizeUnits ?? (path.Length == 0 ? Math.Min(root.SizeUnits, uint.MaxValue) : null), canAdd && offset.HasValue &&
+                    (dimensions.Count == 0 || !dimensions.Any(d => d.Count == 0))) { TypeCode = code });
+                if (current?.Kind is not (LayoutKind.Array or LayoutKind.Structure or LayoutKind.Union) || visiting.Count >= 64 || !visiting.Add(current.Id)) return;
                 try
                 {
                     if (current.Kind == LayoutKind.Array)
@@ -78,24 +85,25 @@ public static partial class SymbolSelectionService
                 foreach (var member in parent.Members)
                 {
                     if (member.Name.Length == 0) continue;
-                    image!.Types.TryGetValue(member.TypeId, out var child);
+                    image.Types.TryGetValue(member.TypeId, out var child);
                     ulong? memberOffset = offset.HasValue && member.OffsetUnits.HasValue && member.OffsetUnits <= ulong.MaxValue - offset
                         ? offset + member.OffsetUnits : null;
                     Visit(path + "." + member.Name, child, memberOffset, !member.BitField);
                 }
             }
         }
-        return rows;
     }
 
-    private static IReadOnlyList<ArrayDimension> ArrayDimensions(FirmwareImage? image, TypeLayout? type)
+    private static IReadOnlyList<ArrayDimension> ArrayDimensions(FirmwareImage image, TypeLayout type)
     {
-        List<ArrayDimension> dimensions = [];
-        HashSet<string> seen = [];
-        while (type?.Kind == LayoutKind.Array && seen.Add(type.Id))
+        if (!image.Types.TryGetValue(type.ElementTypeId, out var element) || element.Kind != LayoutKind.Array)
+            return type.Dimensions;
+        List<ArrayDimension> dimensions = [.. type.Dimensions];
+        HashSet<string> seen = [type.Id];
+        while (element.Kind == LayoutKind.Array && seen.Add(element.Id))
         {
-            dimensions.AddRange(type.Dimensions);
-            if (image == null || !image.Types.TryGetValue(type.ElementTypeId, out type)) break;
+            dimensions.AddRange(element.Dimensions);
+            if (!image.Types.TryGetValue(element.ElementTypeId, out element)) break;
         }
         return dimensions;
     }
@@ -112,10 +120,11 @@ public static partial class SymbolSelectionService
     {
         if (FirmwareImportCoordinator.Instance.IsBusy) throw new InvalidOperationException(Strings.WaitForFirmware);
         var project = ProjectSaveService.Instance.Project;
-        if (!project.Firmware.Symbols.Items.Contains(row.Root)) throw new InvalidOperationException(Strings.SymbolSnapshotChangedSelectTheVariable);
+        if (!Array.Exists(project.Firmware.FirmwareSnapshots, image => ReferenceEquals(image, row.Image)))
+            throw new InvalidOperationException(Strings.SymbolSnapshotChangedSelectTheVariable);
         UserSymbolInfo access = calibrate
-            ? CreateAccess<CalibrateSymbolInfo>(project.Firmware, row)
-            : CreateAccess<MonitorSymbolInfo>(project.Firmware, row);
+            ? CreateAccess<CalibrateSymbolInfo>(row)
+            : CreateAccess<MonitorSymbolInfo>(row);
         IEnumerable<UserSymbolInfo> otherSymbols = calibrate
             ? project.Monitoring.MonitoredSymbols
             : project.Calibration.CalibratedSymbols.Items;
@@ -136,32 +145,26 @@ public static partial class SymbolSelectionService
         return access;
     }
 
-    private static TSymbol CreateAccess<TSymbol>(FirmwareConfig firmware, SymbolTableEntry row)
+    private static TSymbol CreateAccess<TSymbol>(SymbolTableEntry row)
         where TSymbol : UserSymbolInfo, new()
     {
         // 只创建独立访问项，不修改已有变量或设备采集布局；调用方负责列表修改限制。
         if (!row.CanAdd) throw new InvalidOperationException(Strings.UnsupportedMember);
-        var image = FirmwareSymbolService.FindImage(firmware, row.Root);
-        var definition = row.Root.Definition;
+        var image = row.Image;
+        var definition = row.Root;
         string path = row.Path;
-        if (image != null && definition != null)
-        {
-            var objectAccess = AccessPathResolver.ResolveObject(image, definition, path);
-            if (image.Types.TryGetValue(objectAccess.TypeId, out var type)) path = AccessPathResolver.GetDefaultElementPath(image, type, path);
-            var scalar = AccessPathResolver.Resolve(image, definition, path);
-            if (scalar.Status == AccessStatus.Verified)
-            {
-                var automatic = FirmwareSymbolService.CreateAccess<TSymbol>(firmware, row.Root, path, false);
-                automatic.InputKind = Indices().IsMatch(path) ? SymbolInputKind.ArrayIndex : SymbolInputKind.Offset;
-                return automatic;
-            }
-        }
-        var manual = FirmwareSymbolService.CreateAccess<TSymbol>(firmware, row.Root, "", true);
+        var objectAccess = AccessPathResolver.ResolveObject(image, definition, path);
+        if (image.Types.TryGetValue(objectAccess.TypeId, out var type)) path = AccessPathResolver.GetDefaultElementPath(image, type, path);
+        var scalar = AccessPathResolver.Resolve(image, definition, path);
+        if (scalar.Status == AccessStatus.Verified)
+            return FirmwareSymbolService.CreateAccess<TSymbol>(image, definition, scalar);
+
+        var manual = FirmwareSymbolService.CreateAccess<TSymbol>(image, definition, null);
         manual.MemberPath = path;
         manual.Name = row.Root.Name + path;
         manual.Offset = checked((uint)((row.Address ?? row.Root.Address) - row.Root.Address));
         manual.InputKind = Indices().IsMatch(path) ? SymbolInputKind.ArrayIndex : SymbolInputKind.Offset;
-        if (manual.InputKind == SymbolInputKind.ArrayIndex && image != null && definition != null)
+        if (manual.InputKind == SymbolInputKind.ArrayIndex)
         {
             var element = AccessPathResolver.ResolveObject(image, definition, path);
             if (element.Status != AccessStatus.Verified) throw new InvalidOperationException(element.Reason);

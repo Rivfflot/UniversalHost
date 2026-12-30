@@ -155,26 +155,25 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
             .Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 row.SourceFileName.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200))
-            .Select(row => new { source = row.Root.SourceKey, root = row.Root.Name, address = row.Root.Address,
+            .Select(row => new { source = row.Image.SourcePath, root = row.Root.Name, address = row.Root.Address,
                 path = row.Path, row.Name, row.TypeName, row.AddressHex, row.CanAdd }).ToArray();
     }
 
     private static UserSymbolInfo AddVariable(string source, string root, uint address, string path, bool calibration)
     {
-        var matches = CurrentProject.Firmware.Symbols.Items.Where(r => r.SourceKey == source &&
+        var image = CurrentProject.Firmware.FirmwareSnapshots.SingleOrDefault(f => f.SourcePath == source);
+        var matches = image?.Symbols.Where(r =>
             r.Name == root && r.Address == address).Take(2).ToArray();
-        if (matches.Length != 1) throw new InvalidOperationException("No unique root symbol match. Run symbol_search again.");
+        if (image == null || matches?.Length != 1) throw new InvalidOperationException("No unique root symbol match. Run symbol_search again.");
         var symbol = matches[0];
         ulong resolved = address;
         if (path.Length != 0)
         {
-            var image = FirmwareSymbolService.FindImage(CurrentProject.Firmware, symbol);
-            if (image == null || symbol.Definition == null) throw new InvalidOperationException("Missing type snapshot.");
-            var member = AccessPathResolver.ResolveObject(image, symbol.Definition, path);
+            var member = AccessPathResolver.ResolveObject(image, symbol, path);
             if (member.Status != AccessStatus.Verified) throw new ArgumentException(member.Reason);
             resolved = member.Address;
         }
-        var row = new SymbolTableEntry(symbol, path, root + path, "", resolved, null);
+        var row = new SymbolTableEntry(image, symbol, System.IO.Path.GetFileName(source), path, root + path, "", resolved, null);
         return SymbolSelectionService.AddConfiguredSymbol(row, calibration);
     }
 

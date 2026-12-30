@@ -74,7 +74,7 @@ public static partial class AccessPathResolver
                 }
                 else
                 {
-                    if (type.Kind != LayoutKind.Array || dimension >= type.Dimensions.Count) return Fail(AccessStatus.Unsupported, Strings.ExpectedCompleteArray);
+                    if (type.Kind != LayoutKind.Array || dimension >= type.Dimensions.Length) return Fail(AccessStatus.Unsupported, Strings.ExpectedCompleteArray);
                     var dim = type.Dimensions[dimension];
                     if (!long.TryParse(match.Groups[2].ValueSpan, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var index))
                         return Fail(AccessStatus.InvalidPath, Strings.ArrayIndexOverflow);
@@ -84,7 +84,7 @@ public static partial class AccessPathResolver
                     dimensions?.Add(dim);
                     offset = checked(offset + checked((ulong)(index - dim.LowerBound) * dim.StrideUnits.Value));
                     dimension++;
-                    if (dimension < type.Dimensions.Count) continue;
+                    if (dimension < type.Dimensions.Length) continue;
                     dimension = 0;
                     if (!image.Types.TryGetValue(type.ElementTypeId, out type)) return Fail(AccessStatus.Unverified, Strings.MissingArrayElementType);
                 }

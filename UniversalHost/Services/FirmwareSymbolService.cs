@@ -21,50 +21,17 @@ public sealed record FirmwareUpdateReport(List<FirmwareFileUpdate> UpdatedFiles,
 /// <summary>Explicit import/update only. Project loading must never call this service.</summary>
 public static class FirmwareSymbolService
 {
-    public static FirmwareImage? FindImage(FirmwareConfig firmware, SymbolInfo symbol) =>
+    public static FirmwareImage? FindImage(FirmwareConfig firmware, UserSymbolInfo symbol) =>
         firmware.FirmwareSnapshots.SingleOrDefault(f => f.SourcePath == symbol.SourceKey);
 
-    internal static IEnumerable<SymbolInfo> CreateRootSymbols(FirmwareImage image)
-    {
-        var fileName = Path.GetFileName(image.SourcePath);
-        foreach (var symbol in image.Symbols)
-        {
-            if (symbol.Address > uint.MaxValue)
-                continue;
-            yield return new SymbolInfo
-            {
-                SourceFileName = fileName,
-                SourceKey = image.SourcePath,
-                Name = symbol.Name,
-                Address = (uint)symbol.Address,
-                Size = (uint)Math.Min(symbol.SizeUnits, uint.MaxValue),
-                Definition = symbol
-            };
-        }
-    }
-
-    public static TSymbol CreateAccess<TSymbol>(FirmwareConfig firmware, SymbolInfo root, string path, bool manual)
+    internal static TSymbol CreateAccess<TSymbol>(FirmwareImage image, FirmwareSymbol root, AccessResolution? resolution)
         where TSymbol : UserSymbolInfo, new()
     {
-        // 新建访问项不影响已有变量，允许在监控期间创建标定变量。
-        var user = new TSymbol
-        {
-            Name = root.Name,
-            SourceFileName = root.SourceFileName,
-            SourceKey = root.SourceKey,
-            Address = root.Address,
-            Size = root.Size,
-            Definition = root.Definition
-        };
-        var image = FindImage(firmware, root);
-        if (image != null) user.Target = image.Target;
-        if (!manual && image != null && root.Definition != null)
-        {
-            var resolution = AccessPathResolver.Resolve(image, root.Definition, path);
-            if (resolution.Status != AccessStatus.Verified) throw new InvalidOperationException(resolution.Reason);
-            ApplyVerified(user, image, root.Definition, resolution);
-        }
-        else if (!manual && path.Length > 0) throw new InvalidOperationException(Strings.MemberAccessRequiresACompleteType);
+        var user = new TSymbol { Name = root.Name };
+        if (resolution != null)
+            ApplyVerified(user, image, root, resolution);
+        else
+            UpdateRoot(user, image, root);
         user.RefreshAccessDisplay();
         return user;
     }
@@ -106,8 +73,7 @@ public static class FirmwareSymbolService
     {
         EnsureLayoutEditable();
         project.Firmware.FirmwareSnapshots = project.Firmware.FirmwareSnapshots
-            .Where(f => source != null && f.SourcePath != source).ToList();
-        project.Firmware.Symbols.Edit(list => list.RemoveMany(list.Where(s => source == null || s.SourceKey == source).ToArray()));
+            .Where(f => source != null && f.SourcePath != source).ToArray();
     }
 
     public static async Task<FirmwareUpdateReport> UpdateAsync(ProjectData project, string projectPath,
@@ -163,7 +129,7 @@ public static class FirmwareSymbolService
             return;
 
         var reason = Strings.IncompleteFirmwareSymbols;
-        if (image.Diagnostics.Count > 0)
+        if (image.Diagnostics.Length > 0)
             reason += $"：{string.Join(Environment.NewLine, image.Diagnostics)}";
         throw new InvalidDataException(reason);
     }
@@ -201,14 +167,8 @@ public static class FirmwareSymbolService
                 var items = all.Where(item => item.SourceKey == source).ToArray();
                 int removedBefore = removed.Count;
                 diagnostics.AddRange(image.Diagnostics.Select(d => $"{image.SourcePath}: {d}"));
-                var oldImages = project.Firmware.FirmwareSnapshots.Where(f => f.SourcePath != source).ToList();
-                oldImages.Add(image);
-                project.Firmware.FirmwareSnapshots = oldImages;
-                project.Firmware.Symbols.Edit(list =>
-                {
-                    list.RemoveMany(list.Where(s => s.SourceKey == source).ToArray());
-                    list.AddRange(CreateRootSymbols(image));
-                });
+                project.Firmware.FirmwareSnapshots = project.Firmware.FirmwareSnapshots
+                    .Where(f => f.SourcePath != source).Append(image).ToArray();
                 foreach (var item in items)
                 {
                     var (root, ambiguous) = MatchRoot(image, item);

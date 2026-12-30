@@ -73,7 +73,7 @@ internal sealed partial class DesktopOperations
             case "symbol_files": return device.SymbolFilePaths.Items.Select(source =>
             {
                 var image = CurrentProject.Firmware.FirmwareSnapshots.FirstOrDefault(f => f.SourcePath == source);
-                return new { source, image?.Sha256, symbols = image?.Symbols.Count, image?.Target };
+                return new { source, image?.Sha256, symbols = image?.Symbols.Length, image?.Target };
             }).ToArray();
             case "symbol_reload":
             case "symbol_import":

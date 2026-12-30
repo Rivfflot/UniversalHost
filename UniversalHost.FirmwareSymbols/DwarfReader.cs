@@ -61,7 +61,7 @@ internal sealed class DwarfReader(RawImage image, Dictionary<string, ReadOnlyMem
         _ids.Clear();
         if (_deferred.Count != 0) image.Resolve = Resolve;
         image.DwarfVersions = [.. _versions];
-        image.DwarfVersions.Sort();
+        Array.Sort(image.DwarfVersions);
         image.TypesComplete = true;
     }
 
