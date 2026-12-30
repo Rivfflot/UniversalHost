@@ -4,6 +4,8 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:vm="using:UniversalHost.ViewModels"
 	xmlns:views="using:UniversalHost.Views"
+	xmlns:controls="using:UniversalHost.Views.Controls"
+	xmlns:deferred="using:Dock.Controls.DeferredContentControl"
 	xmlns:dock="using:Dock.Model.Core"
 	xmlns:project="using:UniversalHost.Services.ProjectFiles"
 	xmlns:mcp="using:UniversalHost.Services.Mcp"
@@ -96,6 +98,15 @@
 	</Window.Resources>
 
 	<Window.Styles>
+		<!-- 只替换标签内容，保留 Dock 的标签栏、拖放目标和 MDI 模板。 -->
+		<Style Selector="DocumentControl /template/ deferred|DeferredContentControl#PART_ContentPresenter">
+			<Setter Property="Template">
+				<ControlTemplate>
+					<controls:WorkspacePages Active="{TemplateBinding Content}"
+											 PageTemplate="{TemplateBinding ContentTemplate}"/>
+				</ControlTemplate>
+			</Setter>
+		</Style>
 		<Style Selector="MenuItem.current-language">
 			<Setter Property="FontWeight" Value="SemiBold"/>
 			<Setter Property="Background" Value="{DynamicResource SelectedLanguageBrush}"/>
@@ -693,7 +704,7 @@
 		</Grid>
 		<Border Grid.Row="1" Grid.ColumnSpan="4" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
 		<!--  主内容区域  -->
-		<DockControl Grid.Row="2" Grid.ColumnSpan="4"
+		<DockControl x:Name="WorkspaceDock" Grid.Row="2" Grid.ColumnSpan="4"
 					 Factory="{Binding Factory}" BorderThickness="0"
 					 Layout="{Binding Layout}">
 		</DockControl>

@@ -14,6 +14,8 @@ namespace UniversalHost;
 
 public class DockFactory : Factory
 {
+    internal const string RootTabId = "RootTabDock";
+
     public DockFactory()
     {
         HideToolsOnClose = true;
@@ -37,7 +39,7 @@ public class DockFactory : Factory
     {
         var tabDock = new DocumentDock
         {
-            Id = "RootTabDock",
+            Id = RootTabId,
             VisibleDockables = CreateList<IDockable>(defaultTab),
             ActiveDockable = defaultTab,
             CanClose = false,
@@ -308,35 +310,27 @@ public class DockFactory : Factory
     }
     public override void OnDockableClosed(IDockable? dockable)
     {
-        if (dockable is Document doc)
-        {
-            if (doc.Context is GridMonitorViewModel vm)
-            {
-                vm.Dispose();
-                DockableRegistry.GridMonitorDocuments.Remove(vm.Id);
-            }
-            else if (doc.Context is CurveMonitorViewModel vm2)
-            {
-                vm2.Dispose();
-                DockableRegistry.CurveMonitorDocuments.Remove(vm2.Id);
-            }
-            else if (doc.Context is GridCalibrateViewModel vm3)
-            {
-                vm3.Dispose();
-                DockableRegistry.GridCalibrateDocuments.Remove(vm3.Id);
-            }
-            else if (doc.Context is UserCommandViewModel vm4)
-            {
-                vm4.Dispose();
-                DockableRegistry.UserCommandDocuments.Remove(vm4.Id);
-            }
-            else if (doc.Context is BitsMonitorViewModel vm5)
-            {
-                vm5.Dispose();
-                DockableRegistry.BitsMonitorDocuments.Remove(vm5.Id);
-            }
-        }
+        // 关闭整个工作区时 Dock 不会逐个报告内部文档关闭。移动窗口不会走此路径。
+        if (dockable is DocumentDock { LayoutMode: DocumentLayoutMode.Mdi } tab)
+            foreach (var document in (tab.VisibleDockables ?? []).OfType<Document>())
+                ReleaseDocument(document);
+        else if (dockable is Document doc)
+            ReleaseDocument(doc);
         base.OnDockableClosed(dockable);
+    }
+
+    private static void ReleaseDocument(Document doc)
+    {
+        IDisposable? removed = doc.Context switch
+        {
+            GridMonitorViewModel vm when DockableRegistry.GridMonitorDocuments.Remove(vm.Id) => vm,
+            CurveMonitorViewModel vm when DockableRegistry.CurveMonitorDocuments.Remove(vm.Id) => vm,
+            GridCalibrateViewModel vm when DockableRegistry.GridCalibrateDocuments.Remove(vm.Id) => vm,
+            UserCommandViewModel vm when DockableRegistry.UserCommandDocuments.Remove(vm.Id) => vm,
+            BitsMonitorViewModel vm when DockableRegistry.BitsMonitorDocuments.Remove(vm.Id) => vm,
+            _ => null
+        };
+        removed?.Dispose();
     }
 
     internal static void SetMdiPosition(IDockable dockable, Point? position)

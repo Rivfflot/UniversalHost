@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ReactiveUI;
 using ReactiveUI.Avalonia;
@@ -21,6 +20,7 @@ using UniversalHost.Models.Plotting;
 using UniversalHost.Services.Localization;
 using UniversalHost.Services.Plotting;
 using UniversalHost.ViewModels.Documents;
+using UniversalHost.Views.Behaviors;
 
 namespace UniversalHost.Views.Documents;
 
@@ -91,7 +91,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         {
             bool changed = _measurements?.PointerExited() == true;
             if (_measurementDragPointer == null && _yAxisDragPointer == null) CurvePlot.SetCursor(ScottPlot.Cursor.Arrow);
-            if (changed) CurvePlot.Refresh();
+            if (changed) RedrawPlot();
         };
         CurvePlot.PointerCaptureLost += (_, _) =>
         {
@@ -124,14 +124,22 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             bool sharedYAxisInitialized = viewModel.CurvesLayout.SharedYAxisRange is { IsValid: true };
             if (viewModel.CurvesLayout.SharedYAxisRange is { IsValid: true } sharedRange)
                 sharedYAxis.Range.Set(sharedRange.Min, sharedRange.Max);
+            bool pendingAutoScale = false;
             void RefreshPlot(bool force = true, bool resetAutoScale = false)
             {
+                if (!IsEffectivelyVisible)
+                {
+                    pendingAutoScale |= resetAutoScale;
+                    return;
+                }
+                resetAutoScale |= pendingAutoScale;
+                pendingAutoScale = false;
                 UpdateYAxisAssignments();
                 bool changed = UpdateCurveRenderRanges() || _sharedYAxisDirty;
                 if (force || changed) UpdateChannelAxes();
                 if (!force && !changed)
                 {
-                    if (measurements.Update()) CurvePlot.Refresh();
+                    if (measurements.Update()) RedrawPlot();
                     return;
                 }
                 if (viewModel.SelectedCurveItem is { } selected && _curves.TryGetValue(selected, out var curve))
@@ -172,7 +180,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                 CurvePlot.Plot.MoveToTop(_scanLineLabels);
                 measurements.BringToFront();
                 _sharedYAxisDirty = false;
-                CurvePlot.Refresh();
+                RedrawPlot();
             }
             Action<CurveMonitorLayout.CurveItem> removeCurveHandler = RemoveCurve;
             Action<CurveMonitorLayout.CurveItem> addCurveHandler = AddCurve;
@@ -195,7 +203,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             void RefreshLanguage()
             {
                 RefreshPlotMenu();
-                if (measurements.Update()) CurvePlot.Refresh();
+                if (measurements.Update()) RedrawPlot();
             }
             RefreshPlotMenu();
             Loc.Changed += RefreshLanguage;
@@ -273,25 +281,18 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                     measurements.SetMode(mode);
                     CurvePlot.SetCursor(measurements.MouseCursor);
                     measurements.BringToFront();
-                    CurvePlot.Refresh();
+                    RedrawPlot();
                 }).DisposeWith(subscriptions);
-            // UI 定时器不会积压后台 Interval 排入的刷新事件；空闲或隐藏窗口不重绘。
-            // 持续检查版本，也覆盖停止监控后的最后一帧、清空历史和重新显示窗口。
-            var refreshTimer = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromMilliseconds(33),
-            };
-            refreshTimer.Tick += (_, _) =>
-            {
-                if (IsEffectivelyVisible) RefreshPlot(force: false);
-            };
-            refreshTimer.Start();
-            Disposable.Create(refreshTimer.Stop).DisposeWith(subscriptions);
-
+            VisibleRefresh.Start(this, 33, resumed => RefreshPlot(force: resumed)).DisposeWith(subscriptions);
             ApplyPlotTheme();
             RefreshPlot();
         });
     }
+    private void RedrawPlot()
+    {
+        if (IsEffectivelyVisible) CurvePlot.Refresh();
+    }
+
     private void AutoScaleFromMenu(ScottPlot.Plot plot) => AutoScaleView();
 
     private void RefreshPlotMenu()
@@ -358,7 +359,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         e.Pointer.Capture(CurvePlot);
         CurvePlot.Focus();
         e.Handled = true;
-        CurvePlot.Refresh();
+        RedrawPlot();
     }
 
     private void CurvePlot_PointerMoved(object? sender, PointerEventArgs e)
@@ -372,7 +373,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             bool measurementsChanged = _measurements?.PointerMoved(pixel) == true;
             CurvePlot.SetCursor(ScottPlot.Cursor.SizeNorthSouth);
             e.Handled = true;
-            if (axisChanged || measurementsChanged) CurvePlot.Refresh();
+            if (axisChanged || measurementsChanged) RedrawPlot();
             return;
         }
 
@@ -380,7 +381,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         bool changed = _measurements.PointerMoved(pixel);
         CurvePlot.SetCursor(_measurements.GetMouseCursor(pixel));
         if (_measurementDragPointer != null) e.Handled = true;
-        if (changed) CurvePlot.Refresh();
+        if (changed) RedrawPlot();
     }
 
     private void CurvePlot_PointerReleased(object? sender, PointerReleasedEventArgs e)
@@ -398,7 +399,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         EndYAxisDrag();
         e.Handled = true;
         _measurements?.Update();
-        CurvePlot.Refresh();
+        RedrawPlot();
     }
 
     private void CurvePlot_PointerWheelChanged(object? sender, PointerWheelEventArgs e)
@@ -413,7 +414,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
         var point = e.GetPosition(CurvePlot);
         if (!_yAxisDrag.ZoomWheel(curve.Signal.Axes.YAxis, new((float)point.X, (float)point.Y), e.Delta.Y)) return;
         _measurements?.Update();
-        CurvePlot.Refresh();
+        RedrawPlot();
     }
 
     private void CurveMonitorView_KeyDown(object? sender, KeyEventArgs e)
@@ -552,7 +553,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
             CurvePlot.Plot.Grid.XAxisStyle.MajorLineStyle.Color = Colors.White.WithAlpha(40);
             CurvePlot.Plot.Grid.YAxisStyle.MajorLineStyle.Color = Colors.White.WithAlpha(40);
         }
-        CurvePlot.Refresh();
+        RedrawPlot();
     }
     private ChannelAxis AttachChannel(ScottPlot.Plottables.Signal signal, ushort channelId, int capacity)
     {
@@ -626,7 +627,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
     {
         SetXAxisLimits(channelId, range);
         _measurements?.Update();
-        CurvePlot.Refresh();
+        RedrawPlot();
     }
 
     private void AutoScaleView()
@@ -641,7 +642,7 @@ public partial class CurveMonitorView : ReactiveUserControl<CurveMonitorViewMode
                     !CurveAxisAutoScaler.TryAutoScaleY(state.Signal, CurvePlot.Plot.Axes.AutoScaler))
                     CurvePlot.Plot.Axes.AutoScaleY(state.YAxis);
         _measurements?.Update();
-        CurvePlot.Refresh();
+        RedrawPlot();
     }
 
     private void AddCurve(CurveMonitorLayout.CurveItem item)

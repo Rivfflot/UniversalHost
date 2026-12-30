@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Recycling;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -8,6 +9,9 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.ReactiveUI.Controls;
 using Dock.Model.Core;
+using Dock.Model.Core.Events;
+using System.ComponentModel;
+using System.Reactive.Disposables;
 using ReactiveUI;
 using ReactiveUI.Avalonia;
 using ReactiveUI.Primitives;
@@ -41,6 +45,8 @@ namespace UniversalHost.Views
         public MainWindow()
         {
             InitializeComponent();
+            var cache = new ControlRecycling();
+            ControlRecyclingDataTemplate.SetControlRecycling(WorkspaceDock, cache);
             UpdateMaximizeButton();
             UpdateLanguageSelection(LocalUserFiles.Settings.Language);
             MainMenu.AddHandler(PointerPressedEvent, OnWindowDragPressed, RoutingStrategies.Tunnel);
@@ -70,6 +76,27 @@ namespace UniversalHost.Views
                 NotificationService.Register(this);
 
                 if (DataContext is not MainWindowViewModel vm) return;
+
+                // Dock 的控件复用缓存独立于可视树。仅在关闭时移除，跨页移动继续复用。
+                void OnClosed(object? sender, DockableClosedEventArgs e)
+                {
+                    if (e.Dockable is DocumentDock tab)
+                        foreach (var child in tab.VisibleDockables ?? [])
+                            cache.Remove(child);
+                    if (e.Dockable != null) cache.Remove(e.Dockable);
+                }
+                void OnLayoutChanging(object? sender, PropertyChangingEventArgs e)
+                {
+                    if (e.PropertyName == nameof(vm.Layout)) cache.Clear();
+                }
+                vm.Factory.DockableClosed += OnClosed;
+                vm.PropertyChanging += OnLayoutChanging;
+                disposables.Add(Disposable.Create(() =>
+                {
+                    vm.Factory.DockableClosed -= OnClosed;
+                    vm.PropertyChanging -= OnLayoutChanging;
+                    cache.Clear();
+                }));
 
                 disposables.Add(vm.ShowDocumentationWindow.RegisterHandler(interaction =>
                 {

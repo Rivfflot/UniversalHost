@@ -1,4 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
+using System;
+using UniversalHost.ViewModels.Documents;
+using UniversalHost.Views.Behaviors;
 using Avalonia.Input.Platform;
 
 namespace UniversalHost.Views.Documents;
@@ -8,6 +12,21 @@ public partial class BitsMonitorView : UserControl
     public BitsMonitorView()
     {
         InitializeComponent();
+    }
+
+    private IDisposable? _refresh;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _refresh = VisibleRefresh.Start(this, 200, _ => (DataContext as BitsMonitorViewModel)?.RefreshAllBits());
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _refresh?.Dispose();
+        _refresh = null;
+        base.OnDetachedFromVisualTree(e);
     }
 
     private async void CopySymbolNameClickAsync(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

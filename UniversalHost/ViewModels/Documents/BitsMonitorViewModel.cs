@@ -2,7 +2,6 @@ using Avalonia.Media;
 using DynamicData;
 using DynamicData.Kernel;
 using ReactiveUI;
-using ReactiveUI.Primitives.Signals;
 using ReactiveUI.SourceGenerators;
 using System;
 using System.Collections.Generic;
@@ -157,11 +156,6 @@ public partial class BitsMonitorViewModel : ReactiveObject, IDisposable
                   })
                   .Subscribe()
                   .DisposeWith(_disposables);
-
-        Observable.Interval(TimeSpan.FromMilliseconds(200))
-                    .WitnessOn(RxSchedulers.MainThreadScheduler)
-                    .Subscribe(_ => RefreshAllBits())
-                    .DisposeWith(_disposables);
     }
     public bool Contains(Guid symbolId)
     {
@@ -186,7 +180,7 @@ public partial class BitsMonitorViewModel : ReactiveObject, IDisposable
 
         });
     }
-    private void RefreshAllBits()
+    internal void RefreshAllBits()
     {
         foreach (var item in Layout.BitsMonitorSymbols)
         {
