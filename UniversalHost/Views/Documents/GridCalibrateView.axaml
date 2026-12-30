@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
 			 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+			 xmlns:controls="using:UniversalHost.Views.Controls"
 			 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 			 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 			 xmlns:vm="using:UniversalHost.ViewModels.Documents"
@@ -177,7 +178,7 @@
 					<MenuItem
 					Header="{DynamicResource L.RemoveVariable}"
 					Command="{Binding RemoveSelectedSymbolCommand}"/>
-					<MenuItem
+					<controls:ConfirmMenuItem
 					Header="{DynamicResource L.ClearVariables}"
 					Command="{Binding ClearSelectedSymbolsCommand}"/>
 					<MenuItem

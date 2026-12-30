@@ -92,7 +92,7 @@
 				<MenuItem Header="{DynamicResource L.OpenFaultRecorder}" Command="{Binding OpenFaultRecordToolCommand}"
 						  CommandParameter="{Binding $parent[ContextMenu].Tag}"/>
 				<Separator />
-				<MenuItem Header="{DynamicResource L.ResetLayout}" Command="{Binding ResetDockLayoutCommand}"/>
+				<controls:ConfirmMenuItem Header="{DynamicResource L.ResetLayout}" Command="{Binding ResetDockLayoutCommand}"/>
 			</ContextMenu>
 		</ResourceDictionary>
 	</Window.Resources>
@@ -344,7 +344,7 @@
 								  IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}" />
 					</MenuItem.Items>
 				</MenuItem>
-				<MenuItem Header="{DynamicResource L.ResetLayout}"
+				<controls:ConfirmMenuItem Header="{DynamicResource L.ResetLayout}"
 						  IsEnabled="{Binding Source={x:Static project:GlobalStatus.Instance}, Path=IsProjectOpened}"
 						  Command="{Binding ResetDockLayoutCommand}"
 						  />

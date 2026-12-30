@@ -25,7 +25,7 @@
 					  IsEnabled="{Binding ActualAddressHex, Converter={x:Static views:SettingView.IsHexAddress}}" />
 		</ContextMenu>
 		<DataTemplate x:Key="BitAliasControls" x:DataType="models:UserSymbolInfo">
-			<Button Content="{DynamicResource L.ClearBitAliases}" IsEnabled="{Binding HasBitAliases}"
+			<controls:ConfirmButton Classes="confirm-action" Label="{DynamicResource L.ClearBitAliases}" IsEnabled="{Binding HasBitAliases}"
 					Command="{Binding $parent[views:SettingView].DataContext.ClearBitAliasesCommand}"
 					CommandParameter="{Binding}" />
 		</DataTemplate>
@@ -152,7 +152,7 @@
 														<MenuItem Header="{DynamicResource L.Add}"
 																  Command="{Binding $parent[views:SettingView].DataContext.SelectSymbolFileCommand}"
 																  CommandParameter="{Binding $parent[Window]}" />
-														<MenuItem Header="{DynamicResource L.Delete}"
+														<controls:ConfirmMenuItem Header="{DynamicResource L.Delete}"
 																  Command="{Binding $parent[views:SettingView].DataContext.RemoveSymbolFileCommand}"
 																  CommandParameter="{Binding}" />
 														<MenuItem Header="{DynamicResource L.ChangePath}"
@@ -166,7 +166,7 @@
 														<MenuItem Header="{DynamicResource L.OpenFolder}"
 																  Command="{Binding $parent[views:SettingView].DataContext.OpenSymbolFileFolderCommand}"
 																  CommandParameter="{Binding}"/>
-														<MenuItem Header="{DynamicResource L.DeleteAll}"
+														<controls:ConfirmMenuItem Header="{DynamicResource L.DeleteAll}"
 																  Command="{Binding $parent[views:SettingView].DataContext.ClearSymbolFilePathsCommand}" />
 													</ContextMenu>
 											</Setter>
@@ -626,8 +626,9 @@
 									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
 									Label="{DynamicResource L.ClearMonitoredVariables}"
 									Command="{Binding ClearMonitorSymbolsCommand}"/>
-								<Button
-									Content="{DynamicResource L.RemoveDuplicates}"
+								<controls:ConfirmButton Classes="confirm-action"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
+									Label="{DynamicResource L.RemoveDuplicates}"
 									ToolTip.Tip="{DynamicResource L.KeepOneEntryPerMonitoredVariable}"
 									Command="{Binding RemoveDuplicateMonitorSymbolsCommand}"
 									ToolTip.ShowOnDisabled="True"/>
@@ -720,7 +721,8 @@
 																	AutomationProperties.Name="{DynamicResource L.HistoryLength}" ParsingNumberStyle="Integer"
 																	ShowButtonSpinner="False"
 																	Value="{Binding PendingSamples}"/>
-															<Button Content="{DynamicResource L.Apply}" ToolTip.Tip="{DynamicResource L.ClearHistoryForThisChannel}"
+															<controls:ConfirmButton Classes="confirm-action" ConfirmationContext="{Binding PendingSamples}"
+																Label="{DynamicResource L.Apply}" ToolTip.Tip="{DynamicResource L.ClearHistoryForThisChannel}"
 																	Command="{Binding $parent[views:SettingView].DataContext.ApplyMonitorChannelSamplesCommand}"
 																	CommandParameter="{Binding}"/>
 														</StackPanel>
@@ -918,8 +920,9 @@
 									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
 									Label="{DynamicResource L.ClearCalibrationVariables}"
 									Command="{Binding ClearCalibrateSymbolsCommand}"/>
-								<Button
-									Content="{DynamicResource L.RemoveDuplicateCalibrationVariables}"
+								<controls:ConfirmButton Classes="confirm-action"
+									ConfirmationContext="{Binding ProjectSaveServiceInstance.General}"
+									Label="{DynamicResource L.RemoveDuplicateCalibrationVariables}"
 									ToolTip.Tip="{DynamicResource L.DuplicateCalibrationHint}"
 									Command="{Binding RemoveDuplicateCalibrateSymbolsCommand}"
 									ToolTip.ShowOnDisabled="True"/>

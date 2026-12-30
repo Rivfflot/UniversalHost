@@ -51,7 +51,7 @@
                                             Header="{DynamicResource L.RemoveVariable}"
                                             Command="{Binding $parent[UserControl].DataContext.RemoveSelectedSymbolCommand}"
                                             CommandParameter="{Binding}"/>
-                                        <MenuItem
+                                        <controls:ConfirmMenuItem
                                             Header="{DynamicResource L.ClearVariables}"
                                             Command="{Binding $parent[UserControl].DataContext.ClearSelectedSymbolsCommand}"/>
                                         <MenuItem

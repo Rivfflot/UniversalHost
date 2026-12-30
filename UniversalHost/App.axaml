@@ -27,6 +27,12 @@ RequestedThemeVariant="Default">
         <Style Selector="Button:disabled Viewbox, MenuItem:disabled Viewbox">
             <Setter Property="Opacity" Value="0.35"/>
         </Style>
+        <Style Selector="MenuItem:confirming /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource AccentButtonBackground}"/>
+        </Style>
+        <Style Selector="MenuItem:confirming /template/ ContentPresenter#PART_HeaderPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource AccentButtonForeground}"/>
+        </Style>
         <Style Selector="ToolTip">
             <Setter Property="ContentTemplate">
                 <DataTemplate DataType="x:String">
