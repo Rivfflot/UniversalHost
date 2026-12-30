@@ -105,7 +105,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
                 NotificationService.Show(Strings.SaveError, $"{ex.Message}", NotificationType.Error);
             }
         }), _canUseProjectCommands);
-        ReloadSymbolsCommand = ReactiveCommand.CreateFromTask(FirmwareImportCoordinator.Instance.ReloadAsync,
+        ReloadSymbolsCommand = ReactiveCommand.CreateFromTask(SettingViewModel.Instance.ReloadSymbolFileAsync,
             GlobalStatus.Instance.WhenAnyValue(x => x.CanEditFirmwareSymbols)
                 .WitnessOn(RxSchedulers.MainThreadScheduler));
         #endregion

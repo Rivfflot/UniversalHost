@@ -590,7 +590,7 @@ public static class Strings
     public static string UpdateCancelled => Get(nameof(UpdateCancelled));
     public static string UpdateComplete => Get(nameof(UpdateComplete));
     public static string UpdateStopped => Get(nameof(UpdateStopped));
-    public static string UpdatedFilesSymbolsIncludingMembersVariables(object? arg0, object? arg1, object? arg2) => string.Format(Get(nameof(UpdatedFilesSymbolsIncludingMembersVariables)), arg0, arg1, arg2);
+    public static string UpdatedFilesSymbolsVariables(object? arg0, object? arg1, object? arg2) => string.Format(Get(nameof(UpdatedFilesSymbolsVariables)), arg0, arg1, arg2);
     public static string UploadFailed => Get(nameof(UploadFailed));
     public static string UploadSummary(int uploaded, int failed, int pending) => string.Format(Get(nameof(UploadSummary)), uploaded, failed, pending);
     public static string NoVariablesToUpload => Get(nameof(NoVariablesToUpload));

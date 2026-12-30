@@ -41,56 +41,86 @@ public static partial class SymbolSelectionService
 
     public static IReadOnlyList<SymbolTableEntry> BuildRows(FirmwareConfig firmware)
     {
-        List<SymbolTableEntry> rows = [];
-        foreach (var image in firmware.FirmwareSnapshots)
-            AppendRows(rows, image);
+        var images = firmware.FirmwareSnapshots;
+        var rows = new List<SymbolTableEntry>(images.Sum(image => image.Symbols.Length));
+        VisitRows(images, rows);
         return rows;
     }
 
-    private static void AppendRows(List<SymbolTableEntry> rows, FirmwareImage image)
+    internal static IReadOnlyList<SymbolTableEntry> SearchRows(FirmwareConfig firmware, string query, int offset, int limit)
     {
-        var fileName = System.IO.Path.GetFileName(image.SourcePath);
-        HashSet<string> visiting = [];
-        foreach (var root in image.Symbols)
-        {
-            if (root.Address > uint.MaxValue) continue;
-            image.Types.TryGetValue(root.TypeId, out var type);
-            Visit("", type, 0, true);
+        limit = Math.Clamp(limit, 1, 200);
+        var rows = new List<SymbolTableEntry>(limit);
+        VisitRows(firmware.FirmwareSnapshots, rows, query, Math.Max(0, offset), limit);
+        return rows;
+    }
 
-            void Visit(string path, TypeLayout? current, ulong? offset, bool canAdd)
+    // 列表和分页搜索共用展开规则，搜索只构造当前页。
+    private static void VisitRows(FirmwareImage[] images, List<SymbolTableEntry> rows,
+        string? query = null, int skip = 0, int limit = int.MaxValue)
+    {
+        foreach (var image in images)
+        {
+            var fileName = System.IO.Path.GetFileName(image.SourcePath);
+            bool matchFile = query == null || fileName.Contains(query, StringComparison.OrdinalIgnoreCase);
+            HashSet<string> visiting = [];
+            foreach (var root in image.Symbols)
             {
-                var dimensions = current?.Kind == LayoutKind.Array ? ArrayDimensions(image, current) : [];
-                string lengths = dimensions.Count == 0 ? string.Empty : string.Concat(dimensions.Select(d => $"[{d.Count?.ToString(CultureInfo.InvariantCulture) ?? "?"}]"));
-                ulong? address = offset.HasValue && offset <= uint.MaxValue - root.Address ? root.Address + offset : null;
-                string code = TypeCode(image, current);
-                rows.Add(new(image, root, fileName, path, root.Name + path + lengths, DisplayType(code), address,
-                    current?.SizeUnits ?? (path.Length == 0 ? Math.Min(root.SizeUnits, uint.MaxValue) : null), canAdd && offset.HasValue &&
-                    (dimensions.Count == 0 || !dimensions.Any(d => d.Count == 0))) { TypeCode = code });
-                if (current?.Kind is not (LayoutKind.Array or LayoutKind.Structure or LayoutKind.Union) || visiting.Count >= 64 || !visiting.Add(current.Id)) return;
-                try
+                if (root.Address > uint.MaxValue) continue;
+                image.Types.TryGetValue(root.TypeId, out var type);
+                Visit("", type, 0, true);
+                if (rows.Count == limit) break;
+
+                void Visit(string path, TypeLayout? current, ulong? offset, bool canAdd)
                 {
-                    if (current.Kind == LayoutKind.Array)
+                    var dimensions = current?.Kind == LayoutKind.Array ? ArrayDimensions(image, current) : [];
+                    AddRow(path, current, offset, canAdd, dimensions);
+                    if (rows.Count == limit) return;
+                    if (current?.Kind is not (LayoutKind.Array or LayoutKind.Structure or LayoutKind.Union) || visiting.Count >= 64 || !visiting.Add(current.Id)) return;
+                    try
                     {
-                        string elementPath = AccessPathResolver.GetDefaultElementPath(image, current, path);
-                        var element = ElementType(image, current);
-                        if (dimensions.All(d => d.Count is > 0) && element?.Kind is LayoutKind.Structure or LayoutKind.Union)
-                            Members(elementPath, element, offset);
+                        if (current.Kind == LayoutKind.Array)
+                        {
+                            var element = ElementType(image, current);
+                            if (dimensions.All(d => d.Count is > 0) && element?.Kind is LayoutKind.Structure or LayoutKind.Union)
+                                Members(AccessPathResolver.GetDefaultElementPath(image, current, path), element, offset);
+                        }
+                        else if (current.Kind is LayoutKind.Structure or LayoutKind.Union) Members(path, current, offset);
                     }
-                    else if (current.Kind is LayoutKind.Structure or LayoutKind.Union) Members(path, current, offset);
+                    finally { visiting.Remove(current.Id); }
                 }
-                finally { visiting.Remove(current.Id); }
-            }
-            void Members(string path, TypeLayout parent, ulong? offset)
-            {
-                foreach (var member in parent.Members)
+
+                void AddRow(string path, TypeLayout? current, ulong? offset, bool canAdd, IReadOnlyList<ArrayDimension> dimensions)
                 {
-                    if (member.Name.Length == 0) continue;
-                    image.Types.TryGetValue(member.TypeId, out var child);
-                    ulong? memberOffset = offset.HasValue && member.OffsetUnits.HasValue && member.OffsetUnits <= ulong.MaxValue - offset
-                        ? offset + member.OffsetUnits : null;
-                    Visit(path + "." + member.Name, child, memberOffset, !member.BitField);
+                    string lengths = dimensions.Count == 0 ? string.Empty : string.Concat(dimensions.Select(d => $"[{d.Count?.ToString(CultureInfo.InvariantCulture) ?? "?"}]"));
+                    string name = root.Name + path + lengths;
+                    if (!matchFile && !name.Contains(query!, StringComparison.OrdinalIgnoreCase)) return;
+                    if (skip > 0)
+                    {
+                        skip--;
+                        return;
+                    }
+                    ulong? address = offset.HasValue && offset <= uint.MaxValue - root.Address ? root.Address + offset : null;
+                    string code = TypeCode(image, current);
+                    rows.Add(new(image, root, fileName, path, name, DisplayType(code), address,
+                        current?.SizeUnits ?? (path.Length == 0 ? Math.Min(root.SizeUnits, uint.MaxValue) : null), canAdd && offset.HasValue &&
+                        (dimensions.Count == 0 || !dimensions.Any(d => d.Count == 0))) { TypeCode = code });
+                }
+
+                void Members(string path, TypeLayout parent, ulong? offset)
+                {
+                    foreach (var member in parent.Members)
+                    {
+                        if (member.Name.Length == 0) continue;
+                        image.Types.TryGetValue(member.TypeId, out var child);
+                        ulong? memberOffset = offset.HasValue && member.OffsetUnits.HasValue && member.OffsetUnits <= ulong.MaxValue - offset
+                            ? offset + member.OffsetUnits : null;
+                        Visit(path + "." + member.Name, child, memberOffset, !member.BitField);
+                        if (rows.Count == limit) break;
+                    }
                 }
             }
+            if (rows.Count == limit) break;
         }
     }
 
@@ -110,6 +140,9 @@ public static partial class SymbolSelectionService
 
     private static TypeLayout? ElementType(FirmwareImage image, TypeLayout type)
     {
+        if (type.Kind != LayoutKind.Array) return type;
+        if (!image.Types.TryGetValue(type.ElementTypeId, out var element)) return null;
+        if (element.Kind != LayoutKind.Array) return element;
         HashSet<string> seen = [];
         while (type.Kind == LayoutKind.Array)
             if (!seen.Add(type.Id) || !image.Types.TryGetValue(type.ElementTypeId, out type!)) return null;

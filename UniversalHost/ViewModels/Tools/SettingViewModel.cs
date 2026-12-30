@@ -198,7 +198,6 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         _symbolRows.DisposeWith(_disposables);
         Observable.Switch(ProjectSaveService.Instance.WhenAnyValue(x => x.Project)
                     .Select(project => project.Firmware.WhenAnyValue(x => x.FirmwareSnapshots).Select(_ => SymbolSelectionService.BuildRows(project.Firmware))))
-                    .WitnessOn(RxSchedulers.MainThreadScheduler)
                     .Subscribe(rows => _symbolRows.Edit(list => { list.Clear(); list.AddRange(rows); }))
                     .DisposeWith(_disposables);
         _symbolRows.Connect()
@@ -583,14 +582,14 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
     }
 
     [ReactiveCommand(CanExecute = nameof(_canEditFirmwareSymbols))]
-    private Task ReloadSymbolFileAsync() => ImportCoordinator.ReloadAsync();
+    public Task ReloadSymbolFileAsync() => ImportCoordinator.ReloadAsync(_symbolRows);
 
     [ReactiveCommand(CanExecute = nameof(_canEditFirmwareSymbols))]
     private async Task SelectSymbolFileAsync(Window window)
     {
         var path = await PickSymbolFileAsync(window, Strings.SelectSymbolFile);
         if (path != null)
-            await ImportCoordinator.ImportAsync(path);
+            await ImportCoordinator.ImportAsync(_symbolRows, path);
     }
 
     public async Task UpdateSymbolFilePathAsync(Window window, string previousPath)
@@ -603,7 +602,7 @@ public partial class SettingViewModel : ReactiveObject, IDisposable
         {
             var path = await PickSymbolFileAsync(window, Strings.SelectReplacementFirmwareSymbolFile);
             if (path != null && ReferenceEquals(settings, project.General) && projectPath == project.ProjectFilePath)
-                await ImportCoordinator.ImportAsync(path, previousPath);
+                await ImportCoordinator.ImportAsync(_symbolRows, path, previousPath);
         }
         catch (Exception ex)
         {

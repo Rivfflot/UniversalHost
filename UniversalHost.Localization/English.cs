@@ -598,7 +598,7 @@ public static partial class LanguageCatalog
         { "FileAlreadyListedSelectAnotherFile", "File already listed. Select another file." },
         { "ProjectChangedDuringParsing", "Project changed during parsing" },
         { "SymbolsUpdated", "Symbols updated" },
-        { "UpdatedFilesSymbolsIncludingMembersVariables", "Updated {0} files, {1} symbols including members, {2} variables removed" },
+        { "UpdatedFilesSymbolsVariables", "Updated {0} files, {1} symbols in total, {2} variables removed" },
         { "RemovedInvalidEntries", "Removed {0} invalid entries" },
         { "FirmwareDiagnostics", "Firmware diagnostics" },
         { "FirmwareParsingFailedFileSkipped", "Firmware parsing failed. File skipped." },

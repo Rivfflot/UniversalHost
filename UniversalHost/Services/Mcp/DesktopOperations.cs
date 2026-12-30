@@ -151,10 +151,7 @@ internal sealed partial class DesktopOperations(MainWindowViewModel main)
 
     private static object SearchSymbols(string query, int offset, int limit)
     {
-        return SymbolSelectionService.BuildRows(CurrentProject.Firmware)
-            .Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                row.SourceFileName.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200))
+        return SymbolSelectionService.SearchRows(CurrentProject.Firmware, query, offset, limit)
             .Select(row => new { source = row.Image.SourcePath, root = row.Root.Name, address = row.Root.Address,
                 path = row.Path, row.Name, row.TypeName, row.AddressHex, row.CanAdd }).ToArray();
     }

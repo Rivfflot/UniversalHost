@@ -598,7 +598,7 @@ public static partial class LanguageCatalog
         { "FileAlreadyListedSelectAnotherFile", "所选文件已在列表中，请选择其他文件" },
         { "ProjectChangedDuringParsing", "解析期间工程已变更" },
         { "SymbolsUpdated", "符号表已更新" },
-        { "UpdatedFilesSymbolsIncludingMembersVariables", "已更新 {0} 个文件，符号表共 {1} 项（含成员），删除 {2} 项变量" },
+        { "UpdatedFilesSymbolsVariables", "已更新 {0} 个文件，符号共 {1} 个，删除 {2} 项变量" },
         { "RemovedInvalidEntries", "删除 {0} 个失效访问项" },
         { "FirmwareDiagnostics", "固件解析诊断" },
         { "FirmwareParsingFailedFileSkipped", "固件解析失败，已跳过该文件" },

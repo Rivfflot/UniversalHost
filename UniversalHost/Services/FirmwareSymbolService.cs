@@ -16,7 +16,7 @@ public sealed record RemovedAccess(Guid Id, string SourcePath, string Path, stri
 public sealed record FirmwareFileUpdate(string SourcePath, int ParsedSymbolCount, int UpdatedCount, int RemovedCount);
 public sealed record FirmwareFileFailure(string Path, Exception Error);
 public sealed record FirmwareUpdateReport(List<FirmwareFileUpdate> UpdatedFiles, List<RemovedAccess> Removed,
-    List<string> Diagnostics, List<FirmwareFileFailure> Failures, int SymbolCount);
+    List<string> Diagnostics, List<FirmwareFileFailure> Failures);
 
 /// <summary>Explicit import/update only. Project loading must never call this service.</summary>
 public static class FirmwareSymbolService
@@ -212,7 +212,7 @@ public static class FirmwareSymbolService
                         removed.Add(new(item.Id, image.SourcePath, item.Name, access.Reason));
                 }
                 int removedCount = removed.Count - removedBefore;
-                updatedFiles.Add(new(image.SourcePath, image.Symbols.Count(symbol => symbol.Address <= uint.MaxValue),
+                updatedFiles.Add(new(image.SourcePath, image.Symbols.Length,
                     items.Length - removedCount, removedCount));
             }
             foreach (var item in removed)
@@ -221,21 +221,15 @@ public static class FirmwareSymbolService
                 project.Calibration.CalibratedSymbols.RemoveKey(item.Id);
             }
         });
-        return new(updatedFiles, removed, diagnostics, [], SymbolSelectionService.BuildRows(project.Firmware).Count);
+        return new(updatedFiles, removed, diagnostics, []);
     }
 
     internal static (FirmwareSymbol? Symbol, bool Ambiguous) MatchRoot(FirmwareImage image, UserSymbolInfo item)
     {
         var old = item.Definition;
-        string name = old?.LinkageName is { Length: > 0 } linkage ? linkage : old?.Name ?? item.Name;
-        FirmwareSymbol? match = null;
-        foreach (var candidate in image.Symbols)
-        {
-            if (candidate.LinkageName != name && ((old?.LinkageName.Length ?? 0) != 0 || candidate.Name != name)) continue;
-            if (match != null) return (null, true);
-            match = candidate;
-        }
-        return (match, false);
+        return old?.LinkageName is { Length: > 0 } linkage
+            ? image.FindRoot(linkage, linkageOnly: true)
+            : image.FindRoot(old?.Name ?? item.Name, linkageOnly: false);
     }
 
     private static void UpdateRoot(UserSymbolInfo item, FirmwareImage image, FirmwareSymbol root)

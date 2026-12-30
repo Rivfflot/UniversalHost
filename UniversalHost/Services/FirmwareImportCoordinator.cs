@@ -4,7 +4,7 @@ using ReactiveUI.SourceGenerators;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using UniversalHost.Models.ProjectConfiguration;
+using UniversalHost.Models.Symbols;
 using UniversalHost.Services.ProjectFiles;
 using UniversalHost.FirmwareSymbols;
 
@@ -15,10 +15,16 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
     public static FirmwareImportCoordinator Instance { get; } = new();
     [Reactive] private bool _isBusy;
 
-    public async Task ReloadAsync()
+    public async Task ReloadAsync(IObservableList<SymbolTableEntry> rows)
     {
-        try { ShowReport(await ReloadFilesAsync()); }
+        try { ShowReport(await ReloadFilesAsync(), rows.Count); }
         catch (Exception ex) { NotificationService.Show(Strings.SymbolUpdateFailed, ex.Message, NotificationType.Error); }
+    }
+
+    public async Task ImportAsync(IObservableList<SymbolTableEntry> rows, string path, string? previousPath = null)
+    {
+        try { ShowReport(await ImportFileAsync(path, previousPath), rows.Count); }
+        catch (Exception ex) { NotificationService.Show(Strings.FirmwareImportFailed, ex.Message, NotificationType.Error); }
     }
 
     internal async Task<FirmwareUpdateReport> ReloadFilesAsync()
@@ -36,12 +42,6 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
             return report;
         }
         finally { IsBusy = false; }
-    }
-
-    public async Task ImportAsync(string path, string? previousPath = null)
-    {
-        try { ShowReport(await ImportFileAsync(path, previousPath)); }
-        catch (Exception ex) { NotificationService.Show(Strings.FirmwareImportFailed, ex.Message, NotificationType.Error); }
     }
 
     internal async Task<FirmwareUpdateReport> ImportFileAsync(string path, string? previousPath)
@@ -79,7 +79,7 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
         finally { IsBusy = false; }
     }
 
-    private static void ShowReport(FirmwareUpdateReport report)
+    private static void ShowReport(FirmwareUpdateReport report, int symbolCount)
     {
         var log = LogService.ForModule(LogModule.Symbols);
         foreach (var file in report.UpdatedFiles)
@@ -87,7 +87,7 @@ public sealed partial class FirmwareImportCoordinator : ReactiveObject
                 file.SourcePath, file.ParsedSymbolCount, file.UpdatedCount, file.RemovedCount);
         if (report.UpdatedFiles.Count > 0)
             NotificationService.Show(Strings.SymbolsUpdated,
-                Strings.UpdatedFilesSymbolsIncludingMembersVariables(report.UpdatedFiles.Count, report.SymbolCount, report.Removed.Count),
+                Strings.UpdatedFilesSymbolsVariables(report.UpdatedFiles.Count, symbolCount, report.Removed.Count),
                 NotificationType.Success);
         if (report.Removed.Count > 0)
         {
