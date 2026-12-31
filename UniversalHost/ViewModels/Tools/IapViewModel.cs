@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using ReactiveUI;
 using ReactiveUI.Binding;
-using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 using System;
 using System.Threading;
@@ -29,20 +28,16 @@ namespace UniversalHost.ViewModels.Tools
         [Reactive] private string _currentStage = Strings.Ready;
         [Reactive] private string _stageTimestamp = DateTime.Now.ToString("yyyy/MM/dd HH:mm:ss");
         [Reactive] private bool _isRunning;
-        public ReactiveCommand<Window, RxVoid> SelectIapFileCommand { get; }
-        public ReactiveCommand<RxVoid, RxVoid> StartIapCommand { get; }
-        public ReactiveCommand<RxVoid, RxVoid> CancelIapCommand { get; }
-        public IapViewModel()
-        {
+        private IObservable<bool> CanStartIap => GlobalStatus.Instance
+            .WhenAnyValue(x => x.IsIapRunning, running => !running);
 
-            IapProgressBar = 0;
+        [ReactiveCommand(Name = nameof(StartIapCommand), CanExecute = nameof(CanStartIap))]
+        private Task StartFromUiAsync() => StartIapAsync(OperationSource.Ui);
 
-            StartIapCommand = ReactiveCommand.CreateFromTask(() => StartIapAsync(OperationSource.Ui),
-                GlobalStatus.Instance.WhenAnyValue(x => x.IsIapRunning).Select(running => !running));
-            CancelIapCommand = ReactiveCommand.Create(() => Cancel(OperationSource.Ui),
-                this.WhenAnyValue(x => x.IsRunning));
-            SelectIapFileCommand = ReactiveCommand.CreateFromTask<Window>(SelectIapFileAsync);
-        }
+        [ReactiveCommand(CanExecute = nameof(IsRunning))]
+        private void CancelIap() => Cancel(OperationSource.Ui);
+
+        [ReactiveCommand]
         private async Task SelectIapFileAsync(Window window)
         {
             var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

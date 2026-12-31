@@ -55,10 +55,10 @@ public partial class GridMonitorViewModel : ReactiveObject, IDisposable
         Id = id;
 
 
-        _isNameColumnVisible = save.IsNameVisible;
-        _isAliasColumnVisible = save.IsAliasVisible;
-        _isValueColumnVisible = save.IsValueVisible;
-        _isUnitColumnVisible = save.IsUnitVisible;
+        IsNameColumnVisible = save.IsNameVisible;
+        IsAliasColumnVisible = save.IsAliasVisible;
+        IsValueColumnVisible = save.IsValueVisible;
+        IsUnitColumnVisible = save.IsUnitVisible;
 
         //只添加列表中有的变量
         _keysSourceList.AddRange(
@@ -138,7 +138,7 @@ public partial class GridMonitorViewModel : ReactiveObject, IDisposable
         if (_selectedSymbolRuntime == null) return;
 
         _keysSourceList.Remove(_selectedSymbolRuntime.Symbol.Id);
-        _selectedSymbolRuntime = null;
+        SelectedSymbolRuntime = null;
     }
 
     [ReactiveCommand]

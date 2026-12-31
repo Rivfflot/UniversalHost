@@ -147,11 +147,8 @@ public partial class CurveMonitorLayout : ReactiveObject
     [JsonPropertyName("LeftPanelLength")]
     public double LeftPanelLengthStorage
     {
-        get => _leftPanelLength.Value;
-        set
-        {
-            _leftPanelLength = new(value);
-        }
+        get => LeftPanelLength.Value;
+        set => LeftPanelLength = new(value);
     }
     [Reactive] private bool _isNameVisible = true;
     [Reactive] private bool _isAliasVisible = true;
@@ -206,21 +203,9 @@ public partial class CurveMonitorViewModel : ReactiveObject, IDisposable
         }
     }
     // 测量模式和读数属于窗口运行时状态，不写入工程布局。
-    private CurveMeasurementMode _measurementMode;
-    public CurveMeasurementMode MeasurementMode
-    {
-        get => _measurementMode;
-        private set
-        {
-            if (_measurementMode == value) return;
-            this.RaiseAndSetIfChanged(ref _measurementMode, value);
-            this.RaisePropertyChanged(nameof(IsMouseCoordinatesEnabled));
-            this.RaisePropertyChanged(nameof(IsNearestPointEnabled));
-            this.RaisePropertyChanged(nameof(IsVerticalCursorsEnabled));
-            this.RaisePropertyChanged(nameof(IsHorizontalCursorsEnabled));
-            this.RaisePropertyChanged(nameof(IsMeasurementReadoutVisible));
-        }
-    }
+    [Reactive(nameof(IsMouseCoordinatesEnabled), nameof(IsNearestPointEnabled),
+        nameof(IsVerticalCursorsEnabled), nameof(IsHorizontalCursorsEnabled), nameof(IsMeasurementReadoutVisible))]
+    public partial CurveMeasurementMode MeasurementMode { get; private set; }
     public bool IsMouseCoordinatesEnabled
     {
         get => MeasurementMode == CurveMeasurementMode.MouseCoordinates;

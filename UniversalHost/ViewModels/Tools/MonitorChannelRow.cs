@@ -12,8 +12,8 @@ public partial class MonitorChannelRow : ReactiveObject
     internal MonitorChannelRow(MonitorChannel? channel)
     {
         Channel = channel;
-        _pendingSamples = channel?.Samples;
-        _appliedSamples = _pendingSamples;
+        PendingSamples = channel?.Samples;
+        _appliedSamples = PendingSamples;
     }
 
     public ushort ChannelId => Channel?.ChannelId ?? 0;

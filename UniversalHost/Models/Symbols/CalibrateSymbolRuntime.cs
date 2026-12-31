@@ -20,20 +20,11 @@ public sealed partial class CalibrateSymbolInfo : UserSymbolInfo
 
 public enum CalibrationStep { Subtract, Add, Divide, Multiply }
 
-public abstract class CalibrateSymbolRuntime : SymbolRuntime<CalibrateSymbolInfo>
+public abstract partial class CalibrateSymbolRuntime : SymbolRuntime<CalibrateSymbolInfo>
 {
     protected CalibrateSymbolRuntime(CalibrateSymbolInfo symbol) : base(symbol) { }
 
-    private bool _isBusy;
-    public bool IsBusy
-    {
-        get => _isBusy;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _isBusy, value);
-            this.RaisePropertyChanged(nameof(CanStep));
-        }
-    }
+    [Reactive(nameof(CanStep))] private bool _isBusy;
     protected bool NeedsUpload { get; private set; }
     protected bool HasDeviceValue { get; private set; }
     public bool CanStep => !IsBusy && !NeedsUpload && Symbol.DataType != ScalarType.Unknown;

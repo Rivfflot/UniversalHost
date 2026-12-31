@@ -1,4 +1,4 @@
-﻿using DynamicData;
+using DynamicData;
 using ReactiveUI;
 using ReactiveUI.Primitives.Signals;
 using ReactiveUI.SourceGenerators;
@@ -49,8 +49,8 @@ public partial class UserCommandViewModel : ReactiveObject, IDisposable
     {
         Id = id;
 
-        _isIdVisible = save.IsIdVisible;
-        _isNameVisible = save.IsNameVisible;
+        IsIdVisible = save.IsIdVisible;
+        IsNameVisible = save.IsNameVisible;
         _keysSourceList.AddRange(save.DisplayUserCommands);
         _keysSourceList.Connect()
                 .Transform(key =>
@@ -110,7 +110,7 @@ public partial class UserCommandViewModel : ReactiveObject, IDisposable
         if (_selectedUserCommand == null) return;
 
         _keysSourceList.Remove(_selectedUserCommand.Id);
-        _selectedUserCommand = null;
+        SelectedUserCommand = null;
     }
     [ReactiveCommand]
     void ClearSelectedCommands()

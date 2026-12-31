@@ -43,12 +43,7 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
 
     // CompositeDisposable 字段来管理所有订阅
     private readonly CompositeDisposable _disposables = [];
-    //-------------菜单栏：文件 相关指令-------------
-    //手动保存文件
-    public ReactiveCommand<RxVoid, RxVoid> SaveProjectCommand { get; }
     public ReactiveCommand<RxVoid, RxVoid> ReloadSymbolsCommand { get; }
-    //设置窗口
-    public ReactiveCommand<int, RxVoid> OpenSettingTabCommand { get; }
     private readonly IObservable<bool> _canUseProjectCommands = GlobalStatus.Instance
         .WhenAnyValue(x => x.IsProjectOpened)
         .WitnessOn(RxSchedulers.MainThreadScheduler);
@@ -56,13 +51,11 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
         .WhenAnyValue(x => x.IsConnected)
         .WitnessOn(RxSchedulers.MainThreadScheduler);
     private LogViewerWindow? _logViewerWindow;
-    public ReactiveCommand<RxVoid, RxVoid> StartMonitorCommand { get; }
-    public ReactiveCommand<RxVoid, RxVoid> StopMonitorCommand { get; }
     public Interaction<string, string?> ShowRenameDialog { get; } = new Interaction<string, string?>();
     public Interaction<DocumentationTopic, RxVoid> ShowDocumentationWindow { get; } = new();
 
-    [Reactive] private IRootDock _layout;
-    [Reactive] private UniversalHost.DockFactory _factory;
+    [Reactive] public partial IRootDock Layout { get; set; }
+    public DockFactory Factory { get; } = new();
     //主题图标
     [Reactive] private bool _isDarkTheme;
     public MainWindowViewModel()
@@ -72,49 +65,51 @@ public partial class MainWindowViewModel : ReactiveObject, IDisposable
             IsDarkTheme = app.ActualThemeVariant == ThemeVariant.Dark;
 
         }
-        _factory = new DockFactory();
-
-        _layout = _factory.CreateStartLayout();
-
-        _factory.InitLayout(_layout);
+        Layout = Factory.CreateStartLayout();
+        Factory.InitLayout(Layout);
         Loc.Changed += RefreshTitles;
-        #region 文件选项卡
-
-        SaveProjectCommand = ReactiveCommand.CreateFromTask((async () =>
-        {
-            try
-            {
-                if (GlobalStatus.Instance.IsProjectOpened == false)
-                {
-                    throw new Exception(Strings.NoProjectOpen);
-                }
-                else if (ProjectSaveService.Instance.ProjectFilePath == "")
-                {
-                    throw new Exception(Strings.EmptyPath);
-                }
-                else
-                {
-                    await ProjectSaveService.SaveProjectAsync(ProjectSaveService.Instance.ProjectFilePath, Layout);
-                    OperationContext.Ui("project_save", "ok", LogModule.Project).Information(Strings.LogProjectSaved, ProjectSaveService.Instance.ProjectFilePath);
-                    NotificationService.Show(Strings.Saved, Strings.SavedTo(ProjectSaveService.Instance.ProjectFilePath), NotificationType.Success);
-                }
-            }
-            catch (Exception ex)
-            {
-                OperationContext.Ui("project_save", "failed", LogModule.Project).Warning(Strings.LogSaveFailed, ex.Message);
-                NotificationService.Show(Strings.SaveError, $"{ex.Message}", NotificationType.Error);
-            }
-        }), _canUseProjectCommands);
         ReloadSymbolsCommand = SettingViewModel.Instance.ReloadSymbolFileCommand;
-        #endregion
-        OpenSettingTabCommand = ReactiveCommand.Create<int>((Action<int>)(tabIndex =>
-        {
-            SettingViewModel.Instance.SelectedSettingTab = tabIndex;
-            Factory.ShowOrCreateTool(Layout, DockableRegistry.SettingsToolId);
-        }), _canUseProjectCommands);
-        StartMonitorCommand = ReactiveCommand.CreateFromTask(() => RunMonitorAsync(true));
-        StopMonitorCommand = ReactiveCommand.CreateFromTask(() => RunMonitorAsync(false));
     }
+
+    [ReactiveCommand(CanExecute = nameof(_canUseProjectCommands))]
+    private async Task SaveProjectAsync()
+    {
+        try
+        {
+            if (GlobalStatus.Instance.IsProjectOpened == false)
+            {
+                throw new Exception(Strings.NoProjectOpen);
+            }
+            else if (ProjectSaveService.Instance.ProjectFilePath == "")
+            {
+                throw new Exception(Strings.EmptyPath);
+            }
+            else
+            {
+                await ProjectSaveService.SaveProjectAsync(ProjectSaveService.Instance.ProjectFilePath, Layout);
+                OperationContext.Ui("project_save", "ok", LogModule.Project).Information(Strings.LogProjectSaved, ProjectSaveService.Instance.ProjectFilePath);
+                NotificationService.Show(Strings.Saved, Strings.SavedTo(ProjectSaveService.Instance.ProjectFilePath), NotificationType.Success);
+            }
+        }
+        catch (Exception ex)
+        {
+            OperationContext.Ui("project_save", "failed", LogModule.Project).Warning(Strings.LogSaveFailed, ex.Message);
+            NotificationService.Show(Strings.SaveError, $"{ex.Message}", NotificationType.Error);
+        }
+    }
+
+    [ReactiveCommand(CanExecute = nameof(_canUseProjectCommands))]
+    private void OpenSettingTab(int tabIndex)
+    {
+        SettingViewModel.Instance.SelectedSettingTab = tabIndex;
+        Factory.ShowOrCreateTool(Layout, DockableRegistry.SettingsToolId);
+    }
+
+    [ReactiveCommand]
+    private Task StartMonitorAsync() => RunMonitorAsync(true);
+
+    [ReactiveCommand]
+    private Task StopMonitorAsync() => RunMonitorAsync(false);
 
     private static async Task RunMonitorAsync(bool start)
     {

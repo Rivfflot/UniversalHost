@@ -1,4 +1,5 @@
 using ReactiveUI;
+using ReactiveUI.SourceGenerators;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -46,24 +47,14 @@ public sealed class SymbolNumberInputViewModel : ReactiveObject
     }
 }
 
-public sealed class SymbolInputViewModel : ReactiveObject, IDisposable
+public sealed partial class SymbolInputViewModel : ReactiveObject, IDisposable
 {
     private readonly UserSymbolInfo _symbol;
     private readonly FirmwareConfig _firmware;
     private SymbolInputKind _kind;
-    private string _error = "";
     private bool _applying;
-    private IReadOnlyList<SymbolNumberInputViewModel> _inputs = [];
-    public IReadOnlyList<SymbolNumberInputViewModel> Inputs
-    {
-        get => _inputs;
-        private set => this.RaiseAndSetIfChanged(ref _inputs, value);
-    }
-    public string Error
-    {
-        get => _error;
-        private set { this.RaiseAndSetIfChanged(ref _error, value); this.RaisePropertyChanged(nameof(HasError)); }
-    }
+    [Reactive] public partial IReadOnlyList<SymbolNumberInputViewModel> Inputs { get; private set; } = [];
+    [Reactive(nameof(HasError))] public partial string Error { get; private set; } = "";
     public bool HasError => Error.Length > 0;
     public bool CanEditInput => SymbolSelectionService.CanEditInput(_firmware, _symbol);
     public SymbolInputKind Kind

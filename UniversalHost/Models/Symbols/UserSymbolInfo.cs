@@ -48,47 +48,21 @@ public abstract partial class UserSymbolInfo : ReactiveObject
         nameof(MemberPath) or nameof(Definition) or nameof(Target);
 
     public Guid Id { get; init; } = Guid.NewGuid();
-    private uint _offset;
-    public uint Offset
-    {
-        get => _offset;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _offset, value);
-            this.RaisePropertyChanged(nameof(ActualAddressHex));
-        }
-    }
+    [Reactive(nameof(ActualAddressHex))]
+    public partial uint Offset { get; set; }
     [JsonIgnore]
     public uint ActualAddress => Mode == AccessMode.Automatic
         ? checked((uint)(Access?.Address ?? throw new InvalidOperationException(Strings.NoResolvedAddressSavedForThis)))
         : checked(Address + Offset);
     [Reactive] private AccessMode _mode = AccessMode.Manual;
     [Reactive] private string _memberPath = string.Empty;
-    private TargetInfo _target = new();
-    public TargetInfo Target
-    {
-        get => _target;
-        set
-        {
-            if (_target == value) return;
-            this.RaiseAndSetIfChanged(ref _target, value);
-            NotifyWidthChanged();
-        }
-    }
+    [Reactive(nameof(StorageBits), nameof(ValueWidth))]
+    public partial TargetInfo Target { get; set; } = new();
 
     [Reactive] private SymbolInputKind _inputKind;
     // One snapshot holds resolved address, bounds, scalar type and storage width.
-    private AccessResolution? _access;
-    public AccessResolution? Access
-    {
-        get => _access;
-        set
-        {
-            if (_access == value) return;
-            this.RaiseAndSetIfChanged(ref _access, value);
-            NotifyWidthChanged();
-        }
-    }
+    [Reactive(nameof(StorageBits), nameof(ValueWidth))]
+    public partial AccessResolution? Access { get; set; }
 
     [JsonIgnore]
     public int StorageBits => Access is { StorageBits: 8 or 16 or 32 or 64 } access && access.Scalar == DataType
@@ -119,11 +93,6 @@ public abstract partial class UserSymbolInfo : ReactiveObject
         this.RaisePropertyChanged(nameof(ActualAddressHex));
     }
 
-    private void NotifyWidthChanged()
-    {
-        this.RaisePropertyChanged(nameof(StorageBits));
-        this.RaisePropertyChanged(nameof(ValueWidth));
-    }
     [JsonIgnore]
     public byte ValueWidth => DataType switch
     {
@@ -137,31 +106,12 @@ public abstract partial class UserSymbolInfo : ReactiveObject
     [Reactive] private string _alias = string.Empty;
     [Reactive] private string _unit = string.Empty;
     [Reactive] private string _description = string.Empty;
-    private ScalarType _dataType = ScalarType.Unknown;
-    public ScalarType DataType
-    {
-        get => _dataType;
-        set
-        {
-            if (_dataType == value) return;
-            this.RaiseAndSetIfChanged(ref _dataType, value);
-            NotifyWidthChanged();
-            this.RaisePropertyChanged(nameof(CanDisplayHex));
-            this.RaisePropertyChanged(nameof(IsDisplayingHex));
-        }
-    }
+    [Reactive(nameof(StorageBits), nameof(ValueWidth), nameof(CanDisplayHex), nameof(IsDisplayingHex))]
+    public partial ScalarType DataType { get; set; } = ScalarType.Unknown;
 
-    private bool _displayInHex;
+    [Reactive(nameof(IsDisplayingHex))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool DisplayInHex
-    {
-        get => _displayInHex;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _displayInHex, value);
-            this.RaisePropertyChanged(nameof(IsDisplayingHex));
-        }
-    }
+    public partial bool DisplayInHex { get; set; }
 
     [JsonIgnore] public bool CanDisplayHex => DataType is ScalarType.Int8 or ScalarType.Uint8
         or ScalarType.Int16 or ScalarType.Uint16 or ScalarType.Int32 or ScalarType.Uint32

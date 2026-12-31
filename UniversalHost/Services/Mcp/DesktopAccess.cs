@@ -1,6 +1,5 @@
 using Avalonia.Threading;
 using ReactiveUI;
-using ReactiveUI.Binding;
 using ReactiveUI.SourceGenerators;
 using System;
 using System.Collections.Generic;
@@ -24,16 +23,14 @@ public sealed partial class DesktopAccess : ReactiveObject
     public static DesktopAccess Instance { get; } = new();
     private bool _shutdown;
     [Reactive] private bool _initialized;
-    private IObservable<bool> CanToggle => this.WhenAnyValue(x => x.Initialized);
     private Listener? _listener;
     private DesktopOperations? _operations;
     private readonly HashSet<Guid> _sessions = [];
-    private bool _enabled;
     public string InstanceId { get; } = $"{Environment.ProcessId}-{Guid.NewGuid():N}";
     [Reactive] private McpAccessState _state = McpAccessState.Disabled;
     [Reactive] private string _status = Strings.Disabled;
 
-    public bool Enabled => _enabled;
+    [Reactive] public partial bool Enabled { get; private set; }
 
     public string ConnectionInfo => JsonSerializer.Serialize(new
     {
@@ -73,7 +70,7 @@ public sealed partial class DesktopAccess : ReactiveObject
         }
     }
 
-    [ReactiveCommand(CanExecute = nameof(CanToggle))]
+    [ReactiveCommand(CanExecute = nameof(Initialized))]
     private async Task ToggleAsync()
     {
         LocalUserFiles.Settings.McpEnabled = !Enabled;
@@ -115,7 +112,7 @@ public sealed partial class DesktopAccess : ReactiveObject
         old?.Stop();
         foreach (var id in _sessions) LogDisconnect(id, Strings.AccessDisabledOnDesktop);
         _sessions.Clear();
-        this.RaiseAndSetIfChanged(ref _enabled, enable, nameof(Enabled));
+        Enabled = enable;
         SetState(McpAccessState.Disabled, Strings.Disabled);
         if (!enable) return;
         DesktopInstance? endpoint = null;

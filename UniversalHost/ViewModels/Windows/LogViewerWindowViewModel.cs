@@ -100,8 +100,8 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
     [Reactive] private LogLevelOption _minimumLevel = new(Strings.All, null);
     [Reactive] private string _timeError = "";
     [Reactive] private string _details = Strings.LogDetailsPrompt;
-    [Reactive] private bool _autoRefresh = true;
-    [Reactive] private bool _followLatest = true;
+    [Reactive(nameof(ReadModeText))] private bool _autoRefresh = true;
+    [Reactive(nameof(FollowText))] private bool _followLatest = true;
     [Reactive] private bool _isReading;
     public IReadOnlyList<LogLevelOption> Levels { get; }
     public string ReadModeText => AutoRefresh ? Strings.AutoRefreshEverySecond : Strings.AutoRefreshOffRefreshManually;
@@ -141,7 +141,6 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
         _subscriptions.Add(this.WhenAnyValue(x => x.SelectedEntry).Skip(1).Subscribe(_ => QueueDetails()));
         _subscriptions.Add(this.WhenAnyValue(x => x.AutoRefresh).Skip(1).Subscribe(enabled =>
         {
-            this.RaisePropertyChanged(nameof(ReadModeText));
             if (enabled) StartWork(() => RefreshAsync(true, automatic: true));
             else
             {
@@ -155,7 +154,6 @@ public partial class LogViewerWindowViewModel : ReactiveObject, IDisposable
         }));
         _subscriptions.Add(this.WhenAnyValue(x => x.FollowLatest).Skip(1).Subscribe(follow =>
         {
-            this.RaisePropertyChanged(nameof(FollowText));
             if (!follow) return;
             bool alreadyRefreshing = AutoRefresh;
             _readCancellation?.Cancel();

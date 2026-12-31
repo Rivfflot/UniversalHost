@@ -24,25 +24,12 @@ public partial class BitsMonitorLayout : ReactiveObject
     private static readonly string OneString = "1";
     private static readonly IBrush DefaultBackground = Brushes.Transparent;
     private static readonly IBrush ActiveBackground = Brush.Parse("rgba(255,165,0,0.4)");
-    public class BitStyle : ReactiveObject
+    public partial class BitStyle : ReactiveObject
     {
         public string Name => $"Bit {AliasInfo.Index}";
         public SymbolBitAlias AliasInfo { get; }
-        private string _valueString = "";
-        [JsonIgnore]
-        public string ValueString
-        {
-            get => _valueString;
-            set
-            {
-                if (_valueString != value)
-                {
-                    this.RaiseAndSetIfChanged(ref _valueString, value);
-                    this.RaisePropertyChanged(nameof(BackgroundBrush));
-                }
-            }
-        }
-        [JsonIgnore] public IBrush BackgroundBrush => _valueString == OneString ? ActiveBackground : DefaultBackground;
+        [JsonIgnore, Reactive(nameof(BackgroundBrush))] public partial string ValueString { get; set; } = "";
+        [JsonIgnore] public IBrush BackgroundBrush => ValueString == OneString ? ActiveBackground : DefaultBackground;
         public BitStyle(SymbolBitAlias aliasInfo) { AliasInfo = aliasInfo; }
     }
     public partial class BitsMonitorSymbol : ReactiveObject

@@ -1,4 +1,5 @@
 using ReactiveUI;
+using ReactiveUI.SourceGenerators;
 using System;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -7,7 +8,7 @@ using UniversalHost.FirmwareSymbols;
 
 namespace UniversalHost.Models.Symbols;
 
-public abstract class SymbolRuntime<TSymbol> : ReactiveObject where TSymbol : UserSymbolInfo
+public abstract partial class SymbolRuntime<TSymbol> : ReactiveObject where TSymbol : UserSymbolInfo
 {
     public TSymbol Symbol { get; }
     private readonly record struct LayoutKey(ScalarType Type, int StorageBits, uint Address, uint Offset,
@@ -18,12 +19,7 @@ public abstract class SymbolRuntime<TSymbol> : ReactiveObject where TSymbol : Us
         new(s.DataType, s.StorageBits, s.Address, s.Offset, s.Mode, s.Access, s.MemberPath,
             s.Target.AddressUnitBits, s.Definition?.LinkageName);
 
-    private string _valueString = "";
-    public virtual string ValueString
-    {
-        get => _valueString;
-        set => this.RaiseAndSetIfChanged(ref _valueString, value);
-    }
+    [Reactive] public virtual partial string ValueString { get; set; } = "";
 
     public byte ValueSizeInBytes { get; }
 

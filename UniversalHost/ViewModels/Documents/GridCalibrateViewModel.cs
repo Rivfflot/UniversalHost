@@ -1,7 +1,6 @@
 using Avalonia.Input.Platform;
 using DynamicData;
 using ReactiveUI;
-using ReactiveUI.Binding;
 using ReactiveUI.Primitives.Signals;
 using ReactiveUI.SourceGenerators;
 using System;
@@ -40,8 +39,8 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
     public ReadOnlyObservableCollection<CalibrateSymbolRuntime> DisplaySymbolRuntimes => _displaySymbolRuntimes;
 
     [Reactive] private CalibrateSymbolRuntime? _selectedSymbolRuntime; // DataGrid 选中的行
-    [Reactive] private bool _isEditingValue;
-    private readonly IObservable<bool> _canStep;
+    [Reactive(nameof(CanStep))] private bool _isEditingValue;
+    private bool CanStep => !IsEditingValue;
     [Reactive] private bool _isNameColumnVisible;
     [Reactive] private bool _isAliasColumnVisible;
     [Reactive] private bool _isValueColumnVisible;
@@ -55,12 +54,11 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
     public GridCalibrateViewModel(string id, GridCalibrateLayoutSave save)
     {
         Id = id;
-        _canStep = this.WhenAnyValue(x => x.IsEditingValue, editing => !editing);
 
-        _isNameColumnVisible = save.IsNameVisible;
-        _isAliasColumnVisible = save.IsAliasVisible;
-        _isValueColumnVisible = save.IsValueVisible;
-        _isUnitColumnVisible = save.IsUnitVisible;
+        IsNameColumnVisible = save.IsNameVisible;
+        IsAliasColumnVisible = save.IsAliasVisible;
+        IsValueColumnVisible = save.IsValueVisible;
+        IsUnitColumnVisible = save.IsUnitVisible;
 
         //只添加列表中有的变量
         _keysSourceList.AddRange(
@@ -136,7 +134,7 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
     {
         if (_selectedSymbolRuntime == null) return;
         _keysSourceList.Remove(_selectedSymbolRuntime.Symbol.Id);
-        _selectedSymbolRuntime = null;
+        SelectedSymbolRuntime = null;
     }
     [ReactiveCommand]
     void ClearSelectedSymbols()
@@ -166,7 +164,7 @@ public partial class GridCalibrateViewModel : ReactiveObject, IDisposable
     [ReactiveCommand]
     public Task DownloadSelectedSymbolValue() => DownloadSelectedAsync(null);
 
-    [ReactiveCommand(CanExecute = nameof(_canStep))]
+    [ReactiveCommand(CanExecute = nameof(CanStep))]
     private Task Step(CalibrationStep operation) =>
         IsEditingValue ? Task.CompletedTask : DownloadSelectedAsync(operation);
 

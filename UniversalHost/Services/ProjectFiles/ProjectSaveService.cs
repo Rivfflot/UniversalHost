@@ -33,109 +33,40 @@ public partial class GlobalStatus : ReactiveObject
     // 静态单例实例
     public static GlobalStatus Instance { get; } = new();
 
-    // 定义您需要绑定到 UI 的全局状态属性
-    [Reactive] private bool _isProjectOpened = false;
-    [Reactive] private bool _isMonitoring = false;
-    [Reactive] private bool _isMonitorBusy;
-    [Reactive] private bool _isConnected = false;
-    [Reactive] private bool _isXcpSessionActive = false;
-    [Reactive] private bool _isIapRunning = false;
-    [Reactive] private bool _isSerialIapActive = false;
+    private GlobalStatus() { }
 
+    [Reactive(nameof(CanConnectDevice), nameof(CanEditMonitorSymbol), nameof(CanEditFirmwareSymbols))]
+    private bool _isProjectOpened;
 
-    private readonly ObservableAsPropertyHelper<bool> _canEditMonitorSymbol;
-    public bool CanEditMonitorSymbol => _canEditMonitorSymbol.Value;
-    private readonly ObservableAsPropertyHelper<bool> _canEditFirmwareSymbols;
-    public bool CanEditFirmwareSymbols => _canEditFirmwareSymbols.Value;
+    [Reactive(nameof(CanEditMonitorSymbol), nameof(CanEditFirmwareSymbols), nameof(CanStartMonitor), nameof(CanStopMonitor))]
+    private bool _isMonitoring;
 
-    private readonly ObservableAsPropertyHelper<bool> _canStopMonitor;
-    public bool CanStopMonitor => _canStopMonitor.Value;
+    [Reactive(nameof(CanEditMonitorSymbol), nameof(CanEditFirmwareSymbols), nameof(CanStartMonitor), nameof(CanStopMonitor))]
+    private bool _isMonitorBusy;
 
-    private readonly ObservableAsPropertyHelper<bool> _canStartMonitor;
-    public bool CanStartMonitor => _canStartMonitor.Value;
+    [Reactive(nameof(CanConnectDevice), nameof(CanEditCommunicationSettings), nameof(CanEditFirmwareSymbols), nameof(CanStartMonitor))]
+    private bool _isConnected;
 
-    private readonly ObservableAsPropertyHelper<bool> _canConnectDevice;
-    public bool CanConnectDevice => _canConnectDevice.Value;
-    private readonly ObservableAsPropertyHelper<bool> _canEditCommunicationSettings;
-    public bool CanEditCommunicationSettings => _canEditCommunicationSettings.Value;
-    private GlobalStatus()
-    {
-        this.WhenAnyValue(
-                x => x.IsProjectOpened,
-                x => x.IsConnected,
-                x => x.IsXcpSessionActive,
-                x => x.IsSerialIapActive,
-                (opened, connected, xcpActive, serialIapActive) => opened && !connected && !xcpActive && !serialIapActive)
-            .ToProperty(this,
-                        x => x.CanConnectDevice,
-                        out _canConnectDevice);
+    [Reactive(nameof(CanConnectDevice), nameof(CanEditCommunicationSettings), nameof(CanEditFirmwareSymbols))]
+    private bool _isXcpSessionActive;
 
-        this.WhenAnyValue(
-                x => x.IsConnected,
-                x => x.IsXcpSessionActive,
-                x => x.IsIapRunning,
-                (connected, xcpActive, iapRunning) => !connected && !xcpActive && !iapRunning)
-            .ToProperty(this,
-                        x => x.CanEditCommunicationSettings,
-                        out _canEditCommunicationSettings);
+    [Reactive(nameof(CanEditCommunicationSettings))] private bool _isIapRunning;
+    [Reactive(nameof(CanConnectDevice))] private bool _isSerialIapActive;
 
-        this.WhenAnyValue(
-                x => x.IsProjectOpened,
-                x => x.IsMonitoring,
-                x => x.IsMonitorBusy,
-                (opened, monitoring, busy) => opened && !monitoring && !busy)
-            .ToProperty(this,
-                        x => x.CanEditMonitorSymbol,
-                        out _canEditMonitorSymbol);
-
-        this.WhenAnyValue(
-                x => x.IsProjectOpened,
-                x => x.IsConnected,
-                x => x.IsXcpSessionActive,
-                x => x.IsMonitoring,
-                x => x.IsMonitorBusy,
-                (opened, connected, xcpActive, monitoring, busy) => opened && !connected && !xcpActive && !monitoring && !busy)
-            .ToProperty(this, x => x.CanEditFirmwareSymbols, out _canEditFirmwareSymbols);
-
-        this.WhenAnyValue(
-                x => x.IsConnected,
-                x => x.IsMonitoring,
-                x => x.IsMonitorBusy,
-                (connected, monitoring, busy) => connected && !monitoring && !busy)
-            .ToProperty(this,
-                        x => x.CanStartMonitor,
-                        out _canStartMonitor);
-        this.WhenAnyValue(x => x.IsMonitoring, x => x.IsMonitorBusy, (monitoring, busy) => monitoring && !busy)
-            .ToProperty(this, x => x.CanStopMonitor, out _canStopMonitor);
-
-    }
+    public bool CanConnectDevice => IsProjectOpened && !IsConnected && !IsXcpSessionActive && !IsSerialIapActive;
+    public bool CanEditCommunicationSettings => !IsConnected && !IsXcpSessionActive && !IsIapRunning;
+    public bool CanEditMonitorSymbol => IsProjectOpened && !IsMonitoring && !IsMonitorBusy;
+    public bool CanEditFirmwareSymbols => CanEditMonitorSymbol && !IsConnected && !IsXcpSessionActive;
+    public bool CanStartMonitor => IsConnected && !IsMonitoring && !IsMonitorBusy;
+    public bool CanStopMonitor => IsMonitoring && !IsMonitorBusy;
 }
-public class ProjectSaveService : ReactiveObject
+public partial class ProjectSaveService : ReactiveObject
 {
     private static readonly ProjectSaveService _instance = new ProjectSaveService();
     public static ProjectSaveService Instance => _instance;
 
-    private string _projectFilePath = "";
-    public string ProjectFilePath
-    {
-        get => _projectFilePath;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _projectFilePath, value);
-        }
-    }
-
-    private ProjectData _project = new();
-    public ProjectData Project
-    {
-        get => _project;
-        private set
-        {
-            this.RaiseAndSetIfChanged(ref _project, value);
-            this.RaisePropertyChanged(nameof(General));
-        }
-    }
-
+    [Reactive] public partial string ProjectFilePath { get; set; } = "";
+    [Reactive(nameof(General))] public partial ProjectData Project { get; private set; } = new();
     public GeneralConfig General => Project.General;
 
     private readonly CompositeDisposable _disposables = [];
