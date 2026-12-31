@@ -67,6 +67,8 @@ public class DockFactory : Factory
     {
         return new DocumentDock
         {
+            // 允许接收单个窗口，禁止将整页拖入其他工作区。
+            AllowedDockOperations = DockOperationMask.None,
             AllowedDropOperations = DockOperationMask.Fill,
             Id = Guid.NewGuid().ToString(),
             Title = Strings.Tab,
@@ -298,6 +300,7 @@ public class DockFactory : Factory
                 {
                     if (item is DocumentDock tab)
                     {
+                        tab.AllowedDockOperations = DockOperationMask.None;
                         tab.EmptyContent = null;
                     }
                 }
